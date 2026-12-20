@@ -1,0 +1,9 @@
+#pragma once
+
+// The game stays silent behind the loading screen: its menu sounds and the world it builds are not heard before
+// the picture is shown. Works on the game's own audio session in Windows, so nothing of the game is touched.
+namespace sampde::audio {
+
+void install();  // once, at start
+
+}  // namespace sampde::audio

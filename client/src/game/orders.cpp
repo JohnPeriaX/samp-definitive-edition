@@ -1,0 +1,554 @@
+#include "game/orders.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstring>
+#include <deque>
+#include <functional>
+#include <set>
+#include <string>
+
+#include "game/car.h"
+#include "game/localplayer.h"
+#include "game/memory.h"
+#include "game/native.h"
+#include "game/offsets.h"
+#include "game/ped.h"
+#include "game/singleplayer.h"
+#include "log.h"
+
+namespace sampde::orders {
+namespace {
+
+using net::GameEvent;
+namespace msg = net::msg;
+
+constexpr ULONGLONG kGiveUpMs = 5000;  // a model or an animation file that does not load in this time
+constexpr int32_t kDrunkVisible = 2000;  // SA-MP: below this the player walks straight
+constexpr int kForever = 100000000;      // ms, for the tasks that take a time
+
+// Special actions (SPECIAL_ACTION_*).
+enum : uint8_t {
+    kActionNone = 0,
+    kActionJetpack = 2,
+    kActionDance1 = 5,
+    kActionDance4 = 8,
+    kActionHandsUp = 10,
+    kActionPhone = 11,
+    kActionPhoneAway = 13,
+    kActionPiss = 68,
+};
+
+struct Order {
+    const char* what;
+    std::function<bool(uintptr_t me, int32_t handle)> run;  // false: not yet, again in the next frame
+    ULONGLONG since = 0;
+};
+
+std::deque<Order> g_orders;
+int32_t g_drunk = 0;
+int g_drunk_shown = 0;  // the game's drunkenness, 0..255
+msg::WorldBounds g_bounds;
+bool g_bounded = false;
+uint8_t g_action = kActionNone;
+
+void order(const char* what, std::function<bool(uintptr_t, int32_t)> run) {
+    g_orders.push_back({what, std::move(run), 0});
+}
+
+int32_t& money() { return mem::at<int32_t>(off::kPlayers + off::kPlayerInfoMoney); }
+
+// Waits until a model is there: the first call asks for it.
+struct Model {
+    int id = -1;
+    bool asked = false;
+    bool ready() {
+        if (id < 0) return true;
+        if (!asked) {
+            native::request_model(id);
+            asked = true;
+        }
+        return native::model_loaded(id);
+    }
+    void done() const {
+        if (id >= 0) native::release_model(id);
+    }
+};
+
+bool is_ped_file(const std::string& name) { return _stricmp(name.c_str(), "PED") == 0; }
+
+// False, and a line in the log once, for a file the game does not have: SA-MP knows a few more than the game.
+bool animation_file_exists(const std::string& name) {
+    if (native::animations_exist(name.c_str())) return true;
+    static std::set<std::string> told;
+    if (told.insert(name).second) SLOG("orders: the game has no animation file '%s'", name.c_str());
+    return false;
+}
+
+// An animation file a ped needs: asked for once, ready when loaded.
+struct AnimationFile {
+    std::string name;
+    bool asked = false;
+    bool missing() const { return !animation_file_exists(name); }
+    bool ready() {
+        if (is_ped_file(name)) return true;
+        if (!asked) {
+            native::request_animations(name.c_str());
+            asked = true;
+        }
+        return native::animations_loaded(name.c_str());
+    }
+};
+
+// Files a server loads in advance (an animation "null" of each): one at a time and in the background, as a whole
+// list at once makes the game stall, and the orders do not wait for them.
+std::deque<std::string> g_preload;
+std::set<std::string> g_preload_seen;  // upper case
+std::string g_preloading;
+ULONGLONG g_preload_at = 0;
+
+void preload(const std::string& file) {
+    std::string key = file;
+    for (char& c : key) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    if (g_preload_seen.insert(key).second) g_preload.push_back(file);
+}
+
+void preload_step(ULONGLONG now) {
+    if (!g_preloading.empty()) {
+        if (!native::animations_loaded(g_preloading.c_str()) && now - g_preload_at < kGiveUpMs) return;
+        g_preloading.clear();
+    }
+    while (!g_preload.empty()) {
+        std::string next = std::move(g_preload.front());
+        g_preload.pop_front();
+        if (is_ped_file(next) || !animation_file_exists(next) || native::animations_loaded(next.c_str())) continue;
+        native::request_animations(next.c_str());
+        g_preloading = std::move(next);
+        g_preload_at = now;
+        return;
+    }
+}
+
+// 1: done, 0: not yet, -1: it failed with an exception. The game goes on either way.
+int run_guarded(Order& o, uintptr_t me, int32_t handle) {
+    __try {
+        return o.run(me, handle) ? 1 : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+
+void play(int32_t handle, const char* file, const char* name, float delta, bool loop, bool lock_x, bool lock_y,
+          bool freeze, int time) {
+    // TASK_PLAY_ANIM_NON_INTERRUPTABLE: the animation name has room for 23 characters, the file for 15
+    native::Command(0x0812)
+        .i(handle)
+        .s(name, 23)
+        .s(file, 15)
+        .f(delta)
+        .i(loop)
+        .i(lock_x)
+        .i(lock_y)
+        .i(freeze)
+        .i(time)
+        .run();
+}
+
+void special_action(uint8_t action) {
+    const uint8_t before = g_action;
+    order("special action", [action, before, file = AnimationFile{action == kActionPiss ? "PAULNMAC" : "DANCING"}](
+                                uintptr_t me, int32_t handle) mutable {
+        const bool dance = action >= kActionDance1 && action <= kActionDance4;
+        if ((dance || action == kActionPiss) && !file.ready()) return false;
+        const bool busy = ped::vehicle(me) != 0;
+        if (before == kActionPhone && action != kActionPhone) native::Command(0x0729).i(handle).i(0).run();
+        if ((before == kActionJetpack || before == kActionHandsUp || (before >= kActionDance1 && before <= kActionDance4) ||
+             before == kActionPiss) &&
+            action != before && !busy)
+            native::Command(0x0792).i(handle).run();  // clear_char_tasks_immediately: off with the jetpack too
+        if (busy) return true;
+        static const char* const kDances[] = {"dnce_M_a", "dnce_M_b", "dnce_M_d", "dnce_M_e"};
+        switch (action) {
+        case kActionJetpack:
+            native::Command(0x07A7).i(handle).run();  // task_jetpack
+            break;
+        case kActionHandsUp:
+            native::Command(0x05C4).i(handle).i(kForever).run();  // task_hands_up
+            break;
+        case kActionPhone:
+            native::Command(0x0729).i(handle).i(1).run();  // task_use_mobile_phone
+            break;
+        case kActionPiss:
+            play(handle, "PAULNMAC", "Piss_loop", 4.1f, true, false, false, false, 0);
+            break;
+        default:
+            if (dance) play(handle, "DANCING", kDances[action - kActionDance1], 4.1f, true, false, false, false, 0);
+            break;
+        }
+        return true;
+    });
+    g_action = action == kActionPhoneAway ? kActionNone : action;
+}
+
+// The drunk level shows from 2000 on, the stronger the higher.
+void show_drunkenness() {
+    const int want = g_drunk < kDrunkVisible ? 0 : std::min(255, 20 + (g_drunk - kDrunkVisible) / 50);
+    if (std::abs(want - g_drunk_shown) < 5 && (want == 0) == (g_drunk_shown == 0)) return;
+    g_drunk_shown = want;
+    native::Command(0x052C).i(0).i(want).run();  // set_player_drunkenness
+}
+
+// SetPlayerWorldBounds: back in, and the speed turned around, like SA-MP.
+void keep_in_bounds(uintptr_t me) {
+    const uintptr_t c = ped::vehicle(me);
+    if (c && car::sitting(c, 0) != me) return;  // the driver does it
+    ped::Vec3 p = c ? car::position(c) : ped::position(me);
+    ped::Vec3 v = c ? car::speed(c) : ped::speed(me);
+    bool out = false;
+    auto clamp = [&out](float& at, float& speed, float low, float high) {
+        if (at > high) {
+            at = high;
+            speed = -std::fabs(speed) - 0.05f;
+            out = true;
+        } else if (at < low) {
+            at = low;
+            speed = std::fabs(speed) + 0.05f;
+            out = true;
+        }
+    };
+    clamp(p.x, v.x, g_bounds.min_x, g_bounds.max_x);
+    clamp(p.y, v.y, g_bounds.min_y, g_bounds.max_y);
+    if (!out) return;
+    if (c) {
+        car::set_position(c, p);
+        car::set_speed(c, v);
+    } else {
+        ped::set_position(me, p);
+        ped::set_speed(me, v);
+    }
+}
+
+}  // namespace
+
+void reset() {
+    g_orders.clear();
+    g_preload.clear();
+    g_preload_seen.clear();
+    g_preloading.clear();
+    g_drunk = 0;
+    g_bounded = false;
+    g_action = kActionNone;
+}
+
+bool on_event(const GameEvent& e) {
+    using K = GameEvent::Kind;
+    switch (e.kind) {
+    case K::SetHealth: {
+        const float health = e.f[0];
+        order("health", [health](uintptr_t me, int32_t handle) {
+            if (localplayer::dead()) return true;  // it was for the life that is over
+            localplayer::life_set_by_server();
+            if (health > 0.0f) ped::set_health(me, health);
+            else native::Command(0x0223).i(handle).i(0).run();  // set_char_health 0: the game's own death
+            return true;
+        });
+        return true;
+    }
+    case K::SetArmour: {
+        const float armour = std::max(0.0f, e.f[0]);
+        order("armour", [armour](uintptr_t me, int32_t) {
+            localplayer::life_set_by_server();
+            ped::set_armour(me, armour);
+            return true;
+        });
+        return true;
+    }
+    case K::Controllable: {
+        const int on = e.i[0] != 0;
+        order("controllable", [on](uintptr_t me, int32_t handle) {
+            native::Command(0x01B4).i(0).i(on).run();           // set_player_control
+            native::Command(0x04D7).i(handle).i(1 - on).run();  // freeze_char_position
+            // SA-MP puts the player down where it stands, and that ends getting into a vehicle. Servers keep players
+            // out of vehicles this way: a lock on a bike means nothing to the game.
+            if (on && !ped::vehicle(me)) ped::teleport(me, ped::position(me));
+            return true;
+        });
+        return true;
+    }
+    case K::SetSkin: {
+        Model model{native::is_ped_model(e.i[0]) ? e.i[0] : -1};
+        if (model.id < 0) {
+            SLOG("orders: skin %d does not exist here", e.i[0]);
+            return true;
+        }
+        order("skin", [model](uintptr_t, int32_t) mutable {
+            if (!model.ready()) return false;
+            native::Command(0x09C7).i(0).i(model.id).run();  // change_player_model
+            model.done();
+            return true;
+        });
+        return true;
+    }
+    case K::SetInterior: {
+        const int area = e.i[0];
+        order("interior", [area](uintptr_t, int32_t handle) {
+            native::Command(0x04BB).i(area).run();               // select_interior: what is drawn
+            native::Command(0x0860).i(handle).i(area).run();     // link_char_to_interior
+            return true;
+        });
+        return true;
+    }
+    case K::GiveWeapon: {
+        const int weapon = e.i[0], ammo = e.i[1];
+        Model model{native::weapon_model(weapon)};
+        if (weapon <= 0 || weapon > 46 || (model.id < 0 && weapon != 0)) return true;
+        order("weapon", [weapon, ammo, model](uintptr_t me, int32_t handle) mutable {
+            if (!model.ready()) return false;
+            native::Command(0x01B2).i(handle).i(weapon).i(ammo).run();  // give_weapon_to_char
+            if (!ped::vehicle(me)) native::Command(0x01B9).i(handle).i(weapon).run();  // and in hand, like SA-MP
+            model.done();
+            return true;
+        });
+        return true;
+    }
+    case K::ResetWeapons:
+        order("no weapons", [](uintptr_t, int32_t handle) {
+            native::Command(0x048F).i(handle).run();  // remove_all_char_weapons
+            return true;
+        });
+        return true;
+    case K::GiveMoney: {
+        const int32_t amount = e.i[0];
+        order("money", [amount](uintptr_t, int32_t) {
+            native::Command(0x0109).i(0).i(amount).run();  // add_score
+            return true;
+        });
+        return true;
+    }
+    case K::ResetMoney:
+        order("no money", [](uintptr_t, int32_t) {
+            native::Command(0x0109).i(0).i(-money()).run();
+            return true;
+        });
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool on_rpc(uint8_t id, net::BitStream in) {
+    switch (id) {
+    case msg::ArmedWeapon::kId: {
+        msg::ArmedWeapon m;
+        if (!m.read(in)) return true;
+        const int weapon = static_cast<int>(m.weapon);
+        order("armed weapon", [weapon](uintptr_t me, int32_t handle) {
+            if (weapon == 0 || ped::has_weapon(me, weapon)) native::Command(0x01B9).i(handle).i(weapon).run();
+            return true;
+        });
+        return true;
+    }
+    case msg::Ammo::kId: {
+        msg::Ammo m;
+        if (!m.read(in)) return true;
+        const int weapon = m.weapon, ammo = m.ammo;
+        order("ammo", [weapon, ammo](uintptr_t me, int32_t handle) {
+            if (ped::has_weapon(me, weapon)) native::Command(0x017B).i(handle).i(weapon).i(ammo).run();  // set_char_ammo
+            return true;
+        });
+        return true;
+    }
+    case msg::SpecialAction::kId: {
+        msg::SpecialAction m;
+        if (m.read(in)) special_action(m.action);
+        return true;
+    }
+    case msg::PlayerSpeed::kId: {
+        msg::PlayerSpeed m;
+        if (!m.read(in)) return true;
+        const ped::Vec3 v{m.speed.x, m.speed.y, m.speed.z};
+        order("speed", [v](uintptr_t me, int32_t) {
+            if (!ped::vehicle(me)) ped::set_speed(me, v);
+            return true;
+        });
+        return true;
+    }
+    case msg::DrunkLevel::kId: {
+        msg::DrunkLevel m;
+        if (m.read(in)) g_drunk = std::max(0, m.level);
+        return true;
+    }
+    case msg::WantedLevel::kId: {
+        msg::WantedLevel m;
+        if (!m.read(in)) return true;
+        singleplayer::show_stars(std::min<int>(m.level, 6));
+        return true;
+    }
+    case msg::PosFindZ::kId: {
+        msg::PosFindZ m;
+        if (!m.read(in)) return true;
+        const msg::Vec p = m.pos;
+        order("on the ground", [p](uintptr_t, int32_t handle) {
+            native::Command(0x04E4).f(p.x).f(p.y).run();  // request_collision
+            native::Command ground(0x02CE);                  // get_ground_z_for_3d_coord
+            ground.f(p.x).f(p.y).f(std::max(p.z, 1000.0f)).out().run();
+            const float z = ground.out_float();
+            native::Command(0x00A1).i(handle).f(p.x).f(p.y).f(z > -100.0f && z != 0.0f ? z : p.z).run();
+            return true;
+        });
+        return true;
+    }
+    case msg::FightingStyle::kId:
+        return false;  // with a player id: online.cpp knows whose ped it is
+    case msg::WorldBounds::kId: {
+        msg::WorldBounds m;
+        if (!m.read(in)) return true;
+        g_bounds = m;
+        // SA-MP's way to switch them off: bounds that hold the whole map.
+        g_bounded = !(m.max_x >= 20000.0f && m.min_x <= -20000.0f && m.max_y >= 20000.0f && m.min_y <= -20000.0f);
+        return true;
+    }
+    case msg::Widescreen::kId: {
+        msg::Widescreen m;
+        if (!m.read(in)) return true;
+        const int on = m.on != 0;
+        order("widescreen", [on](uintptr_t, int32_t) {
+            native::Command(0x02A3).i(on).run();  // switch_widescreen
+            return true;
+        });
+        return true;
+    }
+    case msg::PlaySound::kId: {
+        msg::PlaySound m;
+        if (!m.read(in) || m.sound <= 1) return true;  // 0 and 1 stop sounds in SA-MP: no such thing here
+        const msg::PlaySound s = m;
+        order("sound", [s](uintptr_t me, int32_t) {
+            msg::Vec at = s.pos;
+            if (at.x == 0.0f && at.y == 0.0f && at.z == 0.0f) {  // no place: where we are
+                const ped::Vec3 p = ped::position(me);
+                at = {p.x, p.y, p.z};
+            }
+            native::Command(0x018C).f(at.x).f(at.y).f(at.z).i(static_cast<int32_t>(s.sound)).run();  // add_one_off_sound
+            return true;
+        });
+        return true;
+    }
+    case msg::Explosion::kId: {
+        msg::Explosion m;
+        if (!m.read(in)) return true;
+        const msg::Explosion x = m;
+        order("explosion", [x](uintptr_t, int32_t) {
+            native::Command(0x020C).f(x.pos.x).f(x.pos.y).f(x.pos.z).i(static_cast<int32_t>(x.type)).run();  // add_explosion
+            return true;
+        });
+        return true;
+    }
+    case msg::Gravity::kId:
+    case msg::Clock::kId:
+    case msg::VirtualWorld::kId: {
+        static bool told[3] = {};
+        bool& once = told[id == msg::Gravity::kId ? 0 : id == msg::Clock::kId ? 1 : 2];
+        if (!once) SLOG("orders: %s: nothing to do here", msg::describe(id, in).c_str());
+        once = true;
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+void run(bool in_world) {
+    const uintptr_t me = ped::local();
+    if (g_drunk > 0) --g_drunk;
+    if (!me) return;
+    const int32_t handle = ped::handle_of(me);
+    if (handle < 0) return;
+    const ULONGLONG now = GetTickCount64();
+    while (!g_orders.empty()) {
+        Order& o = g_orders.front();
+        if (!o.since) o.since = now;
+        const int result = run_guarded(o, me, handle);
+        if (result < 0) {
+            SLOG("orders: %s failed with an exception, dropped", o.what);
+        } else if (result == 0) {
+            if (now - o.since < kGiveUpMs) break;  // the ones behind it wait: they may need it
+            SLOG("orders: gave up on: %s", o.what);
+        }
+        g_orders.pop_front();
+    }
+    preload_step(now);
+    show_drunkenness();
+    if (in_world && g_bounded) keep_in_bounds(me);
+}
+
+int32_t drunk_level() { return g_drunk; }
+
+uint8_t special_action() { return g_action; }
+
+void animate(int32_t handle, const msg::ActorAnimation& a) {
+    if (_stricmp(a.name.c_str(), "null") == 0) {  // only to load the file in advance
+        preload(a.file);
+        return;
+    }
+    order("animation", [handle, a, file = AnimationFile{a.file}](uintptr_t, int32_t) mutable {
+        const uintptr_t ped = ped::from_handle(handle);
+        if (!ped || file.missing()) return true;  // gone meanwhile, or nothing to play
+        if (!file.ready()) return false;
+        if (ped::vehicle(ped)) return true;  // SA-MP does not play them in vehicles either
+        play(handle, a.file.c_str(), a.name.c_str(), a.delta, a.loop, a.lock_x, a.lock_y, a.freeze,
+             static_cast<int>(a.time));
+        return true;
+    });
+}
+
+void stop_animation(int32_t handle) {
+    order("no animation", [handle](uintptr_t, int32_t) {
+        const uintptr_t ped = ped::from_handle(handle);
+        if (ped && !ped::vehicle(ped)) native::Command(0x0687).i(handle).run();  // clear_char_tasks
+        return true;
+    });
+}
+
+void set_fighting_style(int32_t handle, int style) {
+    order("fighting style", [handle, style](uintptr_t, int32_t) {
+        if (ped::from_handle(handle)) native::Command(0x07FE).i(handle).i(style).i(6).run();  // give_fighting_style
+        return true;
+    });
+}
+
+void set_skill(int skill, int level) {
+    if (skill < 0 || skill > 10) return;
+    const int stat = 69 + skill;
+    const float value = static_cast<float>(std::clamp(level, 0, 999));
+    order("skill", [stat, value](uintptr_t, int32_t) {
+        native::Command(0x062A).i(stat).f(value).run();  // set_float_stat: the weapon skills are floats
+        return true;
+    });
+}
+
+void spawned(const net::SpawnInfo& s) {
+    order("spawn weapons", [](uintptr_t, int32_t handle) {
+        native::Command(0x048F).i(handle).run();  // remove_all_char_weapons
+        return true;
+    });
+    for (int i = 2; i >= 0; --i) {  // in SA-MP's order: the last one ends up in hand
+        GameEvent e;
+        e.kind = GameEvent::Kind::GiveWeapon;
+        e.i[0] = static_cast<int32_t>(s.weapons[i]);
+        e.i[1] = static_cast<int32_t>(s.ammo[i]);
+        if (e.i[0] > 0 && e.i[0] <= 46) on_event(e);
+    }
+}
+
+void kill(int32_t handle) {
+    order("death", [handle](uintptr_t, int32_t) {
+        const uintptr_t ped = ped::from_handle(handle);
+        if (ped && ped::health(ped) > 0.0f) native::Command(0x0223).i(handle).i(0).run();
+        return true;
+    });
+}
+
+}  // namespace sampde::orders

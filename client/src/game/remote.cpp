@@ -1,0 +1,922 @@
+#include "game/remote.h"
+
+#include "debuglog.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <iterator>
+#include <utility>
+#include <vector>
+
+#include "game/car.h"
+#include "game/memory.h"
+#include "game/native.h"
+#include "game/offsets.h"
+#include "game/ped.h"
+#include "hooks.h"
+#include "log.h"
+#include "net/clock.h"
+
+namespace sampde::remote {
+
+using mem::at;
+using mem::field;
+using ped::Vec3;
+
+// SA-MP key bits (on foot).
+constexpr uint16_t kKeyCrouch = 0x2;
+constexpr uint16_t kKeyFire = 0x4;
+constexpr uint16_t kKeySprint = 0x8;
+constexpr uint16_t kKeyEnterExit = 0x10;  // in a vehicle too
+constexpr uint16_t kKeyJump = 0x20;
+constexpr uint16_t kKeyAim = 0x80;
+constexpr uint16_t kKeyWalk = 0x400;
+constexpr uint8_t kActionDuck = 1;  // SPECIAL_ACTION_DUCK
+// The same in a vehicle.
+constexpr uint16_t kCarHorn = 0x2;
+constexpr uint16_t kCarFire = 0x4;
+constexpr uint16_t kCarAccelerate = 0x8;
+constexpr uint16_t kCarBrake = 0x20;
+constexpr uint16_t kCarLookRight = 0x40;
+constexpr uint16_t kCarHandbrake = 0x80;
+constexpr uint16_t kCarLookLeft = 0x100;
+
+struct Input {
+    uint16_t keys = 0;
+    uint16_t pressed = 0;     // keys that went down since the last frame
+    int16_t left_right = 0, up_down = 0;
+
+    void set(uint16_t now, uint16_t& previous, int16_t lr, int16_t ud) {
+        keys = now;
+        pressed = static_cast<uint16_t>(now & ~previous);
+        previous = now;
+        left_right = std::clamp<int16_t>(lr, -128, 128);
+        up_down = std::clamp<int16_t>(ud, -128, 128);
+    }
+};
+
+struct Player {
+    uintptr_t ped = 0;
+    int32_t handle = -1;
+    int skin = 0;
+    net::FootSync last;       // in a vehicle: only the position, health, armour and weapon are kept up
+    net::CarSync car;         // as a driver
+    uint64_t received_us = 0;
+    bool have_sync = false;
+    bool riding = false;      // the last packet came from inside a vehicle
+    bool busy = false;        // see set_busy
+    bool placed = false;      // it has been put at a synced position once
+    bool on_foot = true;      // this frame we move it
+    bool dead = false;        // see kill: the game plays its death, the sync does not move it any more
+    bool broken = false;      // the game failed on its ped: it is left alone and made again
+    float life = -1;          // health + armour as set from the sync, -1 = not yet
+    uint16_t prev_keys = 0, prev_car_keys = 0;
+    Input walk;               // this frame's input on foot, empty in a vehicle
+    Input drive;              // and at the wheel
+    alignas(16) uint8_t data[off::kPlayerDataSize] = {};  // its CPlayerPedData, the ped points here
+};
+
+namespace {
+
+constexpr float kTickUs = 20000.0f;       // the game counts speed per 1/50 s
+constexpr uint64_t kInputStaleUs = 200000;  // no control frames for so long: the game is paused
+constexpr uint64_t kStaleUs = 3000000;    // without a packet for so long it stands still
+constexpr float kMaxLead = 12.5f;         // ticks the last packet is carried on by its speed
+constexpr float kPull = 0.1f;             // part of the position error the speed makes up for, per tick
+constexpr float kTurn = 0.3f;             // part of the heading error, per tick
+constexpr float kSnapXY = 2.0f;           // beyond this it is put there instead
+constexpr float kSnapZ = 1.0f;
+constexpr float kFarAway = 30.0f;
+constexpr float kGravity = 0.008f;        // per tick
+constexpr float kPi = 3.14159265f;
+
+std::vector<Player*> g_players;
+std::vector<Hit> g_hits;
+constexpr int kLastWeapon = 46;  // a parachute; past it are the cars, falls and the like: no hits of SA-MP
+Player* g_active = nullptr;  // whose ProcessControl runs right now, or the one of their vehicle
+bool g_installed = false;
+LocalInput g_local;
+uint64_t g_local_at = 0;     // when it was read
+
+// --- the game's functions ---------------------------------------------------------------------
+
+using ControlFn = void(__fastcall*)(uintptr_t ped);
+using WalkFn = int32_t(__fastcall*)(uintptr_t pad, uint8_t slow, int32_t layer);
+using FireFn = int32_t(__fastcall*)(uintptr_t pad, uintptr_t ped, uint8_t flag);
+using SprintFn = uint8_t(__fastcall*)(uintptr_t pad, int32_t layer, uint8_t flag);
+using PadBoolFn = uint8_t(__fastcall*)(uintptr_t pad);
+using MeleeFn = int32_t(__fastcall*)(uintptr_t pad, uint8_t flag);
+using DuckFn = uint8_t(__fastcall*)(uintptr_t pad, uintptr_t ped);
+using TaskControlFn = void(__fastcall*)(uintptr_t task, uintptr_t ped);
+using PadAxisFn = int32_t(__fastcall*)(uintptr_t pad);  // int16 in the low half
+using SpecialBrakeFn = uint8_t(__fastcall*)(uintptr_t pad, int32_t who);
+using SirenFn = void(__fastcall*)(uintptr_t vehicle, uint8_t flag);
+
+ControlFn o_process_control = nullptr;
+WalkFn o_walk_lr = nullptr;
+WalkFn o_walk_ud = nullptr;
+FireFn o_fire = nullptr;
+FireFn o_fire_down = nullptr;
+SprintFn o_sprint = nullptr;
+PadBoolFn o_target = nullptr;
+MeleeFn o_melee = nullptr;
+PadBoolFn o_block = nullptr;
+PadBoolFn o_jump_down = nullptr;
+DuckFn o_duck_down = nullptr;
+TaskControlFn o_control_ducked = nullptr;
+TaskControlFn o_control_fighter = nullptr;
+TaskControlFn o_control_gun = nullptr;
+constexpr size_t kVehicleClasses = std::size(off::kVehicleControls);
+ControlFn o_vehicle_control[kVehicleClasses] = {};
+PadAxisFn o_steer_lr = nullptr;
+PadAxisFn o_steer_ud = nullptr;
+PadAxisFn o_accelerate = nullptr;
+PadAxisFn o_brake = nullptr;
+PadAxisFn o_handbrake = nullptr;
+SpecialBrakeFn o_special_brake = nullptr;
+PadBoolFn o_horn = nullptr;
+PadBoolFn o_horn_down = nullptr;
+SirenFn o_siren_and_horn = nullptr;
+
+uintptr_t& second_player() { return at<uintptr_t>(off::kPlayers + off::kPlayerInfoSize + off::kPlayerInfoPed); }
+// Controls of the second pad are off except while an on-foot player runs: the reads we do not answer ourselves
+// give 0 then, instead of the local player's keys.
+uint16_t& second_pad_off() { return at<uint16_t>(off::kPads + off::kPadSize + off::kPadDisabled); }
+uint8_t& second_player_state() { return at<uint8_t>(off::kPlayers + off::kPlayerInfoSize + off::kPlayerInfoState); }
+
+float wrap(float radians) {
+    while (radians > kPi) radians -= 2.0f * kPi;
+    while (radians < -kPi) radians += 2.0f * kPi;
+    return radians;
+}
+
+float sync_heading(const Player& p) { return wrap(p.last.heading() * kPi / 180.0f); }
+
+// CGeneral::GetRadianAngleBetweenPoints(0, 0, x, y)
+float stick_angle(float x, float y) {
+    if (y == 0.0f) y = 0.0001f;
+    const float a = std::atan2(x / y, 1.0f);
+    if (y > 0.0f) return x > 0.0f ? kPi - a : -(kPi + a);
+    return -a;
+}
+
+Player* find(uintptr_t ped) {
+    for (Player* p : g_players) {
+        // The data pointer tells a ped the game has put in the place of one of ours.
+        if (p->ped == ped && field<uint8_t*>(ped, off::kPedPlayerData) == p->data) return p;
+    }
+    return nullptr;
+}
+
+// --- a remote player's controls in place of ours ----------------------------------------------
+
+// Everything the player control reads about "the" player or leaves behind for them.
+struct Saved {
+    uint8_t keys[off::kKeyStatesSize];
+    uintptr_t devices[2];
+    float orientation;
+    int16_t cam_mode;
+    Vec3 cam_front;
+    uint8_t weapon_mode[12];
+    uint8_t focus[std::size(off::kGtFocus)][0x14];
+    uint8_t timers[std::size(off::kPlayerTimers)][8];
+};
+
+int32_t& key_state(uintptr_t offset) { return at<int32_t>(off::kKeyStates + offset); }
+
+// The keyboard the game sees: 1 = up, 3 = held. All up for somebody in a vehicle.
+void fake_keys(const Input& in) {
+    for (uintptr_t k = 0; k < 0x1fc; k += 4) key_state(k) = 1;
+    for (uintptr_t k : {0x308, 0x30c, 0x310, 0x320, 0x338, 0x350}) key_state(k) = 1;
+    if (in.up_down < 0) key_state(0x74) = 3;     // W
+    if (in.up_down > 0) key_state(0xac) = 3;     // S
+    if (in.left_right < 0) key_state(0xa8) = 3;  // A
+    if (in.left_right > 0) key_state(0xb0) = 3;  // D
+    if (in.keys & kKeySprint) key_state(0xd8) = 3;
+    if (in.keys & kKeyWalk) key_state(0x108) = 3;
+    if (in.keys & kKeyFire) key_state(0x308) = 3;
+    if (in.keys & kKeyAim) key_state(0x30c) = 3;
+    if (in.pressed & kKeyJump) key_state(0x110) = 0;  // the edge the jump waits for
+}
+
+uintptr_t active_cam(uintptr_t rva) {
+    const uint8_t cam = std::min<uint8_t>(at<uint8_t>(off::kCameraActiveCam), 2);
+    return rva + cam * off::kCamSize;
+}
+
+// heading: where it looks, radians.
+void enter(Saved& s, const Input& in, float heading) {
+    memcpy(s.keys, &at<uint8_t>(off::kKeyStates), sizeof(s.keys));
+    memcpy(s.devices, &at<uintptr_t>(off::kInputDevices), sizeof(s.devices));
+    s.orientation = at<float>(off::kCameraOrientation);
+    s.cam_mode = at<int16_t>(active_cam(off::kCamMode));
+    s.cam_front = at<Vec3>(active_cam(off::kCamFront));
+    memcpy(s.weapon_mode, &at<uint8_t>(off::kCameraWeaponMode), sizeof(s.weapon_mode));
+    if (const uintptr_t gt = at<uintptr_t>(off::kGameInstance)) {
+        for (size_t k = 0; k < std::size(off::kGtFocus); ++k)
+            memcpy(s.focus[k], &field<uint8_t>(gt, off::kGtFocus[k]), off::kGtFocusSize[k]);
+    }
+    for (size_t k = 0; k < std::size(off::kPlayerTimers); ++k)
+        memcpy(s.timers[k], &at<uint8_t>(off::kPlayerTimers[k]), sizeof(s.timers[k]));
+
+    fake_keys(in);
+    at<uintptr_t>(off::kInputDevices) = 0;
+    at<uintptr_t>(off::kInputDevices + 8) = 0;
+    // The walk keys turn the ped to (stick angle - camera heading): pick the camera that ends at the heading.
+    const bool walking = in.left_right != 0 || in.up_down != 0;
+    const float stick = walking ? stick_angle(-static_cast<float>(in.left_right), in.up_down) : 0.0f;
+    at<float>(off::kCameraOrientation) = wrap(stick - heading);
+    at<int16_t>(active_cam(off::kCamMode)) = off::kCamModeFollowPed;
+    at<Vec3>(active_cam(off::kCamFront)) = {-std::sin(heading), std::cos(heading), 0.0f};
+    at<int16_t>(off::kCameraWeaponMode) = 0;
+}
+
+void leave(const Saved& s) {
+    for (size_t k = 0; k < std::size(off::kPlayerTimers); ++k)
+        memcpy(&at<uint8_t>(off::kPlayerTimers[k]), s.timers[k], sizeof(s.timers[k]));
+    if (const uintptr_t gt = at<uintptr_t>(off::kGameInstance)) {
+        for (size_t k = 0; k < std::size(off::kGtFocus); ++k)
+            memcpy(&field<uint8_t>(gt, off::kGtFocus[k]), s.focus[k], off::kGtFocusSize[k]);
+    }
+    memcpy(&at<uint8_t>(off::kCameraWeaponMode), s.weapon_mode, sizeof(s.weapon_mode));
+    at<Vec3>(active_cam(off::kCamFront)) = s.cam_front;
+    at<int16_t>(active_cam(off::kCamMode)) = s.cam_mode;
+    at<float>(off::kCameraOrientation) = s.orientation;
+    memcpy(&at<uintptr_t>(off::kInputDevices), s.devices, sizeof(s.devices));
+    memcpy(&at<uint8_t>(off::kKeyStates), s.keys, sizeof(s.keys));
+}
+
+// --- following the sync -----------------------------------------------------------------------
+
+// Where its owner is by now, going on from the last packet with the speed it had.
+struct Target {
+    Vec3 position;
+    Vec3 speed;
+    bool stale = false;
+};
+
+Target target_now(const Player& p, uint64_t now, bool falling) {
+    Target t;
+    const uint64_t age = now > p.received_us ? now - p.received_us : 0;
+    const net::FootSync& s = p.last;
+    t.position = {s.x, s.y, s.z};
+    t.stale = age > kStaleUs;
+    if (t.stale) return t;
+    const float ticks = static_cast<float>(age) / kTickUs;
+    const float lead = std::min(ticks, kMaxLead);
+    t.position.x += s.vx * lead;
+    t.position.y += s.vy * lead;
+    t.position.z += s.vz * lead;
+    if (ticks > kMaxLead) return t;  // it is late: wait for it at the last guess
+    t.speed = {s.vx, s.vy, s.vz};
+    if (falling && std::fabs(s.vz) > 0.01f) {
+        t.position.z -= 0.5f * kGravity * lead * lead;
+        t.speed.z -= kGravity * lead;
+    }
+    return t;
+}
+
+void before_control(Player& p, uint64_t now) {
+    if (p.dead) {
+        p.on_foot = false;
+        p.walk.set(0, p.prev_keys, 0, 0);
+        return;
+    }
+    const bool stale = now > p.received_us && now - p.received_us > kStaleUs;
+    p.on_foot = !p.riding && !p.busy && !ped::in_vehicle(p.ped);
+    const bool input = p.on_foot && !stale;
+    p.walk.set(input ? p.last.keys : 0, p.prev_keys, input ? p.last.left_right : 0, input ? p.last.up_down : 0);
+
+    // A loss since the sync set them is the local player's doing when its weapon was the last to hurt the ped.
+    const float life = field<float>(p.ped, off::kPedHealth) + field<float>(p.ped, off::kPedArmour);
+    const uintptr_t me = ped::local();
+    const int weapon = ped::last_damage_weapon(p.ped);
+    if (p.life >= 0 && life < p.life - 0.01f && me && ped::last_damage_by(p.ped) == me && weapon >= 0 &&
+        weapon <= kLastWeapon && g_hits.size() < 64)
+        g_hits.push_back({&p, p.life - std::max(life, 0.0f), weapon});
+    field<float>(p.ped, off::kPedHealth) = std::max(1.0f, static_cast<float>(p.last.health));
+    field<float>(p.ped, off::kPedArmour) = p.last.armour;
+    p.life = field<float>(p.ped, off::kPedHealth) + p.last.armour;
+    *reinterpret_cast<float*>(p.data + off::kPlayerDataSprint) = 1000.0f;  // its owner runs out of breath, not it
+
+    if (!p.on_foot) return;
+    const Target t = target_now(p, now, !ped::standing(p.ped));
+    const Vec3 pos = ped::position(p.ped);
+    const float dx = t.position.x - pos.x, dy = t.position.y - pos.y, dz = t.position.z - pos.z;
+    if (!p.placed || std::fabs(dx) > kFarAway || std::fabs(dy) > kFarAway || std::fabs(dz) > kFarAway) {
+        ped::teleport(p.ped, t.position);
+        ped::set_heading(p.ped, sync_heading(p));
+        p.placed = true;
+        return;
+    }
+    if (std::fabs(dx) > kSnapXY || std::fabs(dy) > kSnapXY || std::fabs(dz) > kSnapZ) {
+        ped::set_position(p.ped, t.position);
+    }
+    const float ticks = std::clamp(at<float>(off::kTimeStep), 0.0f, 5.0f);
+    const float turn = wrap(sync_heading(p) - ped::heading(p.ped));
+    ped::set_heading(p.ped, wrap(ped::heading(p.ped) + turn * (1.0f - std::pow(1.0f - kTurn, ticks))));
+}
+
+// The walk animation has just set the ped's speed; what moves it this frame is the synced speed instead.
+void after_control(Player& p, uint64_t now) {
+    if (!p.on_foot) return;
+    const bool standing = ped::standing(p.ped);
+    const Target t = target_now(p, now, !standing);
+    const Vec3 pos = ped::position(p.ped);
+    Vec3 v = ped::speed(p.ped);
+    const float dz = t.position.z - pos.z;
+    v.x = t.speed.x + (t.position.x - pos.x) * kPull;
+    v.y = t.speed.y + (t.position.y - pos.y) * kPull;
+    if (!standing) {
+        v.z = t.speed.z + dz * kPull;
+    } else if (std::fabs(dz) > 0.5f) {
+        v.z += dz * kPull;
+    }
+    ped::set_speed(p.ped, v);
+}
+
+// Runs a ProcessControl of the game for `p`: its ped's, or the one of the vehicle it drives. False: the game's code
+// failed on it (an access violation, caught here so the game goes on); `p` is broken from then on.
+bool run_control(Player& p, ControlFn original, uintptr_t object, float heading) {
+    Saved saved;
+    enter(saved, p.walk, heading);
+    uintptr_t& second = second_player();
+    const uintptr_t old = second;
+    second = p.ped;
+    second_pad_off() = p.on_foot ? 0 : 1;
+    g_active = &p;
+    DWORD failure = 0;
+    __try {
+        original(object);
+    } __except (failure = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+    }
+    g_active = nullptr;
+    second_pad_off() = 1;
+    second = old;
+    leave(saved);
+    if (failure) {
+        p.broken = true;
+        SLOG("remote: the game failed (%#lx) on player ped %d, it gets a new one", failure, p.handle);
+    }
+    return failure == 0;
+}
+
+// --- our own controls ---------------------------------------------------------------------------
+
+bool action_held(int32_t action) {
+    return mem::fn<uint8_t(__fastcall*)(int32_t, float*)>(off::kFnActionHeld)(action, nullptr) != 0;
+}
+
+// UE input actions of the game, see tools/re/actions.py
+constexpr int32_t kActionFire = 0x1;
+constexpr int32_t kActionJump = 0x3;
+constexpr int32_t kActionCrouch = 0x4;
+constexpr int32_t kActionEnterExit = 0x5;
+constexpr int32_t kActionWalk = 0x6d;
+
+void read_local_driving(uintptr_t pad) {
+    auto axis = [pad](PadAxisFn fn) { return static_cast<int16_t>(fn(pad)); };
+    auto held = [pad](uintptr_t rva) { return mem::fn<PadBoolFn>(rva)(pad) != 0; };
+    g_local.left_right = std::clamp<int16_t>(axis(o_steer_lr), -128, 128);
+    g_local.up_down = std::clamp<int16_t>(axis(o_steer_ud), -128, 128);
+    if (axis(o_accelerate) > 0) g_local.keys |= kCarAccelerate;
+    if (axis(o_brake) > 0) g_local.keys |= kCarBrake;
+    if (axis(o_handbrake) > 0) g_local.keys |= kCarHandbrake;
+    if (o_horn(pad)) g_local.keys |= kCarHorn;
+    if (action_held(kActionFire)) g_local.keys |= kCarFire;
+    if (held(off::kFnPadLookLeft)) g_local.keys |= kCarLookLeft;
+    if (held(off::kFnPadLookRight)) g_local.keys |= kCarLookRight;
+}
+
+void read_local_input(uintptr_t ped) {
+    const uintptr_t pad = reinterpret_cast<uintptr_t>(&at<uint8_t>(off::kPads));
+    g_local = LocalInput();
+    g_local_at = net::now_us();
+    g_local.ducking = ped::ducking(ped);
+    if (field<uint16_t>(pad, off::kPadDisabled) != 0) return;
+    if (action_held(kActionEnterExit)) g_local.keys |= kKeyEnterExit;
+    if (ped::in_vehicle(ped)) {
+        read_local_driving(pad);
+        return;
+    }
+    auto stick = [pad](WalkFn fn) {
+        return static_cast<int16_t>(std::clamp<int32_t>(static_cast<int16_t>(fn(pad, 0, 0)), -128, 128));
+    };
+    g_local.left_right = stick(o_walk_lr);
+    g_local.up_down = stick(o_walk_ud);
+    if (action_held(kActionFire)) g_local.keys |= kKeyFire;
+    if (o_sprint(pad, 0, 0) & 1) g_local.keys |= kKeySprint;
+    if (action_held(kActionJump)) g_local.keys |= kKeyJump;
+    if (action_held(kActionCrouch)) g_local.keys |= kKeyCrouch;
+    if (o_target(pad) & 1) g_local.keys |= kKeyAim;
+    if (action_held(kActionWalk)) g_local.keys |= kKeyWalk;
+}
+
+// --- hooks ------------------------------------------------------------------------------------
+
+uintptr_t g_controlled = 0;  // the player ped that was the last to be controlled, or is it now
+
+void __fastcall hk_process_control(uintptr_t ped) {
+    g_controlled = ped;
+    Player* p = g_active ? nullptr : find(ped);
+    if (!p) {
+        o_process_control(ped);
+        if (ped == ped::local()) read_local_input(ped);
+        return;
+    }
+    if (!p->have_sync || p->broken) return;
+    const uintptr_t second = second_player();
+    if (second && second != ped) return;  // a real second player: no room for this one
+    debuglog::count(debuglog::Counter::RemotePed);
+    const uint64_t now = net::now_us();
+    before_control(*p, now);
+    if (run_control(*p, o_process_control, ped, sync_heading(*p))) after_control(*p, now);
+}
+
+void vehicle_control(uintptr_t vehicle, ControlFn original) {
+    Player* p = g_active ? nullptr : find(field<uintptr_t>(vehicle, off::kVehicleDriver));
+    const uintptr_t second = second_player();
+    if (!p || (second && second != p->ped)) {
+        original(vehicle);
+        return;
+    }
+    if (p->broken) return;
+    debuglog::count(debuglog::Counter::RemoteVehicle);
+    const uint64_t now = net::now_us();
+    const bool input = p->riding && !(now > p->received_us && now - p->received_us > kStaleUs);
+    const net::CarSync& s = p->car;
+    p->drive.set(input ? s.keys : 0, p->prev_car_keys, input ? s.left_right : 0, input ? s.up_down : 0);
+    p->walk = Input();
+    p->on_foot = false;
+    const rot::Vec3 front = rot::to_basis(car::rotation(vehicle)).forward;
+    run_control(*p, original, vehicle, std::atan2(-front.x, front.y));
+}
+
+template <size_t N>
+void __fastcall hk_vehicle_control(uintptr_t vehicle) {
+    vehicle_control(vehicle, o_vehicle_control[N]);
+}
+
+// The game asks the local player's keys about every vehicle with a player at the wheel.
+void __fastcall hk_siren_and_horn(uintptr_t vehicle, uint8_t flag) {
+    const Player* p = find(field<uintptr_t>(vehicle, off::kVehicleDriver));
+    if (!p) {
+        o_siren_and_horn(vehicle, flag);
+        return;
+    }
+    // Its siren comes with the sync, see vehicles.cpp.
+    field<int32_t>(vehicle, off::kVehicleHorn) = (p->drive.keys & kCarHorn) ? 1 : 0;
+}
+
+int32_t __fastcall hk_steer_lr(uintptr_t pad) { return g_active ? g_active->drive.left_right : o_steer_lr(pad); }
+
+int32_t __fastcall hk_steer_ud(uintptr_t pad) { return g_active ? g_active->drive.up_down : o_steer_ud(pad); }
+
+int32_t pedal(uint16_t key) { return (g_active->drive.keys & key) ? 255 : 0; }
+
+// SA's vehicles do not drive with the engine off (SA-MP's SetVehicleParamsEx). This game still gives a motorbike or
+// a quad the gas, so the player's own pad gives none then. Bicycles have no engine.
+bool stalled() {
+    const uintptr_t me = ped::local();
+    const uintptr_t c = me ? ped::vehicle(me) : 0;
+    if (!c || car::sitting(c, 0) != me || car::kind(c) == car::Kind::Bmx) return false;
+    return !car::engine(c) && !car::wrecked(c);
+}
+
+int32_t __fastcall hk_accelerate(uintptr_t pad) {
+    if (g_active) return pedal(kCarAccelerate);
+    return stalled() ? 0 : o_accelerate(pad);
+}
+
+int32_t __fastcall hk_brake(uintptr_t pad) { return g_active ? pedal(kCarBrake) : o_brake(pad); }
+
+int32_t __fastcall hk_handbrake(uintptr_t pad) { return g_active ? pedal(kCarHandbrake) : o_handbrake(pad); }
+
+uint8_t __fastcall hk_special_brake(uintptr_t pad, int32_t who) { return g_active ? 0 : o_special_brake(pad, who); }
+
+uint8_t __fastcall hk_horn(uintptr_t pad) {
+    if (!g_active) return o_horn(pad);
+    return (g_active->drive.keys & kCarHorn) ? 1 : 0;
+}
+
+uint8_t __fastcall hk_horn_down(uintptr_t pad) {
+    if (!g_active) return o_horn_down(pad);
+    return (g_active->drive.pressed & kCarHorn) ? 1 : 0;
+}
+
+// The walk key makes the stick a quarter of its way, like the original getters do.
+int32_t stick_value(int16_t v, uint8_t slow) {
+    return slow && (g_active->walk.keys & kKeyWalk) ? v / 4 : v;
+}
+
+int32_t __fastcall hk_walk_lr(uintptr_t pad, uint8_t slow, int32_t layer) {
+    return g_active ? stick_value(g_active->walk.left_right, slow) : o_walk_lr(pad, slow, layer);
+}
+
+int32_t __fastcall hk_walk_ud(uintptr_t pad, uint8_t slow, int32_t layer) {
+    return g_active ? stick_value(g_active->walk.up_down, slow) : o_walk_ud(pad, slow, layer);
+}
+
+int32_t __fastcall hk_fire(uintptr_t pad, uintptr_t ped, uint8_t flag) {
+    if (!g_active) return o_fire(pad, ped, flag);
+    return (g_active->walk.keys & kKeyFire) ? 1 : 0;
+}
+
+int32_t __fastcall hk_fire_down(uintptr_t pad, uintptr_t ped, uint8_t flag) {
+    if (!g_active) return o_fire_down(pad, ped, flag);
+    return flag && (g_active->walk.pressed & kKeyFire) ? 1 : 0;
+}
+
+uint8_t __fastcall hk_sprint(uintptr_t pad, int32_t layer, uint8_t flag) {
+    if (!g_active) return o_sprint(pad, layer, flag);
+    // On a BMX it is the pedalling.
+    return ((g_active->walk.keys & kKeySprint) | (g_active->drive.keys & kCarAccelerate)) ? 1 : 0;
+}
+
+uint8_t __fastcall hk_target(uintptr_t pad) {
+    if (!g_active) return o_target(pad);
+    return (g_active->walk.keys & kKeyAim) ? 1 : 0;
+}
+
+int32_t __fastcall hk_melee(uintptr_t pad, uint8_t flag) {
+    if (!g_active) return o_melee(pad, flag);
+    if (!(g_active->walk.keys & kKeyFire)) return 0;
+    return (g_active->walk.keys & kKeyAim) ? 2 : 1;
+}
+
+uint8_t __fastcall hk_block(uintptr_t pad) {
+    if (!g_active) return o_block(pad);
+    return (g_active->walk.keys & kKeyAim) && (g_active->walk.keys & kKeyJump) ? 1 : 0;
+}
+
+uint8_t __fastcall hk_jump_down(uintptr_t pad) {
+    if (!g_active) return o_jump_down(pad);
+    return (g_active->walk.pressed & kKeyJump) && !(g_active->walk.keys & kKeyAim) ? 1 : 0;
+}
+
+uint8_t __fastcall hk_duck_down(uintptr_t pad, uintptr_t ped) {
+    if (!g_active) return o_duck_down(pad, ped);
+    if (!g_active->on_foot) return 0;
+    const bool wanted = g_active->last.special_action == kActionDuck;
+    return wanted != ped::ducking(g_active->ped) ? 1 : 0;
+}
+
+// With two players in the world these keep them close to each other: hide the second one.
+void alone(TaskControlFn fn, uintptr_t task, uintptr_t ped) {
+    uintptr_t& second = second_player();
+    const uintptr_t old = second;
+    const bool hide = g_active && g_active->ped == ped && old == ped;
+    if (hide) second = 0;
+    fn(task, ped);
+    if (hide) second = old;
+}
+
+void __fastcall hk_control_ducked(uintptr_t task, uintptr_t ped) { alone(o_control_ducked, task, ped); }
+void __fastcall hk_control_fighter(uintptr_t task, uintptr_t ped) { alone(o_control_fighter, task, ped); }
+void __fastcall hk_control_gun(uintptr_t task, uintptr_t ped) { alone(o_control_gun, task, ped); }
+
+// --- the game's look-ups of its players ----------------------------------------------------------
+
+bool in_players_table(uintptr_t ped) {
+    for (uintptr_t k = 0; k < 2; ++k) {
+        if (at<uintptr_t>(off::kPlayers + k * off::kPlayerInfoSize + off::kPlayerInfoPed) == ped) return true;
+    }
+    return false;
+}
+
+// Some functions take every player ped for one of the game's two players and use its CPlayerInfo without a check:
+// getting into a vehicle and the drive-by. Other players' peds are in the table only while their own
+// ProcessControl runs: while this lives, `ped` is the second player.
+class AsPlayer {
+public:
+    explicit AsPlayer(uintptr_t ped) {
+        if (!ped || field<uint32_t>(ped, off::kPedType) > 1 || in_players_table(ped)) return;
+        uintptr_t& second = second_player();
+        old_ = second;
+        second = ped;
+        swapped_ = true;
+    }
+    ~AsPlayer() {
+        if (swapped_) second_player() = old_;
+    }
+    AsPlayer(const AsPlayer&) = delete;
+    AsPlayer& operator=(const AsPlayer&) = delete;
+
+private:
+    uintptr_t old_ = 0;
+    bool swapped_ = false;
+};
+
+using RemoveWeaponFn = uint64_t(__fastcall*)(uintptr_t ped, int32_t arg);
+using DriveByAbortableFn = uint64_t(__fastcall*)(uintptr_t task, uintptr_t ped, int32_t priority, uintptr_t event);
+using DriveByAimFn = uint64_t(__fastcall*)(uintptr_t task, uintptr_t ped);
+using CrouchBonesFn = uint64_t(__fastcall*)(uintptr_t anim, uintptr_t bones, float blend);
+RemoveWeaponFn o_remove_weapon = nullptr;
+DriveByAbortableFn o_driveby_abortable = nullptr;
+DriveByAimFn o_driveby_aim = nullptr;
+CrouchBonesFn o_crouch_bones = nullptr;
+using VehicleAudioFn = void(__fastcall*)(uintptr_t audio);
+VehicleAudioFn o_vehicle_audio = nullptr;
+bool g_crouch_failed = false;
+
+uint64_t __fastcall hk_remove_weapon(uintptr_t ped, int32_t arg) {
+    AsPlayer as(ped);
+    return o_remove_weapon(ped, arg);
+}
+
+uint64_t __fastcall hk_driveby_abortable(uintptr_t task, uintptr_t ped, int32_t priority, uintptr_t event) {
+    AsPlayer as(ped);
+    return o_driveby_abortable(task, ped, priority, event);
+}
+
+uint64_t __fastcall hk_driveby_aim(uintptr_t task, uintptr_t ped) {
+    AsPlayer as(ped);
+    return o_driveby_aim(task, ped);
+}
+
+// The game bends CJ's bones while he crouches, by a list in his actor. The actors of all other skins are of another
+// class and have something else at that place.
+uint64_t __fastcall hk_crouch_bones(uintptr_t anim, uintptr_t bones, float blend) {
+    if (!g_controlled || field<int16_t>(g_controlled, off::kEntityModel) != 0) return 0;
+    if (!field<uintptr_t>(bones, 0)) return 0;
+    __try {
+        return o_crouch_bones(anim, bones, blend);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (!g_crouch_failed) SLOG("remote: the crouch blend of a player ped failed, skipped (logged once)");
+        g_crouch_failed = true;
+        return 0;
+    }
+}
+
+// The game takes every vehicle with a player at the wheel for the one its own player drives: the engine goes into the
+// only place for that and the radio comes on. A dozen of them throw each other out all the time, and the sound
+// stutters. With a passer-by at the wheel they sound like the traffic does.
+void __fastcall hk_vehicle_audio(uintptr_t audio) {
+    const uintptr_t vehicle = field<uintptr_t>(audio, off::kVehicleAudioOwner);
+    const uintptr_t driver = vehicle ? field<uintptr_t>(vehicle, off::kVehicleDriver) : 0;
+    if (!driver || driver == ped::local() || field<uint32_t>(driver, off::kPedType) > 1) {
+        o_vehicle_audio(audio);
+        return;
+    }
+    const uint32_t type = field<uint32_t>(driver, off::kPedType);
+    field<uint32_t>(driver, off::kPedType) = off::kPedTypeCivilian;
+    o_vehicle_audio(audio);
+    field<uint32_t>(driver, off::kPedType) = type;
+}
+
+// --- the second player slot ---------------------------------------------------------------------
+
+// Creating and removing a player ped puts group 0, the local player's, under that ped. Put ours back.
+void restore_local_group() {
+    const int32_t me = ped::handle_of(ped::local());
+    if (me < 0) return;
+    native::Command get(0x07AF);  // get_player_group
+    get.i(0).out().run();
+    const int32_t group = get.out_int();
+    if (!native::Command(0x07FD).i(group).run()) {  // does_group_exist
+        native::Command make(0x062F);               // create_group
+        make.i(5).out().run();
+        if (make.out_int() != group) {
+            native::Command(0x0632).i(make.out_int()).run();  // remove_group
+            SLOG("remote: the player's group %d is gone", group);
+            return;
+        }
+    }
+    native::Command(0x0630).i(group).i(me).run();  // set_group_leader
+}
+
+template <size_t... N>
+constexpr auto vehicle_hooks(std::index_sequence<N...>) {
+    struct Table {
+        ControlFn hook[sizeof...(N)];
+    };
+    return Table{{&hk_vehicle_control<N>...}};
+}
+
+}  // namespace
+
+bool install() {
+    auto hook = [](const char* name, uintptr_t rva, const char* sig, auto detour, auto& original) {
+        return hooks::attach(name, &at<uint8_t>(rva), sig, reinterpret_cast<void*>(detour),
+                             reinterpret_cast<void**>(&original));
+    };
+    hook("CAEVehicleAudioEntity::Service", off::kFnVehicleAudio, off::kSigVehicleAudio, &hk_vehicle_audio,
+         o_vehicle_audio);
+    bool ok = hook("CPad::GetPedWalkLeftRight", off::kFnPadWalkLR, off::kSigPadWalk, &hk_walk_lr, o_walk_lr);
+    ok &= hook("CPad::GetPedWalkUpDown", off::kFnPadWalkUD, off::kSigPadWalk, &hk_walk_ud, o_walk_ud);
+    ok &= hook("CPad::GetWeapon", off::kFnPadFire, off::kSigPadFire, &hk_fire, o_fire);
+    ok &= hook("CPad::WeaponJustDown", off::kFnPadFireDown, off::kSigPadFire, &hk_fire_down, o_fire_down);
+    ok &= hook("CPad::GetSprint", off::kFnPadSprint, off::kSigPadSprint, &hk_sprint, o_sprint);
+    ok &= hook("CPad::GetTarget", off::kFnPadTarget, off::kSigPadTarget, &hk_target, o_target);
+    ok &= hook("CPad::GetMeleeAttack", off::kFnPadMelee, off::kSigPadMelee, &hk_melee, o_melee);
+    ok &= hook("CPad::GetBlock", off::kFnPadBlock, off::kSigPadBlock, &hk_block, o_block);
+    ok &= hook("CPad::JumpJustDown", off::kFnPadJumpDown, off::kSigPadJumpDown, &hk_jump_down, o_jump_down);
+    ok &= hook("CPad::DuckJustDown", off::kFnPadDuckDown, off::kSigPadDuckDown, &hk_duck_down, o_duck_down);
+    ok &= hook("PlayerControlDucked", off::kFnControlDucked, off::kSigControlDucked, &hk_control_ducked,
+               o_control_ducked);
+    ok &= hook("PlayerControlFighter", off::kFnControlFighter, off::kSigControlFighter, &hk_control_fighter,
+               o_control_fighter);
+    ok &= hook("PlayerControlZeldaWeapon", off::kFnControlGun, off::kSigControlGun, &hk_control_gun, o_control_gun);
+    ok &= hook("CPad::GetSteeringLeftRight", off::kFnPadSteerLR, off::kSigPadSteerLR, &hk_steer_lr, o_steer_lr);
+    ok &= hook("CPad::GetSteeringUpDown", off::kFnPadSteerUD, off::kSigPadSteerUD, &hk_steer_ud, o_steer_ud);
+    ok &= hook("CPad::GetAccelerate", off::kFnPadAccelerate, off::kSigPadPedal, &hk_accelerate, o_accelerate);
+    ok &= hook("CPad::GetBrake", off::kFnPadBrake, off::kSigPadPedal, &hk_brake, o_brake);
+    ok &= hook("CPad::GetHandBrake", off::kFnPadHandbrake, off::kSigPadHandbrake, &hk_handbrake, o_handbrake);
+    ok &= hook("CPad::SpecialBrake", off::kFnPadSpecialBrake, off::kSigPadSpecialBrake, &hk_special_brake,
+               o_special_brake);
+    ok &= hook("CPad::GetHorn", off::kFnPadHorn, off::kSigPadHorn, &hk_horn, o_horn);
+    ok &= hook("CPad::HornJustDown", off::kFnPadHornDown, off::kSigPadHorn, &hk_horn_down, o_horn_down);
+    ok &= hook("CVehicle::ProcessSirenAndHorn", off::kFnSirenAndHorn, off::kSigSirenAndHorn, &hk_siren_and_horn,
+               o_siren_and_horn);
+    constexpr auto vehicle = vehicle_hooks(std::make_index_sequence<kVehicleClasses>());
+    for (size_t k = 0; k < kVehicleClasses; ++k) {
+        const off::VehicleControl& c = off::kVehicleControls[k];
+        ok = ok && hook(c.name, c.rva, c.signature, vehicle.hook[k], o_vehicle_control[k]);
+    }
+    ok = ok && hook("CPed::RemoveWeaponWhenEnteringVehicle", off::kFnRemoveWeaponEnteringVehicle,
+                    off::kSigRemoveWeaponEnteringVehicle, &hk_remove_weapon, o_remove_weapon);
+    ok = ok && hook("CTaskSimpleGangDriveBy::MakeAbortable", off::kFnDriveByAbortable, off::kSigDriveByAbortable,
+                    &hk_driveby_abortable, o_driveby_abortable);
+    ok = ok && hook("CTaskSimpleGangDriveBy aim", off::kFnDriveByAim, off::kSigDriveByAim, &hk_driveby_aim,
+                    o_driveby_aim);
+    ok = ok && hook("player crouch bones", off::kFnCrouchBones, off::kSigCrouchBones, &hk_crouch_bones,
+                    o_crouch_bones);
+    // Last: it uses all of the above.
+    ok = ok && hook("CPlayerPed::ProcessControl", off::kFnPlayerProcessControl, off::kSigPlayerProcessControl,
+                    &hk_process_control, o_process_control);
+    g_installed = ok;
+    if (ok) second_pad_off() = 1;
+    SLOG("remote: native players %s", ok ? "ready" : "not available");
+    return ok;
+}
+
+bool available() { return g_installed; }
+
+Player* create(int skin, float x, float y, float z, float heading) {
+    uintptr_t& second = second_player();
+    if (second || !ped::pool_has_room() || !ped::local()) return nullptr;
+    uint8_t& state = second_player_state();
+    const uint8_t old_state = state;
+    native::Command make(0x0053);  // create_player
+    make.i(1).f(x).f(y).f(z).out().run();
+    const uintptr_t ped = second;
+    const int32_t handle = ped ? ped::handle_of(ped) : -1;
+    if (make.out_int() != 1 || handle < 0) {
+        SLOG("remote: create_player failed (%d, ped %p, handle %d)", make.out_int(), reinterpret_cast<void*>(ped),
+             handle);
+        if (ped) native::Command(0x06DF).i(1).run();  // delete_player
+        second = 0;
+        state = old_state;
+        restore_local_group();
+        return nullptr;
+    }
+    // The next player gets the same slot, so this one takes its data along.
+    auto* p = new Player();
+    p->ped = ped;
+    p->handle = handle;
+    memcpy(p->data, &at<uint8_t>(off::kPlayers + off::kPlayerInfoSize + off::kPlayerInfoData), sizeof(p->data));
+    field<uint8_t*>(ped, off::kPedPlayerData) = p->data;
+    second = 0;
+    state = old_state;
+    restore_local_group();
+    native::Command(0x02AB).i(handle).i(1).i(1).i(1).i(1).i(1).run();  // set_char_proofs: its health is synced
+    if (skin != 0) set_skin(p, skin);
+    ped::set_position(ped, {x, y, z});
+    ped::set_heading(ped, wrap(heading * kPi / 180.0f));
+    g_players.push_back(p);
+    return p;
+}
+
+namespace {
+
+void remove_ped(Player* p) {
+    if (ped::in_vehicle(p->ped)) car::take_out(p->ped, ped::position(p->ped));
+    uintptr_t& second = second_player();
+    const uintptr_t old = second;
+    uint8_t& state = second_player_state();
+    const uint8_t old_state = state;
+    second = p->ped;
+    native::Command(0x06DF).i(1).run();  // delete_player
+    second = old == p->ped ? 0 : old;
+    state = old_state;
+}
+
+// False: the game's code failed on it (a broken ped).
+bool remove_ped_safely(Player* p) {
+    __try {
+        remove_ped(p);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+}  // namespace
+
+void destroy(Player* p) {
+    if (!p) return;
+    g_players.erase(std::remove(g_players.begin(), g_players.end(), p), g_players.end());
+    g_hits.erase(std::remove_if(g_hits.begin(), g_hits.end(), [p](const Hit& h) { return h.player == p; }), g_hits.end());
+    bool still_there = false;
+    if (alive(p)) {
+        const uintptr_t old = second_player();
+        const uint8_t old_state = second_player_state();
+        if (!remove_ped_safely(p)) {
+            second_player() = old == p->ped ? 0 : old;
+            second_player_state() = old_state;
+            SLOG("remote: the game failed removing ped %d", p->handle);
+        }
+        still_there = ped::from_handle(p->handle) == p->ped;
+        restore_local_group();
+    }
+    if (still_there) {
+        SLOG("remote: ped %d was not removed", p->handle);
+        return;  // it still uses our data block
+    }
+    delete p;
+}
+
+void set_skin(Player* p, int skin) {
+    if (!alive(p)) return;
+    if (ped::in_vehicle(p->ped)) car::take_out(p->ped, ped::position(p->ped));  // it gets back in by itself
+    uintptr_t& second = second_player();
+    const uintptr_t old = second;
+    second = p->ped;
+    native::Command(0x09C7).i(1).i(skin).run();  // set_player_model
+    second = old;
+    p->skin = skin;
+}
+
+void set_area(Player* p, int area) {
+    if (alive(p)) field<uint8_t>(p->ped, off::kEntityArea) = static_cast<uint8_t>(area);
+}
+
+bool alive(const Player* p) { return p && ped::from_handle(p->handle) == p->ped; }
+
+void kill(Player* p) {
+    if (!alive(p) || p->dead) return;
+    p->dead = true;
+    native::Command(0x02AB).i(p->handle).i(0).i(0).i(0).i(0).i(0).run();  // no proofs: it may die now
+    native::Command(0x0223).i(p->handle).i(0).run();                     // set_char_health 0: the game's death
+}
+
+bool dead(const Player* p) { return p && p->dead; }
+
+bool broken(const Player* p) { return p && p->broken; }
+
+uintptr_t ped(const Player* p) { return p ? p->ped : 0; }
+
+void sync(Player* p, const net::FootSync& s, uint64_t received_us) {
+    if (!p) return;
+    p->last = s;
+    p->riding = false;
+    p->received_us = received_us;
+    p->have_sync = true;
+}
+
+namespace {
+
+// What both kinds of packets from inside a vehicle have in common.
+template <typename Sync>
+void sync_inside(Player* p, const Sync& s, uint64_t received_us) {
+    p->last = net::FootSync();
+    p->last.x = s.x;
+    p->last.y = s.y;
+    p->last.z = s.z;
+    p->last.health = s.health;
+    p->last.armour = s.armour;
+    p->last.weapon = s.weapon;
+    p->riding = true;
+    p->received_us = received_us;
+    p->have_sync = true;
+}
+
+}  // namespace
+
+void sync(Player* p, const net::CarSync& s, uint64_t received_us) {
+    if (!p) return;
+    sync_inside(p, s, received_us);
+    p->car = s;
+}
+
+void sync(Player* p, const net::PassengerSync& s, uint64_t received_us) {
+    if (!p) return;
+    sync_inside(p, s, received_us);
+    p->car = net::CarSync();
+}
+
+void set_busy(Player* p, bool busy) {
+    if (p) p->busy = busy;
+}
+
+void take_hits(std::vector<Hit>& out) {
+    out.swap(g_hits);
+    g_hits.clear();
+}
+
+LocalInput local_input() { return net::now_us() - g_local_at < kInputStaleUs ? g_local : LocalInput(); }
+
+}  // namespace sampde::remote

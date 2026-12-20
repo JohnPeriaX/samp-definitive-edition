@@ -1,0 +1,70 @@
+#include "game/singleplayer.h"
+
+#include "game/memory.h"
+#include "game/offsets.h"
+#include "hooks.h"
+
+namespace sampde::singleplayer {
+namespace {
+
+void __fastcall nothing(uintptr_t) {}
+
+void (*g_manage_population)() = nullptr;
+void* o_population = nullptr;
+
+void __fastcall hk_population(uintptr_t) {
+    if (g_manage_population) g_manage_population();
+}
+
+// The far gunfire of Los Santos belongs to the gangs of the story. The fog horns and the waterfall stay.
+using AmbientNoiseFn = void(__fastcall*)(uintptr_t entity);
+AmbientNoiseFn o_ambient_noise = nullptr;
+
+void __fastcall hk_ambient_noise(uintptr_t entity) {
+    int32_t& noise = mem::at<int32_t>(off::kAmbientNoise);
+    if (noise == 1) noise = 0;
+    if (noise == 0 && mem::at<int16_t>(off::kWeatherRegion) == 1) return;  // here it would pick the next shots
+    o_ambient_noise(entity);
+}
+
+int g_stars = 0;
+
+using UpdateHudFn = void(__fastcall*)(uintptr_t widget);
+UpdateHudFn o_update_hud = nullptr;
+
+// The game's own level stays 0: it brings police and helicopters, and the story gives stars for entering a city that
+// is not unlocked yet. Only the HUD sees the number of the server.
+void __fastcall hk_update_hud(uintptr_t widget) {
+    const uintptr_t data = mem::at<uintptr_t>(off::kPlayers + off::kPlayerInfoData);
+    if (!data) {
+        o_update_hud(widget);
+        return;
+    }
+    int32_t& level = mem::field<int32_t>(data, off::kWantedLevel);
+    const int32_t real = level;
+    level = g_stars;
+    o_update_hud(widget);
+    level = real;
+}
+
+}  // namespace
+
+void show_stars(int level) { g_stars = level; }
+
+void remove() {
+    hooks::attach("HUD update", &mem::at<uint8_t>(off::kFnUpdateHud), off::kSigUpdateHud,
+                  reinterpret_cast<void*>(&hk_update_hud), reinterpret_cast<void**>(&o_update_hud));
+    if (hooks::check("CPopulation::ManagePopulation", &mem::at<uint8_t>(off::kFnManagePopulation), off::kSigManagePopulation))
+        g_manage_population = reinterpret_cast<void (*)()>(&mem::at<uint8_t>(off::kFnManagePopulation));
+    hooks::attach("CPopulation::Update", &mem::at<uint8_t>(off::kFnPopulation), off::kSigPopulation,
+                  reinterpret_cast<void*>(&hk_population), &o_population);
+    for (const off::Unwanted& u : off::kUnwanted) {
+        void* original = nullptr;
+        hooks::attach(u.name, &mem::at<uint8_t>(u.rva), u.signature, reinterpret_cast<void*>(&nothing), &original);
+    }
+    hooks::attach("CAEGlobalWeaponAudioEntity::ServiceAmbientGunFire", &mem::at<uint8_t>(off::kFnAmbientNoise),
+                  off::kSigAmbientNoise, reinterpret_cast<void*>(&hk_ambient_noise),
+                  reinterpret_cast<void**>(&o_ambient_noise));
+}
+
+}  // namespace sampde::singleplayer

@@ -1,0 +1,484 @@
+#pragma once
+
+#include <cstdint>
+
+// Addresses in SanAndreas.exe 1.113.49697469 (GTA SA Definitive Edition, UE 4.26),
+// as RVAs from the module base. Found with tools/re/sa.py; see PLAN.md.
+namespace sampde::off {
+
+// PE header of the supported build: anything else disables the game features.
+constexpr uint32_t kExeTimeDateStamp = 0x673450de;
+constexpr uint32_t kExeSizeOfImage = 0x5ca4400;
+
+// Globals
+constexpr uintptr_t kGameInstance = 0x5725750;  // UGameterface* (the UGameInstance)
+constexpr uintptr_t kScriptSpace = 0x51beae0;   // CTheScripts::ScriptSpace: mainV1.scm image, $N at N*4
+constexpr uintptr_t kScmMainCode = 0xF1A8;      // offset of the MAIN code inside mainV1.scm
+
+// "gta.StopAutoPause" (bool console variable): true = no pause menu when the window loses
+// focus. Checked by the focus loss handler 0x1297d20 through IConsoleVariable::GetBool.
+constexpr uintptr_t kCvarStopAutoPause = 0x537b2a0;  // IConsoleVariable*
+constexpr uintptr_t kCvarBoolVtable = 0x445b1c0;     // vtable of the bool console variable class
+constexpr uintptr_t kCvarBoolValue = 0x48;           // bool[2]: game thread, render thread
+
+// The live game instance is a subclass of UGameterface with this vtable (base: 0x41f9078).
+// It overrides e.g. 0x538 (latest save slot), 0x568 (LoadDataInSlot), 0x4f0 (calls the base).
+constexpr uintptr_t kGameterfaceVtable = 0x431aea8;
+
+// UGameterface fields
+constexpr uintptr_t kGtMainUi = 0x348;          // root frontend widget
+constexpr uintptr_t kGtIntroWidget = 0x7b0;     // intro movie widget while it plays
+constexpr uintptr_t kGtAutoStartGame = 0x7f1;   // bool: start the game once the legal screens are done.
+                                                // Set by a platform "launch into game" delegate (0xb2a490);
+                                                // Tick (0xaf82c0) consumes it and calls StartNewGameFromMenu.
+
+// UGameterface virtual slots (byte offsets into the vtable)
+constexpr uintptr_t kVtGetWorld = 0x158;
+constexpr uintptr_t kVtStartNewGameFromMenu = 0x4f0;
+
+// Functions, with the bytes expected at their start
+constexpr uintptr_t kFnStartIntroMovie = 0xb04280;   // void(UGameterface*)
+constexpr char kSigStartIntroMovie[] = "40 53 48 83 EC 40 48 83 B9 98 07 00";
+constexpr uintptr_t kFnStopIntroMovie = 0xb044f0;    // void(UGameterface*)
+constexpr char kSigStopIntroMovie[] = "40 53 48 83 EC 40 48 8B D9 48 8B 89";
+constexpr uintptr_t kFnStartNewGameFromMenu = 0xafebb0;  // void(UGameterface*), vtable 0x4f0
+constexpr char kSigStartNewGameFromMenu[] = "40 55 53 41 57 48 8B EC 48 83 EC 60";
+constexpr uintptr_t kFnUiLoadSlot = 0xaff010;        // void(UGameterface*, bool, int slot), vtable 0x580
+constexpr char kSigUiLoadSlot[] = "48 89 5C 24 10 48 89 74 24 18 57 48";
+constexpr uintptr_t kFnLaunchGame = 0xbc5af0;        // void(UObject* ctx, const FString& game)
+constexpr char kSigLaunchGame[] = "48 83 EC 28 48 89 5C 24 30 4C 8B C1";
+constexpr uintptr_t kFnLoadDataInSlot = 0x1299170;   // bool(UGameterface*, int slot), subclass vtable 0x568;
+                                                     // slot -1 = last used slot
+constexpr char kSigLoadDataInSlot[] = "48 89 5C 24 08 48 89 6C 24 10 48 89";
+constexpr uintptr_t kFnTextGet = 0x1378fd0;          // const wchar_t* CText::Get(CText*, const char* key);
+                                                     // the GXT lookup behind HUD, script text and UI
+constexpr char kSigTextGet[] = "40 57 48 83 EC 70 48 8B 05 0B C1 CA";
+constexpr uintptr_t kFnRunningScriptProcess = 0x10b66a0;  // CRunningScript::Process(this)
+constexpr char kSigRunningScriptProcess[] = "48 89 5C 24 08 48 89 74 24 10 48 89";
+
+// CRunningScript (x64 layout)
+constexpr uintptr_t kScriptName = 0x10;       // char[8]
+constexpr uintptr_t kScriptBaseIp = 0x18;     // uint8_t*
+constexpr uintptr_t kScriptIp = 0x20;         // uint8_t*
+constexpr uintptr_t kScriptLocals = 0x6c;     // int32[]
+constexpr uintptr_t kScriptCondResult = 0x115;  // bool: what the last condition command said
+constexpr uintptr_t kScriptBrain = 0x119;     // int8, -1 = not an object/ped brain script
+constexpr uintptr_t kScriptNotFlag = 0x122;   // bool: bit 15 of the opcode
+constexpr uintptr_t kScriptWastedCheck = 0x123;  // bool
+
+// Script commands. A handler is bool(CRunningScript*, uint16 opcode) and reads its parameters at kScriptIp.
+constexpr uintptr_t kOpcodeTable = 0x4307d00;    // handlers by opcode / 100, below kOpcodeHighFirst
+constexpr uintptr_t kFnOpcodesHigh = 0x10d3560;  // handler of kOpcodeHighFirst and up
+constexpr uint16_t kOpcodeHighFirst = 0xa8c;
+constexpr uintptr_t kScriptParams = 0x5212f90;   // int32[]: the collected parameters
+
+// Models
+constexpr uintptr_t kModelInfos = 0x5242fe0;     // CBaseModelInfo*[20000]
+constexpr uintptr_t kVtModelInfoType = 0x20;     // uint8 CBaseModelInfo::GetModelType()
+constexpr uintptr_t kVtModelCollision = 0x28;    // CColModel* CBaseModelInfo::GetColModel()
+constexpr uintptr_t kPlainModelVtable = 0x43173a8;  // CAtomicModelInfo: things without moving parts
+constexpr uintptr_t kPlainModelSize = 0x60;
+constexpr uintptr_t kModelAlpha = 0x24;          // uint8
+constexpr uintptr_t kModelEffects = 0x25;        // uint8: how many lights and the like it has
+constexpr uintptr_t kModelEffectsFirst = 0x26;   // int16: the first of them
+constexpr uintptr_t kModelObjectInfo = 0x28;     // int16: its line of object.dat, -1: none, heavy and does not move
+constexpr uintptr_t kModelFlags = 0x2a;          // uint16
+constexpr uint16_t kModelCulled = 0x40;          // only seen from its front; 0x80: the collision goes with the model
+constexpr uintptr_t kModelCollision = 0x30;      // CColModel*
+constexpr uintptr_t kModelDistance = 0x38;       // float: metres it is drawn from
+constexpr uintptr_t kModelPicture = 0x40;        // not null once the model is loaded
+constexpr uintptr_t kModelEffectsList = 0x48;    // TArray: those that came with its assets
+constexpr uintptr_t kModelAssets = 0x58;         // what knows its Unreal assets
+// CColModel* out: what the game makes of an entry of a collision file, "COL3". `data` follows the entry's name and
+// number, `size` is the rest of it; it writes into the data; without a name it looks for no replacement.
+constexpr uintptr_t kFnReadCollision = 0x1140350;  // void(uint8_t* data, int32 size, CColModel* out, const char* name)
+constexpr char kSigReadCollision[] = "4C 8B DC 4D 89 4B 20 55 53 57 41 54 41 57 49 8D 6B A1 48 81 EC B0 00 00 00";
+constexpr uintptr_t kCollisionSlots = 0x572b208;  // CPool*: CColStore; objects count themselves in their slot
+// CStreamingInfo by model and more: { void* assets, int16 next, int16 previous, uint8 flags, uint8 state }
+constexpr uintptr_t kStreamingInfos = 0x5297f90;
+constexpr uintptr_t kStreamingInfoSize = 0x10;
+constexpr uintptr_t kStreamingLinks = 0x8;
+constexpr uintptr_t kStreamingFlags = 0xc;
+constexpr uint8_t kStreamingGameNeeds = 0x2;     // stays when nothing uses it
+constexpr uintptr_t kStreamingState = 0xd;
+constexpr uint8_t kStreamingLoaded = 1;
+
+// Players and peds
+constexpr uintptr_t kPlayers = 0x53eb720;        // CWorld::Players[2] (CPlayerInfo)
+constexpr uintptr_t kPlayerInfoSize = 0x1c0;
+constexpr uintptr_t kPlayerInfoPed = 0x0;        // CPlayerPed*
+constexpr uintptr_t kPlayerInfoData = 0x8;       // CPlayerPedData, ped+kPedPlayerData points at it
+constexpr uintptr_t kPlayerDataSize = 0xe0;
+constexpr uintptr_t kPlayerInfoState = 0x110;    // uint8: 0 = playing, 1 / 2 = wasted / busted
+constexpr uintptr_t kPaysForDeath = 0x5030d96;   // uint8: being wasted costs the player money and its weapons
+constexpr uintptr_t kPlayerDataSprint = 0x24;    // float: sprint energy
+constexpr uintptr_t kPlayerInfoDrunk = 0x60;     // uint8: drunkenness, script command 052C
+constexpr uintptr_t kPlayerInfoMoney = 0xe8;     // int32, script command 0109
+constexpr uintptr_t kPlayerInfoMaxHealth = 0x183;  // uint8
+constexpr uintptr_t kPedPool = 0x572b5a0;        // CPool*: { objects, uint8 flags[], int32 size }
+constexpr uintptr_t kPedSize = 0xb10;
+constexpr uintptr_t kPads = 0x53e8810;           // CPad[2]
+constexpr uintptr_t kPadSize = 0x188;
+constexpr uintptr_t kPadDisabled = 0x30;         // uint16: controls are off while not 0
+
+// CPed
+constexpr uintptr_t kEntityMatrix = 0x18;        // CMatrix*: right +0, forward +0x10, up +0x20, position +0x30
+constexpr uintptr_t kEntityPosition = 0x8;       // vec3, used while there is no matrix
+constexpr uintptr_t kEntityHeading = 0x14;       // float, the same
+constexpr uintptr_t kEntityModel = 0x3a;         // int16
+constexpr uintptr_t kEntityArea = 0x57;          // uint8: interior id
+constexpr uintptr_t kPhysicalSpeed = 0x7c;       // vec3, game units per 1/50 s
+constexpr uintptr_t kPedPlayerData = 0x5f0;      // CPlayerPedData*
+constexpr uintptr_t kPedType = 0x7e0;            // int32: 0 and 1 are players, the game looks them up in Players
+constexpr uint32_t kPedTypeCivilian = 4;
+constexpr uintptr_t kPedState = 0x5fc;           // int32, kPedDying...
+constexpr int32_t kPedDying = 54, kPedDead = 55;
+constexpr uintptr_t kPedFlags = 0x634;           // uint32, kPedStanding...
+constexpr uint32_t kPedStanding = 0x1;
+constexpr uint32_t kPedInVehicle = 0x100;
+constexpr uint32_t kPedDucking = 0x4000000;
+constexpr uintptr_t kPedHealth = 0x76c;          // float
+constexpr uintptr_t kPedMaxHealth = 0x770;       // float
+constexpr uintptr_t kPedArmour = 0x774;          // float
+constexpr uintptr_t kPedHeading = 0x784;         // float, radians
+constexpr uintptr_t kPedHeadingTarget = 0x788;   // float, radians
+constexpr uintptr_t kPedVehicle = 0x7c8;         // CVehicle*, valid with kPedInVehicle
+constexpr uintptr_t kPedWeapons = 0x7f0;         // CWeapon[13], the type is the first field
+constexpr uintptr_t kWeaponSize = 0x28;
+constexpr uintptr_t kWeaponAmmo = 0xc;           // int32: all of it, the clip included (script command 041A)
+constexpr int kWeaponSlots = 13;
+constexpr uintptr_t kPedLastDamageWeapon = 0xa6c;  // int8, script command 031D
+constexpr uintptr_t kPedLastDamageBy = 0xa70;      // CEntity*, script command 051A
+constexpr uintptr_t kPedWeaponSlot = 0xa10;      // int8
+constexpr uintptr_t kPedIntelligence = 0x5e8;    // CPedIntelligence*
+constexpr uintptr_t kIntelligenceTasks = 0x8;    // CTaskManager inside it
+
+// Tasks of a ped that have to do with vehicles
+constexpr uintptr_t kFnFindActiveTask = 0x1359de0;  // CTask* CTaskManager::FindActiveTaskByType(this, int type)
+constexpr int kTaskEnterAsPassenger = 700;
+constexpr int kTaskEnterAsDriver = 701;
+constexpr int kTaskLeaveVehicle = 704;
+constexpr uintptr_t kTaskVehicle = 0x18;         // CVehicle* in all three
+
+// Every entity
+constexpr uintptr_t kEntityFlags = 0x30;         // uint32
+constexpr uint32_t kEntityAsleep = 0x4;          // static: out of the list of moving things
+constexpr uint32_t kEntityWaitsForGround = 0x40000;  // frozen until the collision around it is loaded
+constexpr uintptr_t kEntityStatus = 0x6a;        // uint8: entity type in the low 3 bits, the status above them
+constexpr uintptr_t kVtTeleport = 0x70;          // void(this, const CVector*, bool reset rotation), stops it too
+constexpr uintptr_t kFnAddToMovingList = 0x115d580;  // void CPhysical::AddToMovingList(this)
+constexpr uintptr_t kFnUpdateActor = 0x112faa0;  // void(CEntity*): hands the matrix to the UE actor
+constexpr uintptr_t kFnHasCollision = 0x104d7e0;  // bool CColStore::HasCollisionLoaded(const CVector&, int area)
+constexpr uintptr_t kFnHasIpls = 0x1038e70;      // bool CIplStore::HaveIplsLoaded(const CVector&, int area)
+
+// CVehicle
+constexpr uintptr_t kVehiclePool = 0x572b598;    // CPool*
+constexpr uintptr_t kVehicleSize = 0xdb8;
+constexpr uintptr_t kPhysicalTurnSpeed = 0x88;   // vec3
+constexpr uintptr_t kVehicleSiren = 0x675;       // uint8, bit 7 = on
+constexpr uintptr_t kVehicleDriver = 0x6a8;      // CPed*
+constexpr uintptr_t kVehiclePassengers = 0x6b0;  // CPed*[8]
+constexpr int kVehiclePassengerCount = 8;
+constexpr uintptr_t kVehicleMaxPassengers = 0x6f4;  // uint8
+constexpr uintptr_t kVehicleEngine = 0x670;      // uint8, bit 4 = running
+constexpr uintptr_t kVehicleHealth = 0x79c;      // float
+constexpr uintptr_t kVehicleTrailer = 0x7a8;     // CVehicle* it pulls
+constexpr uintptr_t kVehicleDoorLock = 0x7ec;    // int32: 1 = open, 2 = locked
+constexpr uintptr_t kVehicleHorn = 0x80c;        // int32: sounds while it is not 0
+constexpr uintptr_t kVehicleKind = 0x894;        // int32, car::Kind
+constexpr uintptr_t kPlaneGearUp = 0xd54;        // float, 1 = retracted
+constexpr int kStatusWrecked = 5;                // kEntityStatus >> 3
+// CAutomobile::m_damageManager, see car::Damage
+constexpr uintptr_t kDamageTyres = 0x8ad;        // uint8[4]: front left, rear left, front right, rear right
+constexpr uintptr_t kDamageDoors = 0x8b1;        // uint8[6]: bonnet, boot, then the doors
+constexpr uintptr_t kDamageLights = 0x8b8;       // uint32, 2 bits each
+constexpr uintptr_t kDamagePanels = 0x8bc;       // uint32, 4 bits each
+constexpr uint32_t kDoorGone = 4, kPanelGone = 3;
+constexpr uintptr_t kVehicleToughTyres = 0x673;  // uint8, bit 0x80: they do not burst, script command 053F
+constexpr uintptr_t kVtVehicleFix = 0x1c8;       // void CVehicle::Fix(this): as new
+constexpr uintptr_t kVtBurstTyre = 0x198;        // bool(this, uint8 wheel, bool physical effect)
+constexpr uintptr_t kFnRefreshDamage = 0x138d630;  // void(CAutomobile*): shows what the damage manager says
+constexpr char kSigRefreshDamage[] = "48 89 5C 24 10 48 89 74 24 18 55 57 41 54 41 56";
+constexpr uintptr_t kModelVehicleType = 0x84;    // CVehicleModelInfo, int32: car::Kind of the model
+
+// CPickups::aPickUps: 620 of them. A script's handle is the number of one, with its reference in the upper half.
+constexpr uintptr_t kPickups = 0x521f7f0;
+constexpr uintptr_t kPickupSize = 0x24;
+constexpr int kPickupCount = 620;
+constexpr uintptr_t kPickupObject = 0x4;         // CObject*, only while the player is near
+constexpr uintptr_t kPickupReference = 0x1e;     // uint16
+constexpr uintptr_t kPickupType = 0x20;          // uint8, 0: a free one
+constexpr uintptr_t kPickupPosition = 0x14;      // int16 x, y, z, in 1/8 m: where its object is put every frame
+constexpr uintptr_t kPickupFlags = 0x21;         // uint8: 1 gone for now (taken, not back yet), 8 near (updated)
+// bool CPickup::PickUpShouldBeInvisible(this): CPickup::Update (0x10a6110) counts no touch while it says so.
+constexpr uintptr_t kFnPickupInvisible = 0x10a85a0;
+constexpr char kSigPickupInvisible[] = "48 83 EC 28 80 3D 85 1E 68 04 00 0F 85 90 00 00";
+// Models CPickup::Update treats apart (uint16, set from the names at the start): bribe (in a car too), camerapickup
+// (never by touch), pickupsave, killfrenzy2plyr and 2player (only when the player could start a mission).
+constexpr uintptr_t kModelBribe = 0x50316c0, kModelCameraPickup = 0x50316bc;
+constexpr uintptr_t kModelsForMissions[] = {0x50316b8, 0x50316d0, 0x50316cc};
+
+// Memory pools, see limits.cpp
+// What shows the levels of the world around the player, every frame: (self, float seconds, const float position[3],
+// bool). It takes the zones of an interior out of a list by the interior's number without looking how long it is:
+// a TArray, of a TArray of zones for each interior.
+constexpr uintptr_t kFnWorldZones = 0xbdbfb0;
+constexpr char kSigWorldZones[] = "40 55 41 54 41 55 48 8D AC 24 50 FC FF FF 48 81 EC B0 04 00 00";
+constexpr uintptr_t kInteriorZones = 0x100;
+constexpr uintptr_t kAllocator = 0x5764130;      // FMalloc*
+constexpr uintptr_t kFnCreateAllocator = 0x1977070;
+constexpr uintptr_t kVtMalloc = 0x10;            // void*(this, size_t, uint32 alignment)
+constexpr uintptr_t kVtFree = 0x30;              // void(this, void*)
+constexpr uintptr_t kEntryInfoPool = 0x572b5a8;  // CPool*
+constexpr uintptr_t kPtrNodeDoublePool = 0x572b548;
+constexpr uintptr_t kObjectPool = 0x572b588;
+constexpr uintptr_t kObjectStride = 0x248;        // sizeof(CObject)
+constexpr uintptr_t kBuildingPool = 0x572b590;    // CPool<CBuilding>*: 14000 of 0x70, made in 0x1171130
+constexpr uintptr_t kBuildingSize = 0x70;
+constexpr uintptr_t kDummyPool = 0x572b580;       // CPool<CDummy>*: 8500 of 0x78, the map's objects until near
+constexpr uintptr_t kDummySize = 0x78;
+// void CEntity::DeleteRwObject(this), slot 8 as in SA (slot 1 is CreateRwObject here). For a part of the map it also
+// calls the event EntityRemoved of the map's actor of it (AIPLMapActor), which this game draws instead of the entity.
+constexpr uintptr_t kVtDeleteRwObject = 0x40;
+constexpr uintptr_t kEntityRwObject = 0x20;       // void*: its picture; for an object, the Unreal actor drawing it
+constexpr uintptr_t kEntityFlags2 = 0x34;         // uint32
+constexpr uint32_t kEntityHasMapActor = 0x4;      // tied to its actor of the map
+constexpr uint32_t kEntityFromMap = 0x8;          // an entity of the map, not of a script or the game
+constexpr uint32_t kEntityOwnPicture = 0x20;      // a moving object whose picture is the actor itself
+constexpr size_t kModelNameSize = 24;            // of kModelName, as in the IDE files
+
+// Unreal 4.26 in this game. GUObjectArray.ObjObjects: chunks of 64K items { UObject*, int32 flags, int32 cluster,
+// int32 serial }, see FWeakObjectPtr::Get at 0x1ca8e20. The name pool: FNamePool, its blocks from +0x10; an entry
+// is a uint16 header (length << 6 | wide) and the characters, at block (index >> 16), offset (index & 0xffff) * 2.
+constexpr uintptr_t kUeObjects = 0x5087380;
+constexpr uintptr_t kUeObjectCount = 0x5087394;
+constexpr uintptr_t kUeObjectItemSize = 0x18;
+constexpr uintptr_t kUeItemFlags = 0x8;
+constexpr uint32_t kUeItemDying = 0x30000000;       // PendingKill | Unreachable
+constexpr uintptr_t kUeNamePool = 0x570ddc0 + 0x10;
+constexpr uint32_t kUeNameBlocks = 8192;
+constexpr uintptr_t kUeObjectFlags = 0x8;           // UObject: EObjectFlags
+constexpr uint32_t kUeObjectNotLive = 0x10 | 0x20 | 0x8000 | 0x10000;  // class default, archetype, being destroyed
+constexpr uintptr_t kUeClass = 0x10;
+constexpr uintptr_t kUeName = 0x18;                 // FName: the pool index, then the number
+constexpr uintptr_t kUeOuter = 0x20;
+constexpr uintptr_t kUeNext = 0x28;                 // UField
+constexpr uintptr_t kUeSuper = 0x40;                // UStruct
+constexpr uintptr_t kUeChildren = 0x48;             // UStruct: its functions, through kUeNext
+constexpr uintptr_t kUeFunctionParamsSize = 0xb6;   // uint16 of UFunction
+constexpr uintptr_t kVtProcessEvent = 0x218;        // void UObject::ProcessEvent(UFunction*, void* params)
+constexpr uintptr_t kUeRootComponent = 0x130;       // AActor
+constexpr uintptr_t kUeComponentToWorld = 0x1c0;    // USceneComponent: FTransform
+constexpr uintptr_t kUeTranslation = 0x10;          // of FTransform, after the rotation
+constexpr uintptr_t kUeStaticMesh = 0x480;          // UStaticMeshComponent
+constexpr uintptr_t kUeMaterialParent = 0xd0;       // UMaterialInstance
+// CEntryExit: the doors of the maps with the yellow markers, script command 07FB
+constexpr uintptr_t kEntrancePool = 0x572b260;   // CPool*
+constexpr uintptr_t kEntranceSize = 0x40;
+constexpr uintptr_t kEntranceFlags = 0x30;       // uint16
+constexpr uint16_t kEntranceEnabled = 0x4000;
+// CTheZones: the map's 10 x 10 squares that have been visited, a byte each, and how many of them. The map hides the
+// rest; from 80 on it shows everything.
+constexpr uintptr_t kZonesVisited = 0x52410a0;
+constexpr uintptr_t kZonesVisitedSize = 100;
+constexpr uintptr_t kZonesRevealed = 0x523a698;       // int32
+constexpr uintptr_t kFnPoolsInitialise = 0x1171130;
+constexpr char kSigPoolsInitialise[] = "40 57 48 83 EC 20 48 8B 0D ?? ?? ?? ?? 48 85 C9";
+constexpr uintptr_t kFnVehicleStructurePool = 0x113db10;  // its constructor
+constexpr char kSigVehicleStructurePool[] = "40 53 48 83 EC 20 48 8B D9 48 8B 0D ?? ?? ?? ??";
+constexpr uintptr_t kVehicleStructureSize = 0x360;
+constexpr uintptr_t kMatrixSize = 0x68;
+constexpr uintptr_t kMatrixMemory = 0x11494d1;   // the operand of "mov edx, 8 + 1800 * kMatrixSize"
+constexpr char kSigMatrixMemory[] = "48 DB 02 00 FF 50 10";
+constexpr uintptr_t kMatrixCount = 0x11494de;    // and of "mov ecx, 1800"
+constexpr char kSigMatrixCount[] = "08 07 00 00 48 8D 50 08";
+
+// What CGame::Process does for the life in the streets
+struct Unwanted {
+    const char* name;
+    uintptr_t rva;
+    const char* signature;
+};
+constexpr Unwanted kUnwanted[] = {
+    {"CCarCtrl::GenerateRandomCars", 0x13ea390, "4C 8B DC 55 49 8D AB 48 FF FF FF 48 81 EC B0 01"},
+    {"CTheCarGenerators::Process", 0x13c4770, "48 8B C4 55 53 56 57 41 54 41 57 48 8D 68 A1 48"},
+    {"CTrain::DoTrainGenerationAndRemoval", 0x13bae60, "4C 8B DC 55 49 8D 6B B8 48 81 EC 40 01 00 00 48"},
+    {"CPlane::DoPlaneGenerationAndRemoval", 0x13aa9f0, "40 55 57 41 54 48 8D 6C 24 C0 48 81 EC 40 01 00"},
+    {"CCheat::ApplyCheat", 0x1081050, "48 8B C4 55 53 41 54 41 57 48 8D 6C 24 98 48 81"},  // SA-MP has no cheats
+    {"CHud::DrawVitalStats", 0x11f7310, "40 55 41 56 48 8D 6C 24 88 48 81 EC 78 01 00 00"},  // the stats on a held key
+    {"CGameLogic::PassTime", 0x108c8f0, "48 89 5C 24 20 57 48 83 EC 30 0F B6 3D"},  // twelve hours for being wasted
+};
+
+// CPopulation::Update makes the passers-by, but first it looks after what is there: parts that came off vehicles go
+// after their time, lamp posts near the player become objects that fall over. Only that first part is wanted.
+constexpr uintptr_t kFnPopulation = 0x125aad0;
+constexpr char kSigPopulation[] = "40 53 48 83 EC 70 0F BF 0D ?? ?? ?? ?? 33 DB 85";
+constexpr uintptr_t kFnManagePopulation = 0x125b790;  // void CPopulation::ManagePopulation()
+constexpr char kSigManagePopulation[] = "48 8B C4 53 56 57 41 57 48 81 EC 88 00 00 00 0F B6 0D";
+
+// The HUD's widget, every frame: void(this). Among other things it shows the stars of the local player's CWanted.
+constexpr uintptr_t kFnUpdateHud = 0x11e8200;
+constexpr char kSigUpdateHud[] = "40 53 56 48 83 EC 58 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 40 83 B9 5C 01 00 00 FF";
+constexpr uintptr_t kWantedLevel = 0x2c;  // int32 in CWanted, the first thing CPlayerPedData points at
+
+// A part flies off a vehicle: CObject*(CAutomobile*, int32 node, int32 how).
+constexpr uintptr_t kFnSpawnPart = 0x137fc20;  // CAutomobile::SpawnFlyingComponent
+constexpr char kSigSpawnPart[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 81 EC 00 01 00 00 B8 96 00";
+
+// The sounds of a vehicle, every frame: void CAEVehicleAudioEntity::Service(this).
+constexpr uintptr_t kFnVehicleAudio = 0x101fe90;
+constexpr char kSigVehicleAudio[] = "40 53 48 83 EC 30 80 B9 F0 00 00 00 00 48 8B D9 0F 84";
+constexpr uintptr_t kVehicleAudioOwner = 0x8;  // CVehicle*
+
+// create_car puts a car on the road nearby before the car has its parts: a trailer has no suspension lines yet then
+// and the game crashes. The cars of missions skip it.
+constexpr uintptr_t kFnPlaceOnRoad = 0x1391710;  // CAutomobile::PlaceOnRoadProperly(this)
+constexpr char kSigPlaceOnRoad[] = "48 8B C4 48 89 58 10 48 89 70 18 55 57 41 54 41 56 41 57 48 8D A8 48 FF FF FF";
+
+// The city's noises: far gunfire in Los Santos, fog horns, the waterfall.
+constexpr uintptr_t kFnAmbientNoise = 0x1009cc0;  // CAEGlobalWeaponAudioEntity::ServiceAmbientGunFire(this)
+constexpr char kSigAmbientNoise[] = "40 55 56 41 54 48 8D 6C 24 F0 48 81 EC 10 01 00 00";
+constexpr uintptr_t kAmbientNoise = 0x572a468;   // int32: 0 = nothing, 1 = gunfire, 2..4 = a fog horn, 5 = the waterfall
+constexpr uintptr_t kWeatherRegion = 0x5303e14;  // int16: 1 = Los Santos
+
+// Names of models (CBaseModelInfo): what a streamed model is looked up by.
+constexpr uintptr_t kModelKey = 0x8;             // uint32, kFnUppercaseKey of the name
+constexpr uintptr_t kModelName = 0xc;            // char[]
+constexpr uintptr_t kModelRefs = 0x22;           // int16
+constexpr uintptr_t kFnUppercaseKey = 0x1150f20;  // uint32 CKeyGen::GetUppercaseKey(const char*)
+constexpr char kSigUppercaseKey[] = "48 89 5C 24 20 55 56 57 48 8B EC 48 83 EC 40 0F B6 01";
+
+// Camera
+constexpr uintptr_t kCamera = 0x53e23d0;             // TheCamera
+constexpr uintptr_t kCurrentArea = 0x572b450;        // int32 CGame::currArea: the interior drawn, command 04BB
+constexpr uintptr_t kCameraActiveCam = 0x53e242b;    // uint8
+constexpr uintptr_t kCameraOrientation = 0x53e2530;  // float: heading of the view, the walk keys are relative to it
+constexpr uintptr_t kCamMode = 0x53e2580;            // int16, per cam
+constexpr uintptr_t kCamFront = 0x53e2668;           // vec3, per cam
+constexpr uintptr_t kCamSize = 0x1b8;
+constexpr uintptr_t kCameraWeaponMode = 0x53e2a9c;   // int16 mode, max zoom, min zoom + float: first person weapons
+constexpr int16_t kCamModeFollowPed = 4;
+
+// Views of the world
+constexpr uintptr_t kFnCalcScreenCoords = 0x1284c60;  // see world.cpp
+constexpr char kSigCalcScreenCoords[] = "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18";
+constexpr uintptr_t kFnLineOfSightClear = 0x1189b50;
+constexpr char kSigLineOfSightClear[] = "48 8B C4 44 88 48 20 44 88 40 18 55 53 56 57";
+
+// Input
+constexpr uintptr_t kKeyStates = 0x5709a40;      // int32 per key: 1 = up, 3 = held, 0 and 2 = the edges
+constexpr uintptr_t kKeyStatesSize = 0x354;
+constexpr uintptr_t kInputDevices = 0x5726100;   // IInputDevice*[2], asked for the UE input actions
+constexpr uintptr_t kFnActionHeld = 0xbe5710;    // bool(int action, float* value)
+
+// Timer
+constexpr uintptr_t kTimeStep = 0x523a2d8;       // float: frame time in 1/50 s
+constexpr uintptr_t kTimeMs = 0x523a458;         // uint32
+constexpr uintptr_t kFrameCounter = 0x523a39c;   // uint32
+
+// Player control. All of them work for "the" player, so remote.cpp steers them per ped.
+constexpr uintptr_t kFnPlayerProcessControl = 0x124eaf0;  // CPlayerPed::ProcessControl(this), vtable 0x50
+constexpr char kSigPlayerProcessControl[] = "48 8B C4 48 89 58 20 55 56 57 41 54 41 55";
+// Functions that take every player ped for one of the game's two players and use its CPlayerInfo without a check
+// (address 0x187 when it is not in Players): remote.cpp puts other players' peds there for the call.
+constexpr uintptr_t kFnRemoveWeaponEnteringVehicle = 0x12230a0;  // CPed::RemoveWeaponWhenEnteringVehicle(ped, int)
+constexpr char kSigRemoveWeaponEnteringVehicle[] = "4C 8B C1 33 C9 41 83 B8 E0 07 00 00 01 77";
+constexpr uintptr_t kFnDriveByAbortable = 0x12eef90;  // CTaskSimpleGangDriveBy::MakeAbortable(task, ped, int, event)
+constexpr char kSigDriveByAbortable[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 41 8D 40 FF";
+constexpr uintptr_t kFnDriveByAim = 0x12efe00;  // CTaskSimpleGangDriveBy: the player's aim (task, ped)
+constexpr char kSigDriveByAim[] = "40 57 48 83 EC 50 0F B6 05 ?? ?? ?? ?? 48 8B FA";
+// The crouch blend of a player ped's bones (anim, TArray of bones, float), from CPlayerPed::ProcessControl. It reads
+// a broken bone list of some player peds and crashes; switching it off is a known fix.
+constexpr uintptr_t kFnCrouchBones = 0x1258df0;
+constexpr char kSigCrouchBones[] = "48 8B C4 53 57 41 56 48 81 EC A0 00 00 00 48 8B 1A 48 8B F9";
+// The game's file manager: CFileMgr::OpenFile reads a whole file of Content/OriginalData (in the paks) into memory.
+constexpr uintptr_t kFnFileOpen = 0xadb500;   // file* CFileMgr::OpenFile(const char* path, const char* mode)
+constexpr char kSigFileOpen[] = "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 54";
+constexpr uintptr_t kFnFileClose = 0xadc3f0;  // CFileMgr::CloseFile(file*)
+constexpr char kSigFileClose[] = "40 53 48 83 EC 20 48 8B D9 48 8B 09 48 85 C9";
+constexpr uintptr_t kFileData = 0x8;          // uint8*: the file
+constexpr uintptr_t kFileSize = 0x10;         // int32
+// FFileHelper::LoadFileToArray(TArray<uint8>& out, const wchar_t* path, uint32 flags): any file of the paks, e.g.
+// L"../../../Gameface/Content/Common/Fonts/PRICEDOWN.ufont". What it allocates goes back to FMemory::Free.
+constexpr uintptr_t kFnLoadFileToArray = 0x1a315a0;
+constexpr char kSigLoadFileToArray[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 41 8B D8 48 8B FA 48 8B F1 E8";
+constexpr uintptr_t kFnMemoryFree = 0x19388c0;
+constexpr char kSigMemoryFree[] = "48 85 C9 74 2E 53 48 83 EC 20 48 8B D9 48 8B 0D";
+// SA's font metrics from DATA\FONTS.DAT (CFont::LoadFontValues 0x1271880): two fonts, 208 widths each, then the
+// replacement for '_' and the width of fixed-width text.
+constexpr uintptr_t kFontMetrics = 0x5277de0;
+constexpr uintptr_t kFontMetricsSize = 0xd2;
+constexpr uintptr_t kFnPedTeleport = 0x1224f30;     // CPed::Teleport(this, const CVector&), clears the tasks
+constexpr uintptr_t kFnPadWalkLR = 0x11579b0;       // int16 CPad::GetPedWalkLeftRight(this, bool slow, int layer)
+constexpr uintptr_t kFnPadWalkUD = 0x1157ad0;       // int16 CPad::GetPedWalkUpDown(this, bool slow, int layer)
+constexpr char kSigPadWalk[] = "48 89 5C 24 10 57 48 83 EC 20 33 FF 0F B6";
+constexpr uintptr_t kFnPadFire = 0x115bf80;         // int CPad::GetWeapon(this, CPed*, bool)
+constexpr uintptr_t kFnPadFireDown = 0x115c2d0;     // bool CPad::WeaponJustDown(this, CPed*, bool)
+constexpr char kSigPadFire[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24";
+constexpr uintptr_t kFnPadSprint = 0x115a610;       // bool CPad::GetSprint(this, int, bool)
+constexpr char kSigPadSprint[] = "48 89 6C 24 10 48 89 74 24 18 48 89 7C 24";
+constexpr uintptr_t kFnPadTarget = 0x115c500;       // bool CPad::GetTarget(this)
+constexpr char kSigPadTarget[] = "48 89 74 24 18 41 56 48 83 EC 20 66 83 79";
+constexpr uintptr_t kFnPadMelee = 0x1159950;        // int8 CPad::GetMeleeAttack(this, bool): 0, 1 or 2 (aimed)
+constexpr char kSigPadMelee[] = "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24";
+constexpr uintptr_t kFnPadBlock = 0x1159bf0;        // bool CPad::GetBlock(this)
+constexpr char kSigPadBlock[] = "40 53 48 83 EC 20 66 83 79 30 00 0F 85 B3";
+constexpr uintptr_t kFnPadJumpDown = 0x115a540;     // bool CPad::JumpJustDown(this)
+constexpr char kSigPadJumpDown[] = "48 83 EC 28 66 83 79 30 00 0F 85";
+constexpr uintptr_t kFnPadDuckDown = 0x115a1e0;     // bool CPad::DuckJustDown(this, CPed*)
+constexpr char kSigPadDuckDown[] = "48 83 EC 28 66 83 79 30 00 0F 85";
+// CTaskSimplePlayerOnFoot: void(task, CPlayerPed*). With two players in CWorld::Players they keep them together.
+constexpr uintptr_t kFnControlDucked = 0x1362c00;
+constexpr char kSigControlDucked[] = "4C 8B DC 49 89 5B 20 56 48 81 EC A0 00 00";
+constexpr uintptr_t kFnControlFighter = 0x13621b0;
+constexpr char kSigControlFighter[] = "40 53 55 41 56 48 81 EC C0 00 00 00 48 8B";
+constexpr uintptr_t kFnControlGun = 0x1362870;
+constexpr char kSigControlGun[] = "48 89 5C 24 18 48 89 4C 24 08 57 48 81 EC";
+
+// Vehicle control: ProcessControl(CVehicle*) of every class, vtable 0x50. Inside it the driver's controls are
+// read from Pads[driver's ped type], so the other players' vehicles use the second pad.
+struct VehicleControl {
+    const char* name;
+    uintptr_t rva;
+    const char* signature;
+};
+constexpr VehicleControl kVehicleControls[] = {
+    {"CAutomobile::ProcessControl", 0x1381370, "48 8B C4 55 53 56 57 41 55 48 8D A8 D8 F6 FF FF"},
+    {"CMonsterTruck::ProcessControl", 0x13be5f0, "40 53 48 83 EC 20 48 8B D9 E8 72 2D FC FF 8B 43"},
+    {"CTrailer::ProcessControl", 0x13b5710, "40 53 48 83 EC 30 F3 0F 10 15 7A 33 81 03 33 C0"},
+    {"CBmx::ProcessControl", 0x13a4d00, "40 53 48 83 EC 40 48 8B D9 E8 82 32 FF FF 8B 43"},
+    {"CBike::ProcessControl", 0x1397f90, "40 55 56 57 41 54 41 55 48 8D AC 24 00 FE FF FF"},
+    {"CBoat::ProcessControl", 0x13a8d90, "48 8B C4 55 53 56 41 54 41 56 48 8D 68 A8 48 81"},
+    {"CHeli::ProcessControl", 0x13b01d0, "4C 8B DC 55 57 41 55 49 8D AB 08 FF FF FF 48 81"},
+    {"CPlane::ProcessControl", 0x13b6ae0, "48 89 74 24 18 48 89 7C 24 20 55 48 8D 6C 24 90"},
+    {"CQuadBike::ProcessControl", 0x13bcd00, "48 8B C4 53 48 81 EC D0 00 00 00 80 79 6A 08 48"},
+};
+// int16 (CPad*): -128..128 for the steering, 0..255 for the pedals
+constexpr uintptr_t kFnPadSteerLR = 0x1156e00;
+constexpr char kSigPadSteerLR[] = "40 57 48 83 EC 20 66 83 79 30 00 0F 85 AC 03";
+constexpr uintptr_t kFnPadSteerUD = 0x11571d0;
+constexpr char kSigPadSteerUD[] = "48 89 5C 24 10 57 48 83 EC 20 33 DB 48 8B F9 66";
+constexpr uintptr_t kFnPadAccelerate = 0x1159cc0;
+constexpr uintptr_t kFnPadBrake = 0x11593e0;
+constexpr char kSigPadPedal[] = "48 89 5C 24 18 55 56 57 48 83 EC 20 33 F6 48 8B";
+constexpr uintptr_t kFnPadHandbrake = 0x11590f0;
+constexpr char kSigPadHandbrake[] = "48 89 5C 24 10 48 89 6C 24 18 48 89 7C 24 20 41";
+constexpr uintptr_t kFnPadSpecialBrake = 0x11596c0;  // bool(CPad*, int)
+constexpr char kSigPadSpecialBrake[] = "48 83 EC 28 66 83 79 30 00 75 32 80 B9 5D 01 00";
+constexpr uintptr_t kFnPadHorn = 0x1158740;          // bool(CPad*): held
+constexpr uintptr_t kFnPadHornDown = 0x11588b0;      // bool(CPad*): it went down in this frame
+constexpr char kSigPadHorn[] = "48 89 5C 24 08 57 48 83 EC 20 66 83 79 30 00 0F";
+constexpr uintptr_t kFnPadLookLeft = 0x1157bf0;      // bool(CPad*)
+constexpr uintptr_t kFnPadLookRight = 0x1157dc0;     // bool(CPad*)
+// Siren and horn of every vehicle with a player at the wheel, always by the keys of the first pad.
+constexpr uintptr_t kFnSirenAndHorn = 0x13da9e0;     // void(CVehicle*, bool)
+constexpr char kSigSirenAndHorn[] = "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 30";
+
+// What CPlayerPed::ProcessControl leaves behind for the local player: the point the UE side follows, timers.
+constexpr uintptr_t kGtFocus[] = {0x110, 0x674, 0x690};  // offsets in UGameterface...
+constexpr uintptr_t kGtFocusSize[] = {4, 0x14, 8};       // ...and how many bytes each
+constexpr uintptr_t kPlayerTimers[] = {0x572c0d4, 0x572bd54};  // 8 bytes each
+
+constexpr uintptr_t kFnGetAnimationBlock = 0xff0fa0;  // CAnimManager::GetAnimationBlock(name), null = none
+
+}  // namespace sampde::off

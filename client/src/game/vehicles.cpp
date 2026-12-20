@@ -1,0 +1,614 @@
+#include "game/vehicles.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cmath>
+#include <deque>
+#include <map>
+
+#include "game/car.h"
+#include "game/follow.h"
+#include "game/memory.h"
+#include "game/native.h"
+#include "game/offsets.h"
+#include "hooks.h"
+#include "log.h"
+#include "net/clock.h"
+#include "net/messages.h"
+
+namespace sampde::vehicles {
+namespace {
+
+namespace msg = net::msg;
+using ped::Vec3;
+
+constexpr float kTickUs = 20000.0f;          // the game counts speed per 1/50 s
+constexpr float kStaleTicks = 150.0f;        // without a packet for so long the driver is gone or paused
+constexpr float kLift = 0.25f;               // SA-MP puts new cars a little above their place
+constexpr float kNearEnough = 200.0f;        // metres: a car farther off waits for its ground without asking
+constexpr int kGroundChecks = 8;             // parked cars looked at per frame
+constexpr ULONGLONG kSlowModelMs = 10000;
+constexpr int kFirstComponent = 1000, kLastComponent = 1193;
+
+// What the server has changed since the last update.
+enum Change : uint32_t {
+    kPosition = 1, kAngle = 2, kHealth = 4, kColour = 8, kPaintjob = 16, kInterior = 32, kDamage = 64, kParams = 128,
+    kSpeed = 256, kTrailer = 512
+};
+
+struct Vehicle {
+    msg::VehicleAdd info;       // as the server wants it, kept up to date
+    msg::VehicleParams params;
+    uint32_t changes = 0;
+    int32_t handle = -1;        // in the pool of the game, -1 = not there
+    ULONGLONG asked_at = 0;     // when its model was requested
+    bool told_slow = false;
+    bool impossible = false;    // this game has no such vehicle
+    bool frozen = false;        // waits for the ground under it
+    bool wreck_told = false;
+    bool arrives = false;       // the changes are how it was when it came
+    int proof = -1;             // nothing harms it, -1 = not told yet
+    Vec3 speed, turn_speed;     // kSpeed
+    bool has_turn_speed = false;
+    std::deque<int> components;  // still to be put on, or taken off when negative
+    bool component_asked = false;
+    ULONGLONG component_at = 0;
+    int trailer = -1;
+
+    net::CarSync sync;          // of its driver
+    uint64_t sync_us = 0;
+    bool driven = false;
+    bool fresh = false, first = false;
+};
+
+net::ServerInfo g_server;
+std::map<int, Vehicle> g_vehicles;
+std::vector<int32_t> g_doomed;  // handles the server does not know any more
+std::vector<int> g_wrecks;
+int g_ground_next = 0;          // where the round of the parked cars goes on
+
+uintptr_t car_of(const Vehicle& v) { return v.handle < 0 ? 0 : car::from_handle(v.handle); }
+
+Vehicle* get(int id) {
+    auto it = g_vehicles.find(id);
+    return it == g_vehicles.end() ? nullptr : &it->second;
+}
+
+void remove(Vehicle& v) {
+    if (v.handle >= 0) g_doomed.push_back(v.handle);
+    v.handle = -1;
+}
+
+void delete_doomed() {
+    for (const int32_t handle : g_doomed) {
+        const uintptr_t c = car::from_handle(handle);
+        if (!c) continue;
+        car::take_everybody_out(c);
+        native::Command(0x00A6).i(handle).run();  // delete_car
+    }
+    g_doomed.clear();
+}
+
+// --- how a vehicle looks and works ------------------------------------------------------------
+
+void paint(const Vehicle& v) {
+    native::Command(0x0229).i(v.handle).i(v.info.colour1).i(v.info.colour2).run();  // change_car_colour
+}
+
+void apply_params(Vehicle& v, uintptr_t c) {
+    const msg::VehicleParams& p = v.params;
+    const auto set = [](uint8_t value) { return value != msg::VehicleParams::kUnset; };
+    native::Command(0x020A).i(v.handle).i(p.doors == 1 ? 2 : 1).run();  // lock_car_doors
+    const int lights = p.lights == 1 ? 2 : (set(p.lights) || g_server.manual_engine) ? 1 : 0;
+    native::Command(0x067F).i(v.handle).i(lights).run();  // force_car_lights: 0 = by the time of day, 1 = off, 2 = on
+    if (set(p.siren)) car::set_siren(c, p.siren == 1);
+    if (car::kind(c) == car::Kind::Automobile) {
+        const uint8_t state[] = {p.bonnet, p.boot};
+        for (int door = 0; door < 2; ++door) {
+            if (!set(state[door])) continue;
+            const int open = state[door] == 1 ? 1 : 0;
+            native::Command(0x095E).i(v.handle).i(door).i(open).i(open).run();  // control_car_door
+        }
+    }
+}
+
+// The engine starts and stops by itself when somebody gets in or out, so this has to insist.
+void keep_engine(const Vehicle& v, uintptr_t c) {
+    int wanted = v.params.engine == 0 || v.params.engine == 1 ? v.params.engine : g_server.manual_engine ? 0 : -1;
+    if (wanted < 0 && v.driven) wanted = 1;
+    if (wanted < 0 || car::wrecked(c) || car::engine(c) == (wanted == 1)) return;
+    native::Command(0x0918).i(v.handle).i(wanted).run();  // set_car_engine_on
+}
+
+void queue_component(Vehicle& v, int component, bool add) {
+    if (component < kFirstComponent || component > kLastComponent) return;
+    v.components.push_back(add ? component : -component);
+}
+
+// Puts on one component after the other, each needs its model first.
+void work_on_components(Vehicle& v, uintptr_t c, int id) {
+    if (v.components.empty()) return;
+    const car::Kind kind = car::kind(c);
+    if (kind != car::Kind::Automobile && kind != car::Kind::MonsterTruck) {  // nothing to screw them on
+        v.components.clear();
+        return;
+    }
+    const int next = v.components.front();
+    if (next < 0) {
+        native::Command(0x06E8).i(v.handle).i(-next).run();  // remove_vehicle_mod
+        v.components.pop_front();
+        return;
+    }
+    const ULONGLONG now = GetTickCount64();
+    if (!v.component_asked) {
+        native::Command(0x06E9).i(next).run();  // request_vehicle_mod
+        v.component_asked = true;
+        v.component_at = now;
+    }
+    if (native::Command(0x06EA).i(next).run()) {  // has_vehicle_mod_loaded
+        native::Command(0x06E7).i(v.handle).i(next).out().run();  // add_vehicle_mod
+        native::Command(0x06EB).i(next).run();                    // mark_vehicle_mod_as_no_longer_needed
+    } else if (now - v.component_at > kSlowModelMs) {
+        SLOG("vehicles: component %d of vehicle %d does not load", next, id);
+    } else {
+        return;
+    }
+    v.component_asked = false;
+    v.components.pop_front();
+}
+
+void set_angle(const Vehicle& v) { native::Command(0x0175).i(v.handle).f(v.info.angle).run(); }  // set_car_heading
+
+void apply_changes(Vehicle& v, uintptr_t c) {
+    const uint32_t changes = v.changes;
+    v.changes = 0;
+    if (changes & kPosition) {
+        car::teleport(c, {v.info.pos.x, v.info.pos.y, v.info.pos.z});
+        v.first = true;  // its driver's packets start anew there
+    }
+    if (changes & kAngle) set_angle(v);
+    if (changes & kHealth) car::set_health(c, v.info.health);
+    if (changes & kPaintjob && v.info.paintjob) {
+        native::Command(0x06ED).i(v.handle).i(v.info.paintjob - 1).run();  // give_vehicle_paintjob
+    }
+    if (changes & (kColour | kPaintjob)) paint(v);
+    if (changes & kInterior) car::set_area(c, v.info.interior);
+    if (changes & kDamage) car::set_damage(c, {v.info.panels, v.info.doors, v.info.lights, v.info.tyres}, v.arrives);
+    v.arrives = false;
+    if (changes & kParams) apply_params(v, c);
+    if (changes & kSpeed) {
+        if (v.has_turn_speed) car::set_turn_speed(c, v.turn_speed);
+        else car::set_speed(c, v.speed);
+    }
+    if (changes & (kPosition | kSpeed) && !v.frozen) car::wake(c);
+    if (changes & kTrailer) {
+        const Vehicle* t = v.trailer >= 0 ? get(v.trailer) : nullptr;
+        const uintptr_t now = car::trailer(c), wanted = t ? car_of(*t) : 0;
+        if (now && now != wanted) native::Command(0x07AC).i(car::handle_of(now)).i(v.handle).run();  // detach
+        if (wanted && now != wanted) native::Command(0x0893).i(t->handle).i(v.handle).run();         // attach
+    }
+}
+
+// --- into the world ----------------------------------------------------------------------------
+
+using PlaceOnRoadFn = void(__fastcall*)(uintptr_t car);
+PlaceOnRoadFn o_place_on_road = nullptr;
+bool g_creating = false;
+
+// The server's vehicles stand where the server says, not on the road nearby: see kFnPlaceOnRoad.
+void __fastcall hk_place_on_road(uintptr_t car) {
+    if (!g_creating) o_place_on_road(car);
+}
+
+// False: nothing has happened yet, the model is on its way.
+bool create(int id, Vehicle& v) {
+    const msg::VehicleAdd& info = v.info;
+    const int model = static_cast<int>(info.model);
+    const ULONGLONG now = GetTickCount64();
+    if (!v.asked_at) {
+        const int kind = native::vehicle_kind(model);
+        if (kind < 0 || kind == static_cast<int>(car::Kind::Train)) {
+            SLOG("vehicles: vehicle %d cannot be shown, model %d %s", id, model, kind < 0 ? "is not here" : "is a train");
+            v.impossible = true;
+            return false;
+        }
+        native::request_model(model);
+        v.asked_at = now;
+    }
+    if (!native::model_loaded(model)) {
+        if (now - v.asked_at > kSlowModelMs && !v.told_slow) {
+            SLOG("vehicles: model %d of vehicle %d is slow to load", model, id);
+            v.told_slow = true;
+        }
+        return false;
+    }
+    v.asked_at = 0;
+    v.told_slow = false;
+    if (car::free_slots() < 1) return false;
+
+    native::Command make(0x00A5);  // create_car
+    v.impossible = true;           // should the game fail in there, this one is not tried again
+    g_creating = true;
+    make.i(model).f(info.pos.x).f(info.pos.y).f(info.pos.z).out().run();
+    g_creating = false;
+    v.impossible = false;
+    native::release_model(model);
+    v.handle = make.out_int();
+    const uintptr_t c = car::from_handle(v.handle);
+    if (!c) {
+        SLOG("vehicles: vehicle %d, model %d: create_car failed", id, model);
+        v.handle = -1;
+        v.impossible = true;
+        return true;
+    }
+    const bool two_wheels = car::kind(c) == car::Kind::Bike || car::kind(c) == car::Kind::Bmx;
+    const bool lift = !v.driven && !two_wheels && car::kind(c) != car::Kind::Boat;
+    // create_car has put it on the road nearby.
+    car::teleport(c, {info.pos.x, info.pos.y, info.pos.z + (lift ? kLift : 0.0f)});
+    set_angle(v);
+    car::freeze(c);
+    v.frozen = true;
+    v.first = true;
+    v.wreck_told = false;
+    v.arrives = true;
+    v.proof = -1;
+    for (const uint8_t mod : info.mods) {
+        if (mod) queue_component(v, mod + 999, true);
+    }
+    v.changes = kHealth | kColour | kPaintjob | kInterior | kDamage | kParams | (v.trailer >= 0 ? kTrailer : 0u);
+    return true;
+}
+
+// --- moving ------------------------------------------------------------------------------------
+
+void follow_driver(Vehicle& v, uintptr_t c, uint64_t now) {
+    const net::CarSync& s = v.sync;
+    follow::Packet packet;
+    packet.age = now > v.sync_us ? static_cast<float>(now - v.sync_us) / kTickUs : 0.0f;
+    if (packet.age > kStaleTicks) return;
+    if (v.frozen) {
+        car::unfreeze(c);
+        v.frozen = false;
+    }
+    packet.motion = {{s.x, s.y, s.z}, rot::normalized(rot::conjugate({s.qw, s.qx, s.qy, s.qz})), {s.vx, s.vy, s.vz}};
+    packet.fresh = v.fresh;
+    packet.first = v.first;
+    const follow::Motion at = {car::position(c), car::rotation(c), car::speed(c)};
+    const float ticks = mem::at<float>(off::kTimeStep);
+    const follow::Correction to =
+        car::ground_loaded(c) ? follow::correct(at, packet, ticks, car::floats(c)) : follow::glide(at, packet, ticks);
+    if (to.place) {
+        car::teleport(c, to.position);
+        car::set_turn_speed(c, {});
+    }
+    car::set_rotation(c, to.rotation);
+    if (to.push) {
+        car::set_speed(c, to.speed);
+        car::wake(c);
+    }
+    if (v.fresh) {
+        car::set_health(c, s.car_health);
+        if (car::siren(c) != s.siren) car::set_siren(c, s.siren);
+        if (car::kind(c) == car::Kind::Plane && car::gear_up(c) != s.gear_up)
+            native::Command(0x08E6).i(v.handle).i(s.gear_up ? 1 : 0).run();  // set_plane_undercarriage_up
+        const int trailer = s.trailer ? s.trailer : -1;
+        if (trailer != v.trailer) {
+            v.trailer = trailer;
+            v.changes |= kTrailer;
+        }
+    }
+    v.fresh = v.first = false;
+}
+
+// A parked car must not fall through ground that is not loaded (yet, or any more). A few per frame in turn.
+void check_ground(const Vec3& me) {
+    const int count = static_cast<int>(g_vehicles.size());
+    if (count == 0) return;
+    auto it = g_vehicles.upper_bound(g_ground_next);
+    for (int k = 0; k < std::min(count, kGroundChecks); ++k) {
+        if (it == g_vehicles.end()) it = g_vehicles.begin();
+        Vehicle& v = it->second;
+        g_ground_next = it->first;
+        ++it;
+        const uintptr_t c = car_of(v);
+        if (!c || v.driven || car::sitting(c, 0)) continue;
+        const Vec3 p = car::position(c);
+        const bool near_us = std::fabs(p.x - me.x) < kNearEnough && std::fabs(p.y - me.y) < kNearEnough;
+        const bool ground = near_us && car::ground_loaded(c);
+        if (ground == !v.frozen) continue;
+        if (ground) {
+            car::unfreeze(c);
+        } else {
+            car::freeze(c);
+            car::set_speed(c, {});
+            car::set_turn_speed(c, {});
+        }
+        v.frozen = !ground;
+    }
+}
+
+}  // namespace
+
+void configure(const net::ServerInfo& server) { g_server = server; }
+
+void reset() {
+    for (auto& [id, v] : g_vehicles) remove(v);
+    g_vehicles.clear();
+    g_wrecks.clear();
+}
+
+bool on_rpc(uint8_t id, net::BitStream in) {
+    using namespace net::msg;
+    bool ok = true;
+    const auto change = [](int vehicle, uint32_t what) {
+        Vehicle* v = get(vehicle);
+        if (v) v->changes |= what;
+        return v;
+    };
+    switch (id) {
+    case VehicleAdd::kId: {
+        VehicleAdd m;
+        if (!(ok = m.read(in))) break;
+        if (Vehicle* old = get(m.id)) remove(*old);
+        Vehicle v;
+        v.info = m;
+        if (m.body_colour1 != 0xFFFFFFFF) v.info.colour1 = static_cast<uint8_t>(m.body_colour1);
+        if (m.body_colour2 != 0xFFFFFFFF) v.info.colour2 = static_cast<uint8_t>(m.body_colour2);
+        g_vehicles[m.id] = std::move(v);
+        break;
+    }
+    case VehicleRemove::kId: {
+        VehicleRemove m;
+        if (!(ok = m.read(in))) break;
+        if (Vehicle* v = get(m.id)) remove(*v);
+        g_vehicles.erase(m.id);
+        break;
+    }
+    case VehiclePos::kId: {
+        VehiclePos m;
+        if ((ok = m.read(in)))
+            if (Vehicle* v = change(m.id, kPosition)) v->info.pos = m.pos;
+        break;
+    }
+    case VehicleAngle::kId: {
+        VehicleAngle m;
+        if ((ok = m.read(in)))
+            if (Vehicle* v = change(m.id, kAngle)) v->info.angle = m.angle;
+        break;
+    }
+    case VehicleHealth::kId: {
+        VehicleHealth m;
+        if ((ok = m.read(in)))
+            if (Vehicle* v = change(m.id, kHealth)) v->info.health = m.health;
+        break;
+    }
+    case VehicleParams::kId: {
+        VehicleParams m;
+        if ((ok = m.read(in)))
+            if (Vehicle* v = change(m.id, kParams)) v->params = m;
+        break;
+    }
+    case VehicleForPlayer::kId: {
+        VehicleForPlayer m;
+        if (!(ok = m.read(in))) break;
+        if (Vehicle* v = change(m.id, kParams)) {
+            v->params.doors = m.locked ? 1 : 0;
+            v->params.objective = m.objective;
+        }
+        break;
+    }
+    case VehicleInterior::kId: {
+        VehicleInterior m;
+        if ((ok = m.read(in)))
+            if (Vehicle* v = change(m.id, kInterior)) v->info.interior = m.interior;
+        break;
+    }
+    case VehicleDamage::kId: {
+        VehicleDamage m;
+        if ((ok = m.read(in))) {
+            if (Vehicle* v = change(m.id, kDamage)) {
+                v->info.panels = m.panels;
+                v->info.doors = m.doors;
+                v->info.lights = m.lights;
+                v->info.tyres = m.tyres;
+            }
+        }
+        break;
+    }
+    case VehicleTuning::kId: {
+        VehicleTuning m;
+        if (!(ok = m.read(in))) break;
+        Vehicle* v = get(static_cast<int>(m.vehicle));
+        if (!v) break;
+        if (m.event == VehicleTuning::Paintjob) {
+            v->info.paintjob = static_cast<uint8_t>(m.arg1 + 1);
+            v->changes |= kPaintjob;
+        } else if (m.event == VehicleTuning::Component) {
+            queue_component(*v, static_cast<int>(m.arg1), true);
+        } else if (m.event == VehicleTuning::Colours) {
+            v->info.colour1 = static_cast<uint8_t>(m.arg1);
+            v->info.colour2 = static_cast<uint8_t>(m.arg2);
+            v->changes |= kColour;
+        }
+        break;
+    }
+    case VehicleComponentGone::kId: {
+        VehicleComponentGone m;
+        if ((ok = m.read(in)))
+            if (Vehicle* v = get(m.id)) queue_component(*v, m.component, false);
+        break;
+    }
+    case TrailerAttach::kId: {
+        TrailerAttach m;
+        if ((ok = m.read(in)))
+            if (Vehicle* v = change(m.vehicle, kTrailer)) v->trailer = m.trailer;
+        break;
+    }
+    case TrailerDetach::kId: {
+        TrailerDetach m;
+        if ((ok = m.read(in)))
+            if (Vehicle* v = change(m.vehicle, kTrailer)) v->trailer = -1;
+        break;
+    }
+    case VehicleSpeed::kId: {
+        VehicleSpeed m;
+        if (!(ok = m.read(in))) break;
+        Vehicle* v = change(id_of(ped::vehicle(ped::local())), kSpeed);
+        if (!v) break;
+        v->has_turn_speed = m.turn != 0;
+        (m.turn ? v->turn_speed : v->speed) = {m.speed.x, m.speed.y, m.speed.z};
+        break;
+    }
+    default:
+        return false;
+    }
+    if (!ok) SLOG("vehicles: rpc %u does not parse", id);
+    return true;
+}
+
+void driven(const net::CarSync& s, uint64_t received_us) {
+    Vehicle* v = get(s.vehicle);
+    if (!v) return;
+    if (!v->driven) v->first = true;
+    v->driven = true;
+    v->fresh = true;
+    v->sync = s;
+    v->sync_us = received_us;
+    // Where a new copy of it would have to start.
+    v->info.pos = {s.x, s.y, s.z};
+    v->info.health = s.car_health;
+}
+
+void undriven(int id) {
+    if (Vehicle* v = get(id)) v->driven = false;
+}
+
+void install() {
+    car::install();
+    hooks::attach("CAutomobile::PlaceOnRoadProperly", &mem::at<uint8_t>(off::kFnPlaceOnRoad), off::kSigPlaceOnRoad,
+                  reinterpret_cast<void*>(&hk_place_on_road), reinterpret_cast<void**>(&o_place_on_road));
+}
+
+void update(bool in_world) {
+    g_creating = false;
+    delete_doomed();
+    if (!in_world) {
+        for (auto& [id, v] : g_vehicles) remove(v);
+        delete_doomed();
+        return;
+    }
+    const uintptr_t me = ped::local();
+    const uint64_t now = net::now_us();
+    bool created = false;  // one per frame, each takes a while
+    for (auto& [id, v] : g_vehicles) {
+        uintptr_t c = car_of(v);
+        if (v.handle >= 0 && !c) {
+            SLOG("vehicles: the game has removed vehicle %d", id);
+            v.handle = -1;
+        }
+        if (!c) {
+            if (v.impossible || created) continue;
+            created = create(id, v);
+            if (!(c = car_of(v))) continue;
+        }
+        if (v.changes) apply_changes(v, c);
+        work_on_components(v, c, id);
+        keep_engine(v, c);
+        const bool ours = me && car::sitting(c, 0) == me;
+        // Like in SA-MP only the driver's game knows what happens to a vehicle. Here the others are out of harm.
+        const int proof = ours ? 0 : 1;
+        if (v.proof != proof) {
+            v.proof = proof;
+            car::set_proof(c, proof != 0);
+        }
+        if (v.driven && !ours) follow_driver(v, c, now);
+        if (ours && v.frozen) {
+            car::unfreeze(c);
+            v.frozen = false;
+        }
+        if (car::wrecked(c) && !v.wreck_told) {
+            v.wreck_told = true;
+            if (!v.driven) g_wrecks.push_back(id);  // otherwise its driver tells the server
+        }
+    }
+    if (me) check_ground(ped::position(me));
+}
+
+uintptr_t find(int id) {
+    const Vehicle* v = get(id);
+    return v ? car_of(*v) : 0;
+}
+
+bool known(int id) { return get(id) != nullptr; }
+
+int id_of(uintptr_t vehicle) {
+    const int32_t handle = vehicle ? car::handle_of(vehicle) : -1;
+    if (handle < 0) return -1;
+    for (const auto& [id, v] : g_vehicles) {
+        if (v.handle == handle) return id;
+    }
+    return -1;
+}
+
+bool place(int id, Vec3& where) {
+    const uintptr_t c = find(id);
+    if (c) where = car::position(c);
+    return c != 0;
+}
+
+uintptr_t nearest(const Vec3& to, float within) {
+    uintptr_t best = 0;
+    float least = within * within;
+    for (const auto& [id, v] : g_vehicles) {
+        const uintptr_t c = car_of(v);
+        if (!c) continue;
+        const Vec3 p = car::position(c);
+        const float x = p.x - to.x, y = p.y - to.y, z = p.z - to.z, d = x * x + y * y + z * z;
+        if (d >= least) continue;
+        least = d;
+        best = c;
+    }
+    return best;
+}
+
+void take_wrecks(std::vector<int>& ids) {
+    ids.clear();
+    ids.swap(g_wrecks);
+}
+
+std::vector<Nearby> around(const Vec3& from, float within) {
+    std::vector<Nearby> out;
+    for (const auto& [id, v] : g_vehicles) {
+        const uintptr_t car = v.handle >= 0 ? car::from_handle(v.handle) : 0;
+        if (!car) continue;
+        const Vec3 p = car::position(car);
+        const float dx = p.x - from.x, dy = p.y - from.y, dz = p.z - from.z;
+        const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > within) continue;
+        Nearby n;
+        n.id = id;
+        n.model = car::model(car);
+        n.kind = static_cast<int>(car::kind(car));
+        n.seats = car::passenger_seats(car);
+        n.trailer = v.trailer;
+        n.colour1 = v.info.colour1;
+        n.colour2 = v.info.colour2;
+        n.health = car::health(car);
+        n.distance = d;
+        n.position = p;
+        n.spawn = {v.info.pos.x, v.info.pos.y, v.info.pos.z};
+        out.push_back(n);
+    }
+    return out;
+}
+
+bool colours(int id, int& colour1, int& colour2) {
+    const auto it = g_vehicles.find(id);
+    if (it == g_vehicles.end()) return false;
+    colour1 = it->second.info.colour1;
+    colour2 = it->second.info.colour2;
+    return true;
+}
+
+}  // namespace sampde::vehicles

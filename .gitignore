@@ -1,0 +1,15 @@
+# Only what builds the client is published; the development copy keeps its tools and notes beside it.
+/*
+!/.gitignore
+!/.gitmodules
+!/.github/
+!/client/
+!/third_party/
+!/docs/
+!/CMakeLists.txt
+!/build.bat
+!/README.md
+
+__pycache__/
+*.pyc
+*.log

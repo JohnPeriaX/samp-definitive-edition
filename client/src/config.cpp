@@ -1,0 +1,143 @@
+#include "config.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cwctype>
+#include <string>
+
+#include "log.h"
+#include "settings.h"
+
+namespace sampde {
+namespace {
+
+Config g_config;
+std::wstring g_dir;
+
+const char kDefaultIni[] =
+    "; samp-de client settings\r\n"
+    "\r\n"
+    "[server]\r\n"
+    "host=127.0.0.1\r\n"
+    "port=7777\r\n"
+    "name=Player\r\n"
+    "password=\r\n"
+    "\r\n"
+    "[boot]\r\n"
+    "; 1 = stop the Rockstar intro movie right away\r\n"
+    "skip_intro=1\r\n"
+    "; 1 = go straight into the game, no main menu\r\n"
+    "autostart=1\r\n"
+    "; ms to wait for the game's own auto-start before forcing it (0 = never force)\r\n"
+    "autostart_fallback_ms=20000\r\n"
+    "; ms after the game UI appears before starting the game ourselves: skips the logo\r\n"
+    "; animation and the main menu (-1 = wait for the game's own auto-start)\r\n"
+    "fast_start_ms=300\r\n"
+    "; 1 = show the SA-MP style loading screen until the world is ready\r\n"
+    "loading_screen=1\r\n"
+    "\r\n"
+    "[game]\r\n"
+    "; 1 = open the pause menu when the window loses focus, like the original game\r\n"
+    "pause_on_focus_loss=0\r\n"
+    "; chat text size in pixels at 1080p\r\n"
+    "chat_font_size=18\r\n"
+    "; 1 = other players move with the game's own player controls, 0 = the older simple way\r\n"
+    "native_players=1\r\n"
+    "; 1 = the buildings a server removes go, as in SA-MP; 0 = the map stays whole\r\n"
+    "remove_buildings=1\r\n"
+    "; folder of the original GTA San Andreas, for text draw pictures (LD_*) this game lacks;\r\n"
+    "; empty = where SA-MP has it, without one the client draws simple shapes\r\n"
+    "original_game=\r\n"
+    "\r\n"
+    "[debug]\r\n"
+    "; 1 = samp-de.debug.log: packets, commands and network figures in detail\r\n"
+    "log=1\r\n";
+
+std::string read_string(const wchar_t* path, const wchar_t* section, const wchar_t* key, const std::string& def) {
+    wchar_t buf[256];
+    const std::wstring wdef(def.begin(), def.end());
+    GetPrivateProfileStringW(section, key, wdef.c_str(), buf, 256, path);
+    return log::utf8(buf);
+}
+
+int read_int(const wchar_t* path, const wchar_t* section, const wchar_t* key, int def) {
+    return static_cast<int>(GetPrivateProfileIntW(section, key, def, path));
+}
+
+// The value of "-key=value" on the command line, "" when it is not there. A value with spaces goes in quotes.
+std::wstring command_line_value(const wchar_t* key) {
+    const std::wstring line = GetCommandLineW();
+    const std::wstring wanted = std::wstring(L"-") + key + L"=";
+    size_t at = 0;
+    while ((at = line.find(wanted, at)) != std::wstring::npos) {
+        if (at == 0 || iswspace(line[at - 1]) || line[at - 1] == L'"') break;
+        at += wanted.size();
+    }
+    if (at == std::wstring::npos) return {};
+    size_t begin = at + wanted.size(), end;
+    if (begin < line.size() && line[begin] == L'"') {
+        end = line.find(L'"', ++begin);
+    } else {
+        end = begin;
+        while (end < line.size() && !iswspace(line[end]) && line[end] != L'"') ++end;
+    }
+    return line.substr(begin, end == std::wstring::npos ? std::wstring::npos : end - begin);
+}
+
+}  // namespace
+
+void load_config(const std::wstring& dir, int instance) {
+    const std::wstring path = dir + L"\\samp-de.ini";
+    g_dir = dir;
+
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        HANDLE f = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f != INVALID_HANDLE_VALUE) {
+            DWORD written = 0;
+            WriteFile(f, kDefaultIni, sizeof(kDefaultIni) - 1, &written, nullptr);
+            CloseHandle(f);
+            SLOG("config: wrote default %s", log::utf8(path.c_str()).c_str());
+        }
+    }
+
+    const wchar_t* p = path.c_str();
+    Config& c = g_config;
+    c.host = read_string(p, L"server", L"host", c.host);
+    c.port = read_int(p, L"server", L"port", c.port);
+    c.name = read_string(p, L"server", L"name", c.name);
+    c.password = read_string(p, L"server", L"password", c.password);
+    c.skip_intro = read_int(p, L"boot", L"skip_intro", c.skip_intro) != 0;
+    c.autostart = read_int(p, L"boot", L"autostart", c.autostart) != 0;
+    c.autostart_fallback_ms = read_int(p, L"boot", L"autostart_fallback_ms", c.autostart_fallback_ms);
+    c.fast_start_ms = read_int(p, L"boot", L"fast_start_ms", c.fast_start_ms);
+    c.loading_screen = read_int(p, L"boot", L"loading_screen", c.loading_screen) != 0;
+    c.pause_on_focus_loss = read_int(p, L"game", L"pause_on_focus_loss", c.pause_on_focus_loss) != 0;
+    c.chat_font_size = std::clamp(read_int(p, L"game", L"chat_font_size", c.chat_font_size), 8, 60);
+    c.native_players = read_int(p, L"game", L"native_players", c.native_players) != 0;
+    c.remove_buildings = read_int(p, L"game", L"remove_buildings", c.remove_buildings) != 0;
+    c.original_game = read_string(p, L"game", L"original_game", c.original_game);
+    c.debug_log = read_int(p, L"debug", L"log", c.debug_log) != 0;
+
+    settings::load(path);
+
+    if (const std::wstring v = command_line_value(L"samp-host"); !v.empty()) c.host = log::utf8(v.c_str());
+    if (const std::wstring v = command_line_value(L"samp-port"); !v.empty()) c.port = _wtoi(v.c_str());
+    if (const std::wstring v = command_line_value(L"samp-password"); !v.empty()) c.password = log::utf8(v.c_str());
+    if (const std::wstring v = command_line_value(L"samp-name"); !v.empty()) {
+        c.name = log::utf8(v.c_str());
+    } else if (instance > 1) {
+        // SA-MP takes names of up to 20 characters.
+        const std::string tail = "_" + std::to_string(instance);
+        c.name = c.name.substr(0, 20 - tail.size()) + tail;
+    }
+
+    SLOG("config: server=%s:%d name=%s skip_intro=%d autostart=%d fallback_ms=%d fast_start_ms=%d", c.host.c_str(),
+         c.port, c.name.c_str(), c.skip_intro, c.autostart, c.autostart_fallback_ms, c.fast_start_ms);
+}
+
+const Config& config() { return g_config; }
+
+const std::wstring& data_dir() { return g_dir; }
+
+}  // namespace sampde

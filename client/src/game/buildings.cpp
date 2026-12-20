@@ -1,0 +1,331 @@
+#include "game/buildings.h"
+
+#include <windows.h>
+
+#include <cctype>
+#include <cmath>
+#include <cstring>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include "game/mapactors.h"
+#include "game/memory.h"
+#include "game/objects.h"
+#include "game/offsets.h"
+#include "game/ped.h"
+#include "game/pool.h"
+#include "log.h"
+#include "net/messages.h"
+
+namespace sampde::buildings {
+namespace {
+
+namespace msg = net::msg;
+using ped::Vec3;
+
+constexpr size_t kMost = 1000;           // SA-MP keeps as many
+constexpr float kDown = 2000.0f;         // how far down SA-MP puts them
+constexpr float kAway = -1000.0f;        // an entity below this has been put away already
+constexpr uint8_t kAwayArea = 1;         // the interior they go to: not drawn and not hit outside it
+constexpr ULONGLONG kLookEveryMs = 250;  // at most, for what the map loads and what comes back
+constexpr ULONGLONG kTellEveryMs = 5000;
+constexpr ULONGLONG kReportAfterMs = 3000;  // after the last new removal: those that found nothing go to the log
+constexpr int kReportMost = 40;
+constexpr ULONGLONG kActorsEveryMs = 200;    // a look over the map's Unreal actors
+constexpr ULONGLONG kNearEveryMs = 30000;    // removals near the player that hide no actor go to the log
+constexpr float kNearRange = 120.0f;
+constexpr int kModels = 20000;               // model infos
+
+struct Removal {
+    int model = -1;  // -1: any
+    Vec3 at;
+    float radius = 0;
+    int found = 0;  // entities it has put away
+};
+
+std::vector<Removal> g_all;
+std::vector<std::string> g_names;        // of the removals' models, "" for any
+std::unordered_set<size_t> g_described;  // removals near the player already in the log
+ULONGLONG g_actors_at = 0, g_near_at = 0;
+std::unordered_map<int, std::vector<size_t>> g_by_model;
+std::vector<size_t> g_any_model;
+size_t g_done = 0;  // the removals that have been run over the pools
+ULONGLONG g_looked_at = 0, g_told_at = 0, g_report_at = 0;
+int g_came_back = 0;  // since the last time it was told
+bool g_on = true;
+
+// The game's pools of what a map is made of. Objects come from the map's dummies when the player is near them.
+struct PoolOf {
+    uintptr_t global, stride;
+    uint32_t sum = 0;  // of the slots' flags, at the last look: it changes when a slot is taken or freed
+};
+PoolOf g_pools[] = {
+    {off::kBuildingPool, off::kBuildingSize},
+    {off::kDummyPool, off::kDummySize},
+    {off::kObjectPool, off::kObjectStride},
+};
+
+// What has been put away, to see whether the game gives it a picture again.
+struct Moved {
+    const PoolOf* pool;
+    int32_t slot;
+    uint8_t flag;  // the slot's flag byte then: another value means another entity
+};
+std::vector<Moved> g_moved;
+
+const pool::Pool* pool_of(const PoolOf& info) { return mem::at<pool::Pool*>(info.global); }
+
+uintptr_t entity_at(const PoolOf& info, const pool::Pool* p, int32_t slot) {
+    return reinterpret_cast<uintptr_t>(p->objects) + static_cast<uintptr_t>(slot) * info.stride;
+}
+
+uint32_t sum_of(const pool::Pool* p) {
+    uint32_t sum = 0;
+    for (int32_t i = 0; p && p->flags && i < p->size; ++i) sum = sum * 31 + p->flags[i];
+    return sum;
+}
+
+Vec3 position(uintptr_t e) {
+    const uintptr_t m = mem::field<uintptr_t>(e, off::kEntityMatrix);
+    return m ? mem::field<Vec3>(m, 0x30) : mem::field<Vec3>(e, off::kEntityPosition);
+}
+
+bool within(const Removal& r, const Vec3& p) {
+    const float dx = p.x - r.at.x, dy = p.y - r.at.y, dz = p.z - r.at.z;
+    return std::sqrt(dx * dx + dy * dy + dz * dz) <= r.radius;
+}
+
+Removal* removal_for(const std::vector<size_t>* list, size_t from, const Vec3& p) {
+    if (!list) return nullptr;
+    for (const size_t i : *list)
+        if (i >= from && within(g_all[i], p)) return &g_all[i];
+    return nullptr;
+}
+
+// An entity tied to an actor of the map that is not a moving object of its own: the game's DeleteRwObject tells
+// that actor the entity is gone (its event EntityRemoved).
+bool tied_still(uintptr_t e) {
+    const uint32_t flags = mem::field<uint32_t>(e, off::kEntityFlags2);
+    return (flags & off::kEntityHasMapActor) && !(flags & off::kEntityOwnPicture);
+}
+
+void drop_picture(uintptr_t e) {
+    using DeleteRwObject = void(__fastcall*)(uintptr_t);
+    const uintptr_t vtable = mem::field<uintptr_t>(e, 0);
+    if (vtable) reinterpret_cast<DeleteRwObject>(mem::field<uintptr_t>(vtable, off::kVtDeleteRwObject))(e);
+}
+
+// What SA-MP's client does: interior 1 and 2000 metres down.
+void put_away(uintptr_t e) {
+    mem::field<uint8_t>(e, off::kEntityArea) = kAwayArea;
+    mem::field<float>(e, off::kEntityPosition + 8) -= kDown;
+    if (const uintptr_t m = mem::field<uintptr_t>(e, off::kEntityMatrix)) mem::field<float>(m, 0x38) -= kDown;
+    if (tied_still(e)) drop_picture(e);
+}
+
+std::string model_name(int model) {
+    if (model < 0 || model >= kModels) return {};
+    const uintptr_t info = mem::at<uintptr_t>(off::kModelInfos + static_cast<uintptr_t>(model) * 8);
+    if (!info) return {};
+    const char* text = reinterpret_cast<const char*>(info + off::kModelName);
+    std::string name(text, strnlen(text, off::kModelNameSize));
+    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return name;
+}
+
+// The removals from `from` on, over every entity of the pools.
+struct Count {
+    int moved = 0, linked = 0;
+};
+Count run(size_t from) {
+    Count n;
+    for (const PoolOf& info : g_pools) {
+        const pool::Pool* p = pool_of(info);
+        if (!p || !p->objects || !p->flags) continue;
+        for (int32_t i = 0; i < p->size; ++i) {
+            if (p->flags[i] & 0x80) continue;
+            const uintptr_t e = entity_at(info, p, i);
+            if (!mem::field<uintptr_t>(e, 0)) continue;
+            const Vec3 at = position(e);
+            if (at.z < kAway) continue;
+            const int model = mem::field<int16_t>(e, off::kEntityModel);
+            const auto it = g_by_model.find(model);
+            Removal* r = removal_for(it != g_by_model.end() ? &it->second : nullptr, from, at);
+            if (!r) r = removal_for(&g_any_model, from, at);
+            if (!r) continue;
+            if (info.global == off::kObjectPool && objects::id_of(e) >= 0) continue;  // the server's own
+            ++r->found;
+            n.linked += (mem::field<uint32_t>(e, off::kEntityFlags2) & off::kEntityHasMapActor) != 0;
+            put_away(e);
+            g_moved.push_back({&info, i, p->flags[i]});
+            ++n.moved;
+        }
+    }
+    return n;
+}
+
+// The game may make a picture for what has been put away again; it goes again.
+void keep_away(ULONGLONG now) {
+    size_t kept = 0;
+    for (const Moved& m : g_moved) {
+        const pool::Pool* p = pool_of(*m.pool);
+        if (!p || m.slot >= p->size || p->flags[m.slot] != m.flag) continue;  // gone, or another entity there
+        const uintptr_t e = entity_at(*m.pool, p, m.slot);
+        if (mem::field<uintptr_t>(e, off::kEntityRwObject) && tied_still(e)) {
+            drop_picture(e);
+            ++g_came_back;
+        }
+        g_moved[kept++] = m;
+    }
+    g_moved.resize(kept);
+    if (g_came_back > 0 && now - g_told_at >= kTellEveryMs) {
+        SLOG("buildings: %d pictures came back for what is away, taken again", g_came_back);
+        g_came_back = 0;
+        g_told_at = now;
+    }
+}
+
+// The removals that have found nothing: whether this game has that model at all, and how far the nearest one is.
+// The server's positions are those of the original map.
+void report() {
+    int none = 0, told = 0;
+    for (const Removal& r : g_all) {
+        if (r.found > 0) continue;
+        ++none;
+        if (told >= kReportMost || r.model < 0) continue;
+        float nearest = -1;
+        Vec3 where{};
+        for (const PoolOf& info : g_pools) {
+            const pool::Pool* p = pool_of(info);
+            if (!p || !p->objects || !p->flags) continue;
+            for (int32_t i = 0; i < p->size; ++i) {
+                if (p->flags[i] & 0x80) continue;
+                const uintptr_t e = entity_at(info, p, i);
+                if (!mem::field<uintptr_t>(e, 0) || mem::field<int16_t>(e, off::kEntityModel) != r.model) continue;
+                const Vec3 at = position(e);
+                const float dx = at.x - r.at.x, dy = at.y - r.at.y, dz = at.z - r.at.z;
+                const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+                if (nearest < 0 || d < nearest) {
+                    nearest = d;
+                    where = at;
+                }
+            }
+        }
+        ++told;
+        if (nearest < 0)
+            SLOG("buildings: found nothing for model %d at %.2f %.2f %.2f radius %.1f: none of it here", r.model, r.at.x,
+                 r.at.y, r.at.z, r.radius);
+        else
+            SLOG("buildings: found nothing for model %d at %.2f %.2f %.2f radius %.1f: the nearest is %.2f m away, at "
+                 "%.2f %.2f %.2f",
+                 r.model, r.at.x, r.at.y, r.at.z, r.radius, nearest, where.x, where.y, where.z);
+    }
+    SLOG("buildings: %d of %zu removals have found nothing (yet)", none, g_all.size());
+}
+
+// The map's Unreal actors.
+void hide_actors(ULONGLONG now, const ped::Vec3* player) {
+    const mapactors::Result r = mapactors::scan();
+    if (!r.ran) return;
+    if (r.new_ones > 0 || r.shown_again > 0) {
+        int covering = 0;
+        for (size_t i = 0; i < g_all.size(); ++i) covering += mapactors::covers(i) > 0;
+        SLOG("buildings: %d actors of the map hidden, %d new, %d shown again (%d of %zu removals cover some)", r.hidden,
+             r.new_ones, r.shown_again, covering, g_all.size());
+    }
+    // What the map calls the things near the player that the removals did not find, for the next version.
+    if (!player || now - g_near_at < kNearEveryMs) return;
+    g_near_at = now;
+    int told = 0;
+    for (size_t i = 0; i < g_all.size() && told < 5; ++i) {
+        const Removal& m = g_all[i];
+        if (mapactors::covers(i) > 0 || g_described.count(i) || g_names[i] == "#missing") continue;
+        const float dx = m.at.x - player->x, dy = m.at.y - player->y, dz = m.at.z - player->z;
+        const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > kNearRange) continue;
+        g_described.insert(i);
+        ++told;
+        SLOG("buildings: no actor for model %d '%s' at %.2f %.2f %.2f radius %.1f, %.0f m from the player", m.model,
+             g_names[i].c_str(), m.at.x, m.at.y, m.at.z, m.radius, d);
+        mapactors::describe_near(i, m.radius + 3.0f);
+    }
+}
+
+}  // namespace
+
+void configure(bool on) {
+    if (on != g_on) SLOG("buildings: the removals are %s", on ? "on" : "off (samp-de.ini, remove_buildings=0)");
+    g_on = on;
+}
+
+bool on_rpc(uint8_t id, net::BitStream in) {
+    if (id != msg::RemoveBuilding::kId) return false;
+    msg::RemoveBuilding m;
+    if (!g_on || !m.read(in)) return true;
+    Removal r;
+    r.model = static_cast<int32_t>(m.model);
+    r.at = {m.pos.x, m.pos.y, m.pos.z};
+    r.radius = m.radius;
+    // The same again, after a reconnection: it is there already.
+    for (const Removal& o : g_all)
+        if (o.model == r.model && o.at.x == r.at.x && o.at.y == r.at.y && o.at.z == r.at.z && o.radius == r.radius)
+            return true;
+    if (g_all.size() >= kMost) {
+        SLOG("buildings: more than %zu removals, model %d at %.1f %.1f %.1f left", kMost, r.model, r.at.x, r.at.y,
+             r.at.z);
+        return true;
+    }
+    const size_t index = g_all.size();
+    g_all.push_back(r);
+    mapactors::Removal a;
+    a.name = r.model < 0 ? std::string() : model_name(r.model);
+    if (r.model >= 0 && a.name.empty()) a.name = "#missing";  // this game has no such model: no actor is it
+    a.at = r.at;
+    a.radius = r.radius;
+    g_names.push_back(a.name);
+    mapactors::add(a);
+    if (r.model < 0) g_any_model.push_back(index);
+    else g_by_model[r.model].push_back(index);
+    return true;
+}
+
+void update(const ped::Vec3* player) {
+    if (g_all.empty()) return;
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_actors_at >= kActorsEveryMs || g_done < g_all.size()) {
+        g_actors_at = now;
+        hide_actors(now, player);
+    }
+    if (g_done < g_all.size()) {
+        const size_t from = g_done;
+        g_done = g_all.size();
+        const Count n = run(from);
+        SLOG("buildings: %zu removals, %d of the map out of sight (%d with a map actor)", g_done - from, n.moved,
+             n.linked);
+        for (PoolOf& info : g_pools) info.sum = sum_of(pool_of(info));
+        g_looked_at = now;
+        g_report_at = now + kReportAfterMs;
+        return;
+    }
+    if (g_report_at && now >= g_report_at) {
+        g_report_at = 0;
+        report();
+    }
+    if (now - g_looked_at < kLookEveryMs) return;
+    g_looked_at = now;
+    keep_away(now);
+    // The map may load more of itself as the player moves, and makes objects of its dummies near him.
+    bool changed = false;
+    for (PoolOf& info : g_pools) {
+        const uint32_t sum = sum_of(pool_of(info));
+        changed |= sum != info.sum;
+        info.sum = sum;
+    }
+    if (!changed) return;
+    const Count n = run(0);
+    if (n.moved > 0) SLOG("buildings: %d more out of sight, loaded since (%d with a map actor)", n.moved, n.linked);
+}
+
+}  // namespace sampde::buildings

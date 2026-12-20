@@ -1,0 +1,444 @@
+#include "game/objects.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <vector>
+
+#include "game/car.h"
+#include "game/materials.h"
+#include "game/memory.h"
+#include "game/native.h"
+#include "game/offsets.h"
+#include "game/pool.h"
+#include "game/sampmodels.h"
+#include "game/vehicles.h"
+#include "log.h"
+#include "net/messages.h"
+
+namespace sampde::objects {
+namespace {
+
+namespace msg = net::msg;
+using ped::Vec3;
+
+constexpr int kMadePerFrame = 40;          // a server sends hundreds at once: they come over a few frames
+constexpr ULONGLONG kGiveUpMs = 8000;      // a model that does not load in this time
+constexpr float kKeepRotation = -999.0f;   // MoveObject without a rotation
+constexpr uintptr_t kObjectSize = 0x248;    // CObject, see limits.cpp
+constexpr int kDressedPerFrame = 8;        // objects that get their materials in one frame
+constexpr int kTriedPerFrame = 100;        // and those only looked at, as their files or actors are not there yet
+constexpr long long kBusyMs = 3;            // and no more after this much time of a frame
+constexpr float kFrames = 50.0f;           // the game counts speeds per 1/50 s
+
+struct Object {
+    int model = 0;
+    Vec3 pos, rot;  // degrees
+    uint16_t vehicle = msg::kNobody, player = msg::kNobody, base = msg::kNobody;  // attached to
+    Vec3 offset, offset_rot;
+    // MoveObject
+    bool moving = false, turning = false;
+    Vec3 from, to, rot_from, rot_to;
+    float seconds = 0;
+    ULONGLONG start = 0;
+
+    int32_t handle = -1;
+    bool asked = false, missing = false, placed = true, attached = false;
+    ULONGLONG asked_at = 0;
+
+    std::map<int, msg::ObjectMaterial> materials;  // SetObjectMaterial, by index
+    ue::Ref dressed;                               // the actor they are on
+    bool redress = false;
+    int dress_tries = 0;
+
+    bool own = false;     // a model of SA-MP's own
+    bool original = false;  // one of this game's models, drawn with SA's mesh: it has a text, or this game's is off
+    int carrier = -1;     // what it was made with, see sampmodels
+    float distance = 0;   // the server's, 0 = the model's
+    materials::Own mesh;
+};
+
+std::map<int, Object> g_objects;
+std::vector<int32_t> g_dropped;  // the game's objects to delete in the next update
+bool g_reset = false;
+PlayerHandle g_player_handle = nullptr;
+
+uintptr_t object_of(int32_t handle) {
+    return pool::from_handle(mem::at<pool::Pool*>(off::kObjectPool), kObjectSize, handle);
+}
+
+void drop(Object& o) {
+    if (o.own || o.original) materials::take_off(o.mesh);
+    o.original = false;
+    if (o.handle >= 0) g_dropped.push_back(o.handle);
+    o.handle = -1;
+}
+
+bool has_text(const Object& o) {
+    for (const auto& [index, m] : o.materials)
+        if (m.type == 2) return true;
+    return false;
+}
+
+materials::Facing facing_of(uintptr_t object) {
+    const uintptr_t matrix = object ? mem::field<uintptr_t>(object, off::kEntityMatrix) : 0;
+    if (!matrix) return {};
+    return {mem::field<float>(matrix, 0x08), mem::field<float>(matrix, 0x18), mem::field<float>(matrix, 0x28)};
+}
+
+// SA-MP draws a server's texts on SA's mesh of the model, and its maps fit SA's meshes: an object of a model whose
+// mesh this game made otherwise, and any with a text, shows SA's mesh (with this game's materials where it has them).
+void dress(int id, Object& o, uintptr_t object, uintptr_t actor, int& dressed) {
+    bool original = o.own;
+    if (!original) {
+        const materials::Geometry geometry = materials::geometry(actor, o.model);
+        if (geometry == materials::Geometry::waiting) {
+            if (++o.dress_tries <= 600) return;
+        } else {
+            original = geometry == materials::Geometry::differs || (geometry == materials::Geometry::same && has_text(o));
+        }
+    }
+    if (!original && o.materials.empty()) {  // this game's mesh as it is
+        if (o.original) materials::take_off(o.mesh);
+        o.original = false;
+        o.dressed = ue::ref_to(actor);
+        o.redress = false;
+        o.dress_tries = 0;
+        return;
+    }
+    if (!o.own && o.original && !original) materials::take_off(o.mesh);  // SA's mesh no more
+    materials::Result result = original ? materials::apply_own(actor, o.model, o.materials, o.distance, o.mesh, facing_of(object))
+                                        : materials::apply(actor, o.model, o.materials);
+    if (!o.own) {
+        o.original = original;
+        if (original && result == materials::Result::failed) {  // no SA mesh to show: this game's then
+            materials::take_off(o.mesh);
+            o.original = false;
+            result = materials::apply(actor, o.model, o.materials);
+        }
+    }
+    if (result == materials::Result::waiting) return;
+    if (result == materials::Result::not_ready && ++o.dress_tries <= 600) return;
+    if (result == materials::Result::done) {
+        ++dressed;
+    } else {
+        static int told = 0;
+        if (told++ < 40) SLOG("objects: object %d (model %d) takes no materials", id, o.model);
+        if (o.own) {  // better nothing than the model that should have carried it
+            drop(o);
+            o.missing = result != materials::Result::not_ready || !sampmodels::next_carrier(o.carrier);
+        }
+    }
+    o.dressed = ue::ref_to(actor);
+    o.redress = false;
+    o.dress_tries = 0;
+}
+
+Vec3 vec(const msg::Vec& v) { return {v.x, v.y, v.z}; }
+
+Vec3 lerp(const Vec3& a, const Vec3& b, float t) {
+    return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t};
+}
+
+float length(const Vec3& a, const Vec3& b) {
+    const float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// Where a moving object is now; false once it has arrived.
+bool step(Object& o, ULONGLONG now) {
+    const float t = o.seconds > 0 ? std::min(1.0f, static_cast<float>(now - o.start) / 1000.0f / o.seconds) : 1.0f;
+    o.pos = lerp(o.from, o.to, t);
+    if (o.turning) o.rot = lerp(o.rot_from, o.rot_to, t);
+    return t < 1.0f;
+}
+
+// As SA-MP does it. The command for the place (01BC) would also take away the cars and people who stand there. A moving
+// object says how fast it is: what stands on it goes with it.
+void put(const Object& o, uintptr_t object) {
+    using Teleport = void(__fastcall*)(uintptr_t, const Vec3*, bool);
+    mem::field<Teleport>(mem::field<uintptr_t>(object, 0), off::kVtTeleport)(object, &o.pos, false);
+    native::Command(0x0453).i(o.handle).f(o.rot.x).f(o.rot.y).f(o.rot.z).run();  // set_object_rotation
+    Vec3 speed, turn;
+    if (o.moving && o.seconds > 0) {
+        const float part = 1.0f / (o.seconds * kFrames);
+        speed = {(o.to.x - o.from.x) * part, (o.to.y - o.from.y) * part, (o.to.z - o.from.z) * part};
+        if (o.turning) turn.z = (o.rot_to.z - o.rot_from.z) * part * 3.14159265f / 180.0f;
+    }
+    mem::field<Vec3>(object, off::kPhysicalSpeed) = speed;
+    mem::field<Vec3>(object, off::kPhysicalTurnSpeed) = turn;
+}
+
+bool attach(Object& o) {
+    if (o.base != msg::kNobody) {
+        const auto base = g_objects.find(o.base);
+        if (base == g_objects.end() || base->second.handle < 0) return false;
+        native::Command(0x069A).i(o.handle).i(base->second.handle).f(o.offset.x).f(o.offset.y).f(o.offset.z)
+            .f(o.offset_rot.x).f(o.offset_rot.y).f(o.offset_rot.z).run();  // attach_object_to_object
+        return true;
+    }
+    if (o.vehicle != msg::kNobody) {
+        const uintptr_t car = vehicles::find(o.vehicle);
+        const int32_t car_handle = car ? car::handle_of(car) : -1;
+        if (car_handle < 0) return false;
+        native::Command(0x0681).i(o.handle).i(car_handle).f(o.offset.x).f(o.offset.y).f(o.offset.z)
+            .f(o.offset_rot.x).f(o.offset_rot.y).f(o.offset_rot.z).run();  // attach_object_to_car
+        return true;
+    }
+    if (o.player != msg::kNobody) {
+        const int32_t ped = g_player_handle ? g_player_handle(o.player) : -1;
+        if (ped < 0) return false;
+        native::Command(0x069B).i(o.handle).i(ped).f(o.offset.x).f(o.offset.y).f(o.offset.z)
+            .f(o.offset_rot.x).f(o.offset_rot.y).f(o.offset_rot.z).run();  // attach_object_to_char
+        return true;
+    }
+    return true;
+}
+
+}  // namespace
+
+void reset() { g_reset = true; }
+
+void set_player_handles(PlayerHandle fn) { g_player_handle = fn; }
+
+bool on_rpc(uint8_t id, net::BitStream in) {
+    switch (id) {
+    case msg::ObjectCreate::kId: {
+        msg::ObjectCreate m;
+        if (!m.read(in)) return true;
+        auto old = g_objects.find(m.id);
+        if (old != g_objects.end()) drop(old->second);
+        Object o;
+        o.model = m.model;
+        o.pos = vec(m.pos);
+        o.rot = vec(m.rot);
+        o.distance = m.distance;
+        o.vehicle = m.vehicle;
+        o.base = m.object;
+        o.offset = vec(m.offset);
+        o.offset_rot = vec(m.offset_rot);
+        for (const msg::ObjectMaterial& t : m.material_list) o.materials[t.index] = t;
+        g_objects[m.id] = o;
+        return true;
+    }
+    case msg::ObjectMaterialSet::kId: {
+        msg::ObjectMaterialSet m;
+        if (!m.read(in)) return true;
+        auto it = g_objects.find(m.object);
+        if (it != g_objects.end()) {
+            it->second.materials[m.material.index] = m.material;
+            it->second.redress = true;
+        }
+        return true;
+    }
+    case msg::ObjectDestroy::kId: {
+        msg::ObjectDestroy m;
+        if (!m.read(in)) return true;
+        auto it = g_objects.find(m.id);
+        if (it != g_objects.end()) {
+            drop(it->second);
+            g_objects.erase(it);
+        }
+        return true;
+    }
+    case msg::ObjectPos::kId: {
+        msg::ObjectPos m;
+        if (!m.read(in)) return true;
+        auto it = g_objects.find(m.id);
+        if (it != g_objects.end()) {
+            it->second.pos = vec(m.pos);
+            it->second.moving = false;
+            it->second.placed = false;
+        }
+        return true;
+    }
+    case msg::ObjectRot::kId: {
+        msg::ObjectRot m;
+        if (!m.read(in)) return true;
+        auto it = g_objects.find(m.id);
+        if (it != g_objects.end()) {
+            it->second.rot = vec(m.rot);
+            it->second.placed = false;
+        }
+        return true;
+    }
+    case msg::ObjectMove::kId: {
+        msg::ObjectMove m;
+        if (!m.read(in)) return true;
+        auto it = g_objects.find(m.id);
+        if (it != g_objects.end()) {
+            Object& o = it->second;
+            o.from = vec(m.from);
+            o.to = vec(m.to);
+            o.pos = o.from;
+            o.seconds = m.speed > 0 ? length(o.from, o.to) / m.speed : 0;
+            o.turning = m.rot.x > kKeepRotation && m.rot.y > kKeepRotation && m.rot.z > kKeepRotation;
+            o.rot_from = o.rot;
+            o.rot_to = o.turning ? vec(m.rot) : o.rot;
+            o.start = GetTickCount64();
+            o.moving = true;
+        }
+        return true;
+    }
+    case msg::ObjectStop::kId: {
+        msg::ObjectStop m;
+        if (!m.read(in)) return true;
+        auto it = g_objects.find(m.id);
+        if (it != g_objects.end() && it->second.moving) {
+            step(it->second, GetTickCount64());
+            it->second.moving = false;
+            it->second.placed = false;
+        }
+        return true;
+    }
+    case msg::AttachObjectToPlayer::kId: {
+        msg::AttachObjectToPlayer m;
+        if (!m.read(in)) return true;
+        auto it = g_objects.find(m.object);
+        if (it != g_objects.end()) {
+            Object& o = it->second;
+            o.player = m.player;
+            o.vehicle = msg::kNobody;
+            o.base = msg::kNobody;
+            o.offset = vec(m.offset);
+            o.offset_rot = vec(m.rot);
+            o.attached = false;
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+void update(bool) {
+    if (g_reset) {
+        g_reset = false;
+        for (auto& [id, o] : g_objects) drop(o);
+        g_objects.clear();
+    }
+    for (const int32_t handle : g_dropped) native::Command(0x0108).i(handle).run();  // delete_object
+    g_dropped.clear();
+
+    const ULONGLONG now = GetTickCount64();
+    int made = 0, dressed = 0, tried = 0;
+    // Loading a mesh or a material waits for the disk: past a few milliseconds the rest comes in the next frames.
+    LARGE_INTEGER start, tick, freq;
+    QueryPerformanceCounter(&start);
+    QueryPerformanceFrequency(&freq);
+    const auto busy = [&] {
+        QueryPerformanceCounter(&tick);
+        return (tick.QuadPart - start.QuadPart) * 1000 > freq.QuadPart * kBusyMs;
+    };
+    for (auto& [id, o] : g_objects) {
+        if (o.missing) continue;
+        if (o.handle >= 0 && !object_of(o.handle)) {  // the game took it away
+            if (o.own || o.original) materials::take_off(o.mesh);
+            o.original = false;
+            o.handle = -1;
+        }
+        if (o.handle < 0) {
+            if (made >= kMadePerFrame || (made && busy())) continue;
+            o.own = sampmodels::is_one(o.model);
+            if (o.own) {
+                const sampmodels::State state = sampmodels::prepare(o.model, o.distance);
+                o.missing = state == sampmodels::State::none;
+                if (state != sampmodels::State::ready) continue;
+            } else {
+                if (!o.asked) {
+                    native::request_model(o.model);
+                    o.asked = true;
+                    o.asked_at = now;
+                }
+                if (!native::model_loaded(o.model)) {
+                    if (now - o.asked_at > kGiveUpMs) {
+                        native::release_model(o.model);
+                        o.asked = false;
+                        if (sampmodels::is_one(o.model)) continue;  // known by now: the game has no mesh of it
+                        o.missing = true;
+                        SLOG("objects: model %d did not load", o.model);
+                    }
+                    continue;
+                }
+            }
+            native::Command make(0x0107);  // create_object
+            make.i(o.own ? sampmodels::game_model(o.model) : o.model).f(o.pos.x).f(o.pos.y).f(o.pos.z).out();
+            o.missing = true;  // should the game fail in there, this one is not tried again
+            make.run();
+            o.missing = false;
+            o.handle = make.out_int();
+            if (!o.own) native::release_model(o.model);  // the object holds it
+            o.asked = false;
+            ++made;
+            if (o.handle < 0) {
+                o.missing = true;
+                SLOG("objects: the game made no object of model %d (pool full?)", o.model);
+                continue;
+            }
+            o.placed = false;
+            o.attached = false;
+            o.dressed = {};
+            o.original = false;
+            o.mesh = {};
+            if (o.own) {
+                o.carrier = sampmodels::carrier();
+                o.mesh = {};
+                if (!sampmodels::solid(o.model)) native::Command(0x0382).i(o.handle).i(0).run();  // set_object_collision
+            }
+        }
+        const bool on_something = o.vehicle != msg::kNobody || o.player != msg::kNobody || o.base != msg::kNobody;
+        if (!on_something) {  // in its place first: how it lies says where its texts go
+            if (o.moving) {
+                o.moving = step(o, now);
+                o.placed = false;
+            }
+            if (!o.placed) {
+                const uintptr_t object = object_of(o.handle);
+                if (object) put(o, object);
+                o.placed = true;
+            }
+        }
+        if (dressed < kDressedPerFrame && tried < kTriedPerFrame && !(tried && busy())) {
+            const uintptr_t object = object_of(o.handle);
+            const uintptr_t actor = object ? mem::field<uintptr_t>(object, off::kEntityRwObject) : 0;
+            if (actor && (o.redress || !ue::same(o.dressed, actor))) {
+                ++tried;
+                dress(id, o, object, actor, dressed);
+                if (o.handle < 0) continue;
+            }
+        }
+        if (on_something && !o.attached) o.attached = attach(o);
+    }
+}
+
+bool place(int id, Place& out) {
+    const auto it = g_objects.find(id);
+    if (it == g_objects.end()) return false;
+    out.position = it->second.pos;
+    return true;
+}
+
+uintptr_t find(int id) {
+    const auto it = g_objects.find(id);
+    return it != g_objects.end() && it->second.handle >= 0 ? object_of(it->second.handle) : 0;
+}
+
+bool waiting_near(const ped::Vec3& p, float radius) {
+    for (const auto& [id, o] : g_objects) {
+        if (o.missing || o.handle >= 0 || o.vehicle != msg::kNobody || o.player != msg::kNobody) continue;
+        const float dx = o.pos.x - p.x, dy = o.pos.y - p.y, dz = o.pos.z - p.z;
+        if (dx * dx + dy * dy + dz * dz < radius * radius) return true;
+    }
+    return false;
+}
+
+int id_of(uintptr_t object) {
+    for (const auto& [id, o] : g_objects) {
+        if (o.handle >= 0 && object_of(o.handle) == object) return id;
+    }
+    return -1;
+}
+
+}  // namespace sampde::objects

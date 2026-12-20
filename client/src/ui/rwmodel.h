@@ -1,0 +1,92 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "ui/txd.h"
+
+// The models of the original GTA San Andreas, for SA-MP's model previews (text draw font 5): its IMG archives
+// (models/gta3.img, gta_int.img, SAMP/SAMP.img), its IDE files and its RenderWare clumps (.dff). This game has only
+// Unreal meshes of them, so the pictures come from the original game where this PC has one.
+namespace sampde::rwmodel {
+
+struct Vertex {
+    float pos[3];
+    float uv[2];
+    uint32_t colour;  // prelit, 0xAABBGGRR; white where the model has none
+};
+
+struct Part {
+    uint32_t first = 0, count = 0;  // into Model::indices
+    int texture = -1;               // into Model::textures; -1: none, plain colour
+    uint32_t colour = 0xFFFFFFFF;   // the material's, 0xAABBGGRR
+    uint8_t paint = 0;              // 1..4: a vehicle's colour of that number in its place
+    bool translucent = false;       // its material, texture or prelit colours have alpha
+    int material = 0;               // of the geometry: what SetObjectMaterial counts
+    std::string texture_name;       // as the material names it (lower case), also when there is no such texture
+};
+
+struct Model {
+    int id = -1;
+    std::string name;
+    bool vehicle = false;
+    int colour1 = 1, colour2 = 1;  // a vehicle's first colours in carcols.dat
+    std::vector<Vertex> vertices;
+    std::vector<uint32_t> indices;
+    std::vector<Part> parts;
+    std::vector<txd::Image> textures;
+    std::vector<std::string> dictionaries;  // where each of them comes from (lower case), from Library::load
+    std::string txd;                         // the model's own dictionary, the same
+    float centre[3] = {}, radius = 0;  // the sphere around all its vertices
+};
+
+// The original game's models. Not thread-safe: one thread uses it.
+class Library {
+public:
+    Library();
+    ~Library();
+    // Reads the archives' directories and the IDE files. False: no game in that folder.
+    bool open(const std::wstring& folder);
+    // The model with its textures. False, with the reason, when it cannot be had.
+    bool load(int id, Model& out, std::string& why);
+    // Only the textures its materials name, per geometry, in their order (lower case; empty: none).
+    bool materials(int id, std::vector<std::vector<std::string>>& out, std::string& why);
+    std::string name_of(int id) const;  // the model's name (lower case), empty: not in the IDE files
+    float distance_of(int id) const;    // its draw distance in metres, 0 = unknown
+    uint32_t flags_of(int id) const;    // its flags in the IDE files (0x200000: drawn from both sides)
+    bool is_samps(const std::string& txd) const;  // a dictionary (lower case) of SA-MP's own archive
+    // The model's entry of SA-MP's collision file (SAMP/SAMPCOL.img), whole, as it is in there ("COL3"); empty: none,
+    // or not one the game can read.
+    std::vector<uint8_t> collision(int id) const;
+    // A texture of a dictionary, both lower case; null: none. Good until the next call of load or picture.
+    const txd::Image* picture(const std::string& txd, const std::string& texture);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+// A clump out of a .dff, with the textures it names looked up by name (lower case). Vehicles leave out their
+// damaged and far versions and get their wheel at every wheel dummy. False: not a clump this reads.
+using FindTexture = const txd::Image* (*)(void* context, const std::string& name);
+bool parse_clump(const uint8_t* data, size_t size, bool vehicle, FindTexture find, void* context, Model& out,
+                 std::string& why);
+
+// The entries of a collision file ("COL3" after "COL3") by their names, lower case; the first of a name counts. Only
+// whole ones whose counts and offsets stay inside: the game reads them without looking.
+std::unordered_map<std::string, std::vector<uint8_t>> parse_collisions(const uint8_t* data, size_t size);
+// A "COL2" entry as "COL3", the one kind the game reads: the same with an empty shadow mesh, 12 bytes more in its head.
+// Any other entry comes back as it is.
+std::vector<uint8_t> as_col3(std::vector<uint8_t> entry);
+
+// The textures of every material of each geometry of a clump (lower case), in the clump's order: the order SA-MP
+// numbers them by in SetObjectMaterial. False: not a clump.
+bool material_textures(const uint8_t* data, size_t size, std::vector<std::vector<std::string>>& out);
+
+// SA-MP's 256 vehicle colours (samp.dll's table: SA's carcols.dat 0..127 and its own 128..255), 0xFFBBGGRR.
+uint32_t vehicle_colour(int index);
+
+}  // namespace sampde::rwmodel

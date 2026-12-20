@@ -1,0 +1,73 @@
+#pragma once
+
+#include <cstdint>
+
+#include "game/ped.h"
+#include "game/rotation.h"
+
+// The game's CVehicle objects, by pointer. Game thread only; the ones marked (script) only while the scripts
+// run. Seats are counted like SA-MP does: 0 = the driver, 1 = next to them.
+namespace sampde::car {
+
+using ped::Vec3;
+
+enum class Kind : int32_t {
+    Automobile = 0, MonsterTruck = 1, Quad = 2, Heli = 3, Plane = 4, Boat = 5, Train = 6, Bike = 9, Bmx = 10, Trailer = 11
+};
+
+uintptr_t from_handle(int32_t handle);  // 0 for a stale handle
+int32_t handle_of(uintptr_t car);       // -1 when the pool does not hold it
+int free_slots();
+
+int model(uintptr_t car);
+Kind kind(uintptr_t car);
+bool floats(uintptr_t car);   // boats and aircraft
+bool wrecked(uintptr_t car);
+
+Vec3 position(uintptr_t car);
+rot::Quat rotation(uintptr_t car);
+void set_position(uintptr_t car, const Vec3& p);  // moves it, the driving goes on
+void set_rotation(uintptr_t car, const rot::Quat& q);
+void teleport(uintptr_t car, const Vec3& p);      // far away: also stops it
+
+Vec3 speed(uintptr_t car);  // game units per 1/50 s
+void set_speed(uintptr_t car, const Vec3& v);
+void set_turn_speed(uintptr_t car, const Vec3& v);
+
+float health(uintptr_t car);
+void set_health(uintptr_t car, float v);
+bool engine(uintptr_t car);  // running
+bool siren(uintptr_t car);
+void set_siren(uintptr_t car, bool on);
+bool gear_up(uintptr_t car);  // planes
+bool locked(uintptr_t car);
+void set_area(uintptr_t car, int area);
+uintptr_t trailer(uintptr_t car);  // the one it pulls, 0 = none
+
+// SA-MP's damage status (RPC 106), which is how the game keeps it apart from the tyres.
+struct Damage {
+    uint32_t panels = 0;  // 4 bits each: 4 side panels, windscreen, front and rear bumper
+    uint32_t doors = 0;   // 8 bits each: bonnet, boot, driver's and passenger's door
+    uint8_t lights = 0;   // 2 bits each
+    uint8_t tyres = 0;    // a bit for a burst one: rear right, front right, rear left, front left
+    bool operator==(const Damage&) const = default;
+};
+Damage damage(uintptr_t car);
+void set_damage(uintptr_t car, const Damage& d, bool arrives);  // (script) arrives: it was like that before we saw it
+void set_proof(uintptr_t car, bool proof);  // (script) against everything, tyres too
+void install();  // what set_damage needs
+
+// Frozen vehicles do not fall through a world whose collision is not loaded yet.
+bool ground_loaded(uintptr_t car);  // also asks the game to load it
+void freeze(uintptr_t car);
+void unfreeze(uintptr_t car);
+void wake(uintptr_t car);           // a parked one does not move by itself
+
+int passenger_seats(uintptr_t car);
+uintptr_t sitting(uintptr_t car, int seat);      // the ped there, 0 = nobody
+int seat_of(uintptr_t car, uintptr_t ped);       // -1 = not inside
+bool put(uintptr_t ped, uintptr_t car, int seat);  // (script) true: it sits there now
+void take_out(uintptr_t ped, const Vec3& to);    // (script) at once, to stand at `to`
+void take_everybody_out(uintptr_t car);          // (script)
+
+}  // namespace sampde::car

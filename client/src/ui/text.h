@@ -1,0 +1,42 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct ImDrawList;
+struct ImFont;
+struct ImVec2;
+
+// Text from SA-MP servers: CP1251 strings with {RRGGBB} colour codes.
+namespace sampde::text {
+
+struct Segment {
+    uint32_t rgb;      // 0xRRGGBB
+    std::string text;  // UTF-8
+};
+using Rich = std::vector<Segment>;
+
+Rich parse(const std::string& server_text, uint32_t base_rgb);
+// The same for a text of several lines: a colour goes on in the next line.
+std::vector<Rich> parse_lines(const std::string& server_text, uint32_t base_rgb);
+std::string strip_codes(const std::string& server_text);
+
+std::string utf8_from_server(const std::string& server_text);
+std::string to_server(const std::string& utf8_text);
+std::string utf8(const std::wstring& text);
+std::wstring widen_utf8(const char* utf8_text);
+std::wstring widen_server(const std::string& server_text);
+
+float width(ImFont* font, float size, const Rich& text);
+
+struct Paint {
+    float edge = 0;         // pixels of black around the letters, for text straight over the game
+    float alpha = 1;
+};
+float draw(ImDrawList* list, ImFont* font, float size, const ImVec2& pos, const Rich& text, const Paint& paint = {});
+
+// Breaks a text into lines that are not wider than `width`, at spaces where there are any.
+std::vector<Rich> wrap(ImFont* font, float size, const Rich& text, float width);
+
+}  // namespace sampde::text

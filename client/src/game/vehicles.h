@@ -1,0 +1,46 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include "game/ped.h"
+#include "net/bitstream.h"
+#include "net/samp.h"
+
+// The vehicles of the server. Each one is an ordinary car of the game; who sits inside is up to riders.cpp
+// and localplayer.cpp, what moves it is the game's physics plus the packets of its driver.
+namespace sampde::vehicles {
+
+void install();  // the hook create_car needs, at the start
+
+void configure(const net::ServerInfo& server);
+void reset();  // the session is over: they all go with the next update
+
+bool on_rpc(uint8_t id, net::BitStream in);  // false: not one of ours
+// Another player drives it, once per packet. They stop when the vehicle has nobody at the wheel any more.
+void driven(const net::CarSync& s, uint64_t received_us);
+void undriven(int id);
+
+// Creates, removes, repaints and moves them. Every frame while the scripts run, before anything else that
+// touches a vehicle.
+void update(bool in_world);
+
+uintptr_t find(int id);       // CVehicle*, 0 = it is not in the world now
+bool known(int id);           // the server has it here, even if it is still loading
+int id_of(uintptr_t vehicle);  // -1 = not one of the server's
+bool place(int id, ped::Vec3& where);
+uintptr_t nearest(const ped::Vec3& to, float within);  // 0 = none
+
+// /dl: the server's vehicles near a place, with what SA-MP writes over them.
+struct Nearby {
+    int id = 0, model = 0, kind = 0, seats = 0, trailer = -1, colour1 = -1, colour2 = -1;  // kind: car::Kind
+    float health = 0, distance = 0;
+    ped::Vec3 position, spawn;
+};
+std::vector<Nearby> around(const ped::Vec3& from, float within);
+bool colours(int id, int& colour1, int& colour2);  // as the server gave them; false: not one of its vehicles
+
+// Vehicles that blew up since the last call.
+void take_wrecks(std::vector<int>& ids);
+
+}  // namespace sampde::vehicles

@@ -1,0 +1,23 @@
+#pragma once
+
+#include <cstdint>
+
+#include "game/ped.h"
+#include "net/bitstream.h"
+
+// RemoveBuildingForPlayer: the buildings and objects of the map a server takes away. Like SA-MP's client, the game's
+// entities are not deleted but put out of sight, into interior 1 and 2000 metres down, which takes their collision
+// away, and stay so until the game ends; those the map loads later go the same way. This game draws its map with
+// Unreal actors of its own, so those are hidden too. Game thread only.
+namespace sampde::buildings {
+
+void configure(bool on);  // off: the removals are not done; on by default
+
+bool on_rpc(uint8_t id, net::BitStream in);  // false: not one of ours
+
+// Puts away what the new removals and the parts of the map loaded since the last time hold. Every frame while the
+// scripts run, in the world or not: servers send their removals before the spawn. `player`: where the local player
+// is, for the log of what found nothing near him.
+void update(const ped::Vec3* player = nullptr);
+
+}  // namespace sampde::buildings

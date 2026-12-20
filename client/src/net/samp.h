@@ -1,0 +1,270 @@
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "net/bitstream.h"
+
+namespace sampde::net {
+
+struct SpawnInfo {
+    uint8_t team = 255;
+    uint32_t skin = 0;
+    float x = 0, y = 0, z = 0, rot = 0;
+    uint32_t weapons[3] = {};
+    uint32_t ammo[3] = {};
+};
+
+// Another player's on-foot state, as the server relays it (packet 207).
+struct FootSync {
+    float x = 0, y = 0, z = 0;
+    float qw = 1, qx = 0, qy = 0, qz = 0;  // the ped's rotation
+    float vx = 0, vy = 0, vz = 0;          // game units per frame (1/50 s)
+    uint8_t health = 100, armour = 0;
+    uint8_t weapon = 0, special_action = 0;
+    uint16_t keys = 0;
+    int16_t left_right = 0, up_down = 0;
+    uint16_t anim_id = 0, anim_flags = 0;
+
+    // Degrees, 0 = north, counter-clockwise like the game. SA-MP's quaternions are conjugated: a turn by h
+    // about Z is (cos h/2, 0, 0, -sin h/2), see refs/open.mp/SDK/include/gtaquat.hpp.
+    float heading() const;
+    void set_heading(float degrees);
+};
+
+// The state of a vehicle and its driver: how the server relays another driver (packet 200), and ours.
+struct CarSync {
+    uint16_t vehicle = 0;
+    uint16_t keys = 0;
+    int16_t left_right = 0, up_down = 0;
+    float qw = 1, qx = 0, qy = 0, qz = 0;  // the vehicle's rotation, conjugated like in FootSync
+    float x = 0, y = 0, z = 0;
+    float vx = 0, vy = 0, vz = 0;          // game units per frame (1/50 s)
+    float car_health = 1000;
+    uint8_t health = 100, armour = 0;
+    uint8_t weapon = 0;
+    uint8_t extra_key = 0;                 // 1 = Y, 2 = N, 3 = H
+    bool siren = false;
+    bool gear_up = false;                  // planes
+    uint32_t special = 0;                  // thrust angle of the Hydra, or the speed of a train
+    uint16_t trailer = 0;                  // 0 = none
+};
+
+// Somebody on a passenger seat (packet 211).
+struct PassengerSync {
+    uint16_t vehicle = 0;
+    uint8_t seat = 1;        // 1 = next to the driver
+    bool drive_by = false;   // leans out of the window
+    bool cuffed = false;
+    uint8_t weapon = 0;
+    uint8_t extra_key = 0;
+    uint8_t health = 100, armour = 0;
+    int16_t left_right = 0, up_down = 0;
+    uint16_t keys = 0;
+    float x = 0, y = 0, z = 0;
+};
+
+// Server settings that come with the join (RPC InitGame).
+struct ServerInfo {
+    bool name_tags = true;
+    bool name_tags_through_walls = false;  // DisableNameTagLOS: SA-MP hides the tags behind walls unless it is called
+    float name_tag_distance = 70.0f;
+    bool zone_names = false;          // EnableZoneNames
+    bool cj_walk = false;             // UsePlayerPedAnims: every skin walks like CJ
+    uint32_t player_markers = 1;      // ShowPlayerMarkers: 0 none, 1 everybody, 2 the players near us
+    uint8_t vehicle_models[212] = {};  // the models 400..611 the server uses
+    bool stunt_bonus = false;
+    bool interior_markers = true;     // the game's own yellow entrance markers
+    bool manual_engine = false;       // the server switches engines and lights
+    uint32_t foot_rate = 30, car_rate = 30, weapon_rate = 30;  // ms between syncs
+};
+
+// Something the server wants the game to show or do.
+struct GameEvent {
+    enum class Kind : uint8_t {
+        Chat,          // colour = 0xRRGGBB, text
+        Spawn,         // put the local player into the world: spawn
+        SpawnInfo,     // where the next spawn will be: spawn
+        SetPos,        // f[0..2]
+        SetFacing,     // f[0] degrees
+        CameraBehind,  //
+        CameraPos,     // f[0..2]
+        CameraLookAt,  // f[0..2]
+        SetHealth,     // f[0]
+        SetArmour,     // f[0]
+        Controllable,  // i[0] = 0/1
+        SetSkin,       // i[0] = model
+        SetTime,       // i[0] = hour, i[1] = minute
+        SetWeather,    // i[0]
+        SetInterior,   // i[0]
+        GiveWeapon,    // i[0] = weapon, i[1] = ammo
+        ResetWeapons,  //
+        GiveMoney,     // i[0]
+        ResetMoney,    //
+        GameText,      // text, i[0] = time ms, i[1] = style
+        Joined,        // text = server name, server = its settings
+        Left,          // the session ended: text = reason
+        Dialog,        // i[0] = id (-1 hides), i[1] = style, text = body, strings = title, button 1, 2
+        PlayerAdd,     // another player streamed in: i[0] = id, spawn = team, skin, position, rot; colour; text = name
+        PlayerRemove,  // i[0] = id: streamed out or left
+        PlayerSync,    // i[0] = id, foot
+        PlayerDrive,   // i[0] = id, car
+        PlayerRide,    // i[0] = id, ride
+        PlayerSkin,    // i[0] = id, i[1] = skin
+        World,         // any other RPC of net/messages.h: i[0] = its id, data = its payload
+        Markers,       // packet ID_MARKERS_SYNC: data = what follows its id
+    };
+    Kind kind = Kind::Chat;
+    uint32_t colour = 0;
+    std::string text;
+    float f[3] = {};
+    int32_t i[2] = {};
+    std::string strings[3];
+    SpawnInfo spawn;
+    FootSync foot;
+    CarSync car;
+    PassengerSync ride;
+    ServerInfo server;
+    BitStream data;
+    uint64_t time_us = 0;  // PlayerSync, PlayerDrive and PlayerRide: when the packet came, see net/clock.h
+};
+
+// Local player, for our sync. Written by the game thread.
+struct LocalState {
+    float x = 0, y = 0, z = 0;
+    float heading = 0;  // degrees
+    float vx = 0, vy = 0, vz = 0;  // game units per frame
+    float health = 100, armour = 0;
+    uint16_t keys = 0;
+    int16_t left_right = 0, up_down = 0;
+    uint8_t weapon = 0;
+    uint8_t special_action = 0;  // 1 = crouching
+    uint8_t extra_key = 0;       // 1 = Y, 2 = N, 3 = H
+
+    int vehicle = -1;            // the server vehicle it sits in
+    uint8_t seat = 0;            // 0 = it drives
+    bool drive_by = false;
+    CarSync car;                 // while it drives: rotation, position, speed, car_health, siren, gear, trailer
+};
+
+// Everybody on the server, for the score board and the kill list.
+struct PlayerRow {
+    int id = 0;
+    std::string name;
+    uint32_t colour = 0xFFFFFFFF;  // 0xRRGGBBAA
+    int32_t score = 0;
+    uint32_t ping = 0;
+    bool npc = false;
+    bool me = false;
+};
+
+// How the connection is doing, once a second, for the F5 panel.
+struct NetSummary {
+    bool online = false;
+    uint32_t ping = 0;               // ms
+    double in_kb = 0, out_kb = 0;    // per second
+    uint64_t received = 0, lost = 0;  // messages of the server since we connected
+    uint64_t sent = 0, resent = 0;    // our own
+};
+
+struct SessionConfig {
+    std::string host = "127.0.0.1";
+    uint16_t port = 7777;
+    std::string name = "Player";
+    std::string password;
+    bool auto_spawn = true;  // no class selection screen yet: take the first class
+};
+
+// One SA-MP session on its own network thread. Events go to the game thread through
+// poll(); the game thread reports back with notify_spawned() and set_local_state().
+class Session {
+public:
+    Session() = default;
+    ~Session();
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+
+    void start(const SessionConfig& cfg);
+    void stop();
+    bool running() const { return thread_.joinable(); }
+
+    void poll(std::vector<GameEvent>& out);
+    void notify_spawned();
+    void set_local_state(const LocalState& s);
+    void send_chat(const std::string& text);
+    // response: 1 = first button, 0 = second button or Esc; list_item -1 when there is no list
+    void send_dialog_response(int id, int response, int list_item, const std::string& text);
+    void send_enter_vehicle(int vehicle, bool as_passenger);  // the local player starts to get in
+    void send_exit_vehicle(int vehicle);                      // and out
+    void send_vehicle_death(int vehicle);
+    void send_vehicle_damage(int vehicle, uint32_t panels, uint32_t doors, uint8_t lights, uint8_t tyres);
+
+    // The local player died: no sync until respawn(), and respawn() once the game has put it back.
+    void send_death(int reason, int killer);  // reason: weapon, 255 = unknown; killer: player id or 0xFFFF
+    void respawn();
+    // RPC 115, OnPlayerTakeDamage (taken) or OnPlayerGiveDamage: SA-MP tells every hurt of the local player, and
+    // servers that count the health themselves believe in no death they did not see coming.
+    void send_damage(bool taken, int player, float amount, int weapon, int bodypart);
+    void send_stats(int32_t money, int32_t drunk_level);
+    struct WeaponSlot {
+        uint8_t weapon = 0;
+        uint16_t ammo = 0;
+    };
+    void send_weapons(const WeaponSlot (&slots)[13]);
+    void send_interior(int interior);       // the player went through an entrance by itself
+    void send_pickup(int pickup);           // it picked up one of the server's pickups
+    void send_textdraw_click(int textdraw); // 0xFFFF: the selection was cancelled
+    void request_scores();                  // for the score board: players() has them a moment later
+    std::vector<PlayerRow> players();
+    void send_click_player(int player, int source);  // chosen in the score board: source 0
+    void send_rcon(const std::string& command);       // CP1251
+    NetSummary net_summary();
+    int my_id() const { return my_id_.load(); }  // -1 until the server gave us one
+    bool accepted() const { return accepted_.load(); }  // the server has let us connect, joining comes next
+
+private:
+    void run();
+    void queue_rpc(uint8_t id, BitStream&& data);
+    void queue_packet(BitStream&& data);
+    void push(GameEvent&& e);
+    void chat(uint32_t colour, const char* fmt, ...);
+
+    SessionConfig cfg_;
+    std::thread thread_;
+    std::atomic<bool> stop_{false};
+    std::atomic<int> my_id_{-1};
+    std::atomic<bool> accepted_{false};
+
+    std::mutex mu_;  // guards the fields below
+    NetSummary summary_;
+    std::vector<GameEvent> events_;
+    bool spawned_ = false;
+    bool have_local_ = false;
+    uint64_t local_at_ = 0;  // now_ms() of the last set_local_state: the game sends nothing while it is paused
+    LocalState local_;
+    uint16_t tapped_keys_ = 0;  // pressed since the last sync, even if let go by now
+    std::vector<std::string> chat_out_;
+    struct DialogResponse {
+        int id, response, list_item;
+        std::string text;
+    };
+    std::vector<DialogResponse> dialog_out_;
+    struct Rpc {
+        uint8_t id;
+        BitStream data;
+    };
+    std::vector<Rpc> rpc_out_;
+    std::vector<BitStream> packet_out_;
+    std::vector<PlayerRow> rows_;  // the network thread's list of players, copied for players()
+    bool died_ = false;    // the game thread reported our death
+    bool respawn_ = false;  // and that the game has put us back
+};
+
+// gpci-style client key: a hex number divisible by 1001, stable for this machine.
+std::string make_client_key();
+
+}  // namespace sampde::net

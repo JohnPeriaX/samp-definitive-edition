@@ -1,0 +1,151 @@
+cmake_minimum_required(VERSION 3.20)
+project(samp_de LANGUAGES C CXX ASM_MASM RC)
+
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "samp-de targets the x64 game only: configure from an x64 developer prompt")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# Static CRT: the proxy must not depend on whatever runtime the user has installed.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+add_library(minhook STATIC
+  third_party/minhook/src/buffer.c
+  third_party/minhook/src/hook.c
+  third_party/minhook/src/trampoline.c
+  third_party/minhook/src/hde/hde64.c)
+target_include_directories(minhook PUBLIC third_party/minhook/include)
+
+# FreeType rasterizes the UI fonts with hinting (sharp small text).
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)  # FreeType must use our static CRT too
+set(FT_DISABLE_ZLIB ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
+set(SKIP_INSTALL_ALL ON CACHE BOOL "" FORCE)
+add_subdirectory(third_party/freetype EXCLUDE_FROM_ALL)
+
+# Draws our UI over the game (Direct3D 11).
+add_library(imgui STATIC
+  third_party/imgui/imgui.cpp
+  third_party/imgui/imgui_draw.cpp
+  third_party/imgui/imgui_tables.cpp
+  third_party/imgui/imgui_widgets.cpp
+  third_party/imgui/backends/imgui_impl_dx11.cpp
+  third_party/imgui/misc/freetype/imgui_freetype.cpp)
+target_link_libraries(imgui PUBLIC freetype)
+target_include_directories(imgui SYSTEM PUBLIC third_party/imgui third_party/imgui/backends third_party/imgui/misc/freetype)
+target_compile_definitions(imgui PUBLIC
+  IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_WIN32_FUNCTIONS IMGUI_ENABLE_FREETYPE)
+
+# SA-MP network code (RakNet-compatible transport + SA-MP session), shared by the
+# client DLL and the console probe.
+add_library(samp_net STATIC
+  client/src/debuglog.cpp
+  client/src/net/auth.cpp
+  client/src/net/bitstream.cpp
+  client/src/net/netlog.cpp
+  client/src/net/rak.cpp
+  client/src/net/strcomp.cpp
+  client/src/net/messages.cpp
+  client/src/net/samp.cpp)
+target_include_directories(samp_net PUBLIC client/src)
+target_compile_definitions(samp_net PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_options(samp_net PRIVATE /W4 /permissive- /utf-8 /EHsc)
+target_link_libraries(samp_net PUBLIC ws2_32)
+
+# The client is a proxy for the system version.dll, which SanAndreas.exe imports
+# from its own folder first.
+add_library(samp_client SHARED
+  client/version.def
+  client/src/proxy_stubs.asm
+  client/src/proxy_version.cpp
+  client/src/dllmain.cpp
+  client/src/log.cpp
+  client/src/config.cpp
+  client/src/hooks.cpp
+  client/src/crashlog.cpp
+  client/src/audio.cpp
+  client/src/settings.cpp
+  client/src/userfiles.cpp
+  client/src/input.cpp
+  client/src/game/boot.cpp
+  client/src/game/bridge.cpp
+  client/src/game/camera.cpp
+  client/src/game/car.cpp
+  client/src/game/commands.cpp
+  client/src/game/follow.cpp
+  client/src/game/limits.cpp
+  client/src/game/localplayer.cpp
+  client/src/game/native.cpp
+  client/src/game/online.cpp
+  client/src/game/orders.cpp
+  client/src/game/ped.cpp
+  client/src/game/remote.cpp
+  client/src/game/riders.cpp
+  client/src/game/singleplayer.cpp
+  client/src/game/skins.cpp
+  client/src/game/tags.cpp
+  client/src/game/vehicles.cpp
+  client/src/game/entrances.cpp
+  client/src/game/objects.cpp
+  client/src/game/actors.cpp
+  client/src/game/worn.cpp
+  client/src/perf.cpp
+  client/src/game/materials.cpp
+  client/src/game/slots.cpp
+  client/src/game/pictures.cpp
+  client/src/game/runmesh.cpp
+  client/src/game/sampmodels.cpp
+  client/src/ui/png.cpp
+  client/src/ui/signtext.cpp
+  client/src/game/pakindex.cpp
+  client/src/game/buildings.cpp
+  client/src/game/mapactors.cpp
+  client/src/game/ue.cpp
+  client/src/game/pickups.cpp
+  client/src/game/radar.cpp
+  client/src/game/walkstyle.cpp
+  client/src/game/world.cpp
+  client/src/game/gamefiles.cpp
+  client/src/ui/assets.cpp
+  client/src/ui/chat.cpp
+  client/src/ui/dialog.cpp
+  client/src/ui/labels.cpp
+  client/src/ui/txd.cpp
+  client/src/ui/rwmodel.cpp
+  client/src/ui/previews.cpp
+  client/src/ui/safont.cpp
+  client/src/ui/sprites.cpp
+  client/src/ui/classic.cpp
+  client/src/ui/utexture.cpp
+  client/src/ui/textdraws.cpp
+  client/src/ui/textfield.cpp
+  client/src/ui/text.cpp
+  client/src/ui/theme.cpp
+  client/src/ui/loading.cpp
+  client/src/ui/pointer.cpp
+  client/src/ui/overlay.cpp
+  client/src/ui/menu.cpp
+  client/src/ui/netstats.cpp
+  client/src/ui/palette.cpp
+  client/src/ui/router.cpp
+  client/src/ui/scoreboard.cpp
+  client/src/ui/screenshot.cpp
+  client/res/samp_de.rc)
+set_target_properties(samp_client PROPERTIES OUTPUT_NAME version)
+target_include_directories(samp_client PRIVATE client/src)
+target_include_directories(samp_client SYSTEM PRIVATE third_party/stb)
+# The .rc file embeds these; CMake does not scan it for them.
+set_source_files_properties(client/res/samp_de.rc PROPERTIES OBJECT_DEPENDS
+  "${CMAKE_SOURCE_DIR}/client/res/nullcode.png;${CMAKE_SOURCE_DIR}/client/res/nvidia.png;${CMAKE_SOURCE_DIR}/client/res/unreal.png")
+target_compile_definitions(samp_client PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+target_compile_options(samp_client PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /EHsc>)
+target_link_libraries(samp_client PRIVATE minhook imgui samp_net user32 ole32 shell32 windowscodecs)
+
+# The test and debug programs live in tools/, which only the development copy has.
+if(EXISTS "${CMAKE_SOURCE_DIR}/tools/targets.cmake")
+  include(tools/targets.cmake)
+endif()

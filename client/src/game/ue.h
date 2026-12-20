@@ -1,0 +1,91 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include "game/memory.h"
+#include "game/offsets.h"
+
+// Unreal's own objects in this game (UE 4.26): its object array and name pool read in place, and calls of the
+// functions Blueprints may call, by name, through ProcessEvent. Game thread only.
+namespace sampde::ue {
+
+bool ready();  // the object array is there and no call has failed
+
+const std::string& name_text(int32_t index);  // a name of the pool, without its number
+inline uintptr_t class_of(uintptr_t object) { return mem::field<uintptr_t>(object, off::kUeClass); }
+inline uintptr_t outer_of(uintptr_t object) { return mem::field<uintptr_t>(object, off::kUeOuter); }
+inline const std::string& name_of(uintptr_t object) { return name_text(mem::field<int32_t>(object, off::kUeName)); }
+bool is_a(uintptr_t object, uintptr_t cls);
+uintptr_t find_class(const char* name);  // the UClass of that name, 0 = none; walks every object, so keep it
+
+// fn(object) for every object that is alive: not pending kill, not a class default, not being destroyed.
+template <typename Fn>
+void for_each_object(Fn&& fn) {
+    const uintptr_t chunks = mem::at<uintptr_t>(off::kUeObjects);
+    const int32_t count = mem::at<int32_t>(off::kUeObjectCount);
+    if (!chunks) return;
+    for (int32_t i = 0; i < count; ++i) {
+        const uintptr_t chunk = reinterpret_cast<const uintptr_t*>(chunks)[i >> 16];
+        if (!chunk) {
+            i |= 0xffff;
+            continue;
+        }
+        const uintptr_t item = chunk + static_cast<uintptr_t>(i & 0xffff) * off::kUeObjectItemSize;
+        const uintptr_t object = mem::field<uintptr_t>(item, 0);
+        if (!object || (mem::field<uint32_t>(item, off::kUeItemFlags) & off::kUeItemDying)) continue;
+        if (mem::field<uint32_t>(object, off::kUeObjectFlags) & off::kUeObjectNotLive) continue;
+        fn(object);
+    }
+}
+
+// Where an actor is: its root component, in the game's metres. False: it has no root.
+bool actor_position(uintptr_t actor, float out[3]);
+
+uintptr_t function_of(uintptr_t cls, const char* name);  // the UFunction, also of the classes above; 0 = none
+// ProcessEvent of that function with these parameters, if the function has exactly params_size bytes of them.
+// A fault turns all calls off.
+bool call(uintptr_t object, const char* function, void* params, uint16_t params_size);
+uint16_t params_size(uintptr_t object, const char* function);  // 0: no such function
+
+// Unreal's own types as functions take and give them.
+struct Name {
+    int32_t index = 0, number = 0;
+    bool operator==(const Name& o) const { return index == o.index && number == o.number; }
+};
+struct String {  // an FString Unreal only reads: it copies it
+    const wchar_t* data = nullptr;
+    int32_t count = 0, room = 0;
+};
+template <typename T>
+struct Array {  // a TArray Unreal made: gamefiles::free_memory(data) when done
+    T* data = nullptr;
+    int32_t count = 0, room = 0;
+};
+
+// An object's slot in the object array, and whether that slot still holds it, alive: for keeping a pointer across
+// frames without reading the object again.
+int32_t index_of(uintptr_t object);
+bool alive(uintptr_t object, int32_t index);
+
+// A pointer to keep across frames. Unreal gives the memory and the slot of an object that is gone to a new one, but
+// not its name: "GTASMActor_123".
+struct Ref {
+    uintptr_t object = 0;
+    int32_t index = -1;
+    Name name;
+};
+Ref ref_to(uintptr_t object);
+bool there(const Ref& ref);                           // it still is, alive
+inline bool same(const Ref& ref, uintptr_t object) { return object && ref.object == object && there(ref); }
+
+uintptr_t default_object(const char* cls);           // Default__<cls>, e.g. of KismetSystemLibrary; 0 = none
+bool make_name(const std::string& text, Name& out);  // FName of a text (KismetStringLibrary.Conv_StringToName)
+std::string text_of(const Name& name);               // with its number, as Unreal writes it
+// The asset at "/Game/<package>.<name>", loaded if it is not (KismetSystemLibrary.LoadAsset_Blocking); 0 = none.
+uintptr_t load_object(const std::string& path);
+// Runs a console command, e.g. "r.DepthOfFieldQuality 0" (KismetSystemLibrary.ExecuteConsoleCommand); `world`: any
+// object in the world, an actor.
+bool console(uintptr_t world, const std::wstring& command);
+
+}  // namespace sampde::ue

@@ -1,0 +1,483 @@
+#include "game/localplayer.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+#include "game/car.h"
+#include "game/memory.h"
+#include "game/native.h"
+#include "game/objects.h"
+#include "game/offsets.h"
+#include "game/online.h"
+#include "game/orders.h"
+#include "game/ped.h"
+#include "game/remote.h"
+#include "game/riders.h"
+#include "game/vehicles.h"
+#include "debuglog.h"
+#include "input.h"
+#include "log.h"
+#include "net/messages.h"
+
+namespace sampde::localplayer {
+namespace {
+
+constexpr ULONGLONG kWaitForVehicleMs = 10000;  // the server may put us into one that is still loading
+constexpr ULONGLONG kExitKeyMs = 300;           // the game lets only drivers out by itself
+constexpr ULONGLONG kDamageEveryMs = 500;
+constexpr float kPassengerReach = 10.0f;        // metres to the vehicle, like SA-MP
+constexpr uint16_t kKeyEnterExit = 0x10;
+
+struct Order {  // PutPlayerInVehicle
+    int vehicle = -1;
+    int seat = 0;
+    ULONGLONG until = 0;
+};
+
+Order g_put;
+bool g_leave = false, g_get_out = false;
+uintptr_t g_into = 0, g_out_of = 0;  // the vehicles of the tasks that run
+uintptr_t g_put_in = 0;              // the one the server has put us into
+uintptr_t g_trusted = 0;             // the one we sit in, as far as the server may hear of it
+uintptr_t g_stopped = 0;             // the locked one we were kept from getting on
+bool g_passenger_key = false;
+ULONGLONG g_exit_key_at = 0;
+bool g_exit_key = false;
+int g_damage_of = -1;                // the vehicle g_damage belongs to
+car::Damage g_damage;
+ULONGLONG g_damage_at = 0;
+
+constexpr ULONGLONG kStatsEveryMs = 1000;    // like SA-MP
+constexpr ULONGLONG kWeaponsEveryMs = 500;
+constexpr ULONGLONG kDiesWithinMs = 2000;    // without health, until the game takes care of it
+constexpr int kNobody = 0xFFFF;
+// Weapon ids of SA-MP's death reasons.
+constexpr int kCamera = 43, kHeliBlades = 50, kExplosion = 51, kUnknown = 255;
+
+net::SpawnInfo g_spawn_info;
+bool g_have_spawn_info = false;
+bool g_dead = false;
+bool g_restart_known = false;  // the game knows where to put us back
+ULONGLONG g_died_at = 0;       // 0: the game has been told to let us die
+ULONGLONG g_stats_at = 0, g_weapons_at = 0;
+net::Session::WeaponSlot g_weapons_sent[off::kWeaponSlots];
+bool g_weapons_known = false;
+int g_interior = 0;  // the one the server knows of: 0 until we tell it, as in SA-MP
+
+void carry_out_orders(uintptr_t me) {
+    if (g_get_out) {
+        if (const uintptr_t c = ped::vehicle(me)) car::take_out(me, riders::beside(c, 0));
+        g_get_out = false;
+    }
+    if (g_leave) {
+        if (const uintptr_t c = ped::vehicle(me)) riders::leave(me, c);
+        g_leave = false;
+    }
+    if (g_put.vehicle < 0) return;
+    const uintptr_t c = vehicles::find(g_put.vehicle);
+    if (!c) {
+        if (GetTickCount64() > g_put.until) {
+            SLOG("localplayer: vehicle %d never came", g_put.vehicle);
+            g_put.vehicle = -1;
+        }
+        return;
+    }
+    if (car::seat_of(c, me) != g_put.seat) {
+        if (ped::vehicle(me)) car::take_out(me, riders::beside(c, g_put.seat));
+        const uintptr_t other = car::sitting(c, g_put.seat);
+        if (other && other != me) car::take_out(other, riders::beside(c, g_put.seat));
+        if (!car::put(me, c, g_put.seat)) SLOG("localplayer: no seat %d in vehicle %d", g_put.seat, g_put.vehicle);
+    }
+    g_put_in = g_trusted = c;  // locked or not
+    g_put.vehicle = -1;
+}
+
+bool has_doors(uintptr_t c) {
+    const car::Kind k = car::kind(c);
+    return k != car::Kind::Bike && k != car::Kind::Bmx && k != car::Kind::Quad && k != car::Kind::Boat;
+}
+
+// Whether the server would see us get behind the wheel of a car it has locked for us. SA-MP's anticheats kick for that
+// (an anticheat's "teleport into a vehicle"). One we sat in before it was locked, or the server put us into, is ours.
+bool refused(uintptr_t me, uintptr_t c) {
+    return c && c != g_trusted && c != g_put_in && car::locked(c) && car::seat_of(c, me) == 0;
+}
+
+// The doors of a locked car do not open for the game's ped, but a bike has none, and a door that is gone or open lets
+// it in. So a rider is kept off a locked bike, and one who gets behind the wheel of a locked car all the same is taken
+// out again before the server hears of it.
+void keep_out_of_locked(uintptr_t me) {
+    const uintptr_t into = ped::task_vehicle(me, off::kTaskEnterAsDriver);
+    if (into && into != g_put_in && car::locked(into) && !has_doors(into) && !ped::vehicle(me)) {
+        if (into != g_stopped) SLOG("localplayer: vehicle %d is locked for us: not getting on", vehicles::id_of(into));
+        g_stopped = into;
+        native::Command(0x0687).i(ped::handle_of(me)).run();  // clear_char_tasks
+    }
+    const uintptr_t c = ped::vehicle(me);
+    if (c == g_trusted) return;
+    if (refused(me, c)) {
+        SLOG("localplayer: vehicle %d is locked for us: out again", vehicles::id_of(c));
+        car::take_out(me, riders::beside(c, 0));
+        return;
+    }
+    if (c) SLOG("localplayer: in vehicle %d, seat %d", vehicles::id_of(c), car::seat_of(c, me));
+    g_trusted = c;
+    if (!c) g_put_in = 0;
+}
+
+// The server hears about getting in and out when it begins.
+void watch_tasks(uintptr_t me, net::Session& server) {
+    uintptr_t into = ped::task_vehicle(me, off::kTaskEnterAsDriver);
+    const bool passenger = into == 0;
+    if (passenger) into = ped::task_vehicle(me, off::kTaskEnterAsPassenger);
+    if (into != g_into) {
+        g_into = into;
+        const int id = vehicles::id_of(into);
+        if (id >= 0 && ped::vehicle(me) != into) {
+            const ped::Vec3 a = ped::position(me), b = car::position(into);
+            const float d = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+            SLOG("localplayer: getting into vehicle %d as %s, %.1f m away%s", id, passenger ? "passenger" : "driver", d,
+                 car::locked(into) ? ", locked" : "");
+            server.send_enter_vehicle(id, passenger);
+        }
+    }
+    const uintptr_t out_of = ped::task_vehicle(me, off::kTaskLeaveVehicle);
+    if (out_of != g_out_of) {
+        g_out_of = out_of;
+        const int id = vehicles::id_of(out_of);
+        if (id >= 0) server.send_exit_vehicle(id);
+    }
+}
+
+void passenger_key(uintptr_t me) {
+    const bool down = input::down('G');
+    const bool pressed = down && !g_passenger_key;
+    g_passenger_key = down;
+    if (!pressed || ped::vehicle(me) || g_into) return;
+    const uintptr_t c = vehicles::nearest(ped::position(me), kPassengerReach);
+    if (!c || car::wrecked(c) || car::locked(c)) return;
+    const int seat = riders::free_passenger_seat(c);
+    if (seat > 0) riders::enter(me, c, seat);
+}
+
+// SA lets go of a ledge on the key that gets out of vehicles (CTaskSimpleClimb::ProcessPed 0x680DC0: GetExitVehicle,
+// then MakeAbortable), and SA-MP with it; this game keeps hanging. If it still hangs a moment after the key, its
+// tasks go and it falls.
+constexpr int kTaskClimb = 254;  // TASK_SIMPLE_CLIMB
+constexpr ULONGLONG kLetGoMs = 150;
+ULONGLONG g_let_go_at = 0;
+
+void let_go(uintptr_t me, bool pressed, ULONGLONG now) {
+    if (pressed && !ped::in_vehicle(me) && ped::task_running(me, kTaskClimb)) g_let_go_at = now;
+    if (!g_let_go_at || now - g_let_go_at < kLetGoMs) return;
+    g_let_go_at = 0;
+    if (!ped::task_running(me, kTaskClimb)) return;  // the game did it
+    const int32_t handle = ped::handle_of(me);
+    if (handle < 0) return;
+    native::Command(0x0792).i(handle).run();  // clear_char_tasks_immediately
+    DLOG("localplayer: let go of a ledge on the enter/exit key");
+}
+
+void exit_key(uintptr_t me) {
+    const bool down = (remote::local_input().keys & kKeyEnterExit) != 0;
+    const ULONGLONG now = GetTickCount64();
+    let_go(me, down && !g_exit_key, now);
+    if (down && !g_exit_key) g_exit_key_at = now;
+    g_exit_key = down;
+    const uintptr_t c = ped::vehicle(me);
+    if (!g_exit_key_at || now - g_exit_key_at < kExitKeyMs) return;
+    g_exit_key_at = 0;
+    if (c && car::seat_of(c, me) > 0 && !g_out_of && !g_into) riders::leave(me, c);
+}
+
+void report_damage(uintptr_t me, net::Session& server) {
+    const uintptr_t c = ped::vehicle(me);
+    const int id = c && car::sitting(c, 0) == me ? vehicles::id_of(c) : -1;
+    const ULONGLONG now = GetTickCount64();
+    if (id < 0) {
+        g_damage_of = -1;
+        return;
+    }
+    if (id != g_damage_of) {  // what it had before we got in is no news
+        g_damage_of = id;
+        g_damage = car::damage(c);
+        return;
+    }
+    if (now - g_damage_at < kDamageEveryMs) return;
+    g_damage_at = now;
+    const car::Damage d = car::damage(c);
+    if (d == g_damage) return;
+    g_damage = d;
+    server.send_vehicle_damage(id, d.panels, d.doors, d.lights, d.tyres);
+}
+
+// SA-MP sends RPC 115 for every hurt of the local player: what the health and armour lost, the weapon and who.
+// The game keeps no list of hits, so the loss is seen from one frame to the next. What the server sets is no hurt.
+constexpr int kTorso = 3;
+float g_life = -1.0f;  // health + armour after the last frame, -1 = not known
+bool g_life_set = false;
+
+void report_hurt(uintptr_t me, net::Session& server) {
+    const float life = ped::health(me) + ped::armour(me);
+    if (g_life >= 0.0f && !g_life_set && life < g_life - 0.01f) {
+        const int weapon = ped::last_damage_weapon(me);
+        const int who = online::player_of(ped::last_damage_by(me));
+        const float lost = g_life - std::max(life, 0.0f);
+        server.send_damage(true, who >= 0 ? who : 0xFFFF, lost, weapon >= 0 ? weapon : 255, kTorso);
+        DLOG("localplayer: hurt %.1f by weapon %d of player %d", lost, weapon, who);
+    }
+    g_life = life;
+    g_life_set = false;
+}
+
+// After a spawn or a long move the world around may not be loaded: the game lets the player fall through it, and
+// through the server's objects that are not made yet. SA has its ped wait in the air for it; so do we, for a while.
+constexpr ULONGLONG kHoldAtMostMs = 15000;
+constexpr float kObjectsAround = 40.0f;
+ped::Vec3 g_hold_at{};
+ULONGLONG g_hold_since = 0;
+bool g_holding = false;
+bool g_gave_up = false;  // where it waited in vain it does not wait again, until the player is far from there
+ped::Vec3 g_gave_up_at{};
+
+void hold_until_ground(uintptr_t me) {
+    const ped::Vec3 p = ped::position(me);
+    if (ped::vehicle(me)) {
+        g_holding = false;
+        return;
+    }
+    const bool ready = car::ground_loaded(me) && !objects::waiting_near(p, kObjectsAround);
+    const ULONGLONG now = GetTickCount64();
+    if (g_gave_up) {
+        const float dx = p.x - g_gave_up_at.x, dy = p.y - g_gave_up_at.y;
+        if (dx * dx + dy * dy < 100.0f * 100.0f) return;
+        g_gave_up = false;
+    }
+    if (!g_holding) {
+        if (ready) return;
+        g_holding = true;
+        g_hold_at = p;
+        g_hold_since = now;
+        SLOG("localplayer: the world at %.1f %.1f %.1f is not loaded yet: the player waits", p.x, p.y, p.z);
+    }
+    if (ready || now - g_hold_since > kHoldAtMostMs) {
+        g_holding = false;
+        g_gave_up = !ready;
+        g_gave_up_at = p;
+        SLOG("localplayer: %s after %llu ms", ready ? "the world is there" : "waited long enough",
+             static_cast<unsigned long long>(now - g_hold_since));
+        return;
+    }
+    ped::set_position(me, g_hold_at);
+    ped::set_speed(me, {0.0f, 0.0f, 0.0f});
+}
+
+uint8_t player_state() { return mem::at<uint8_t>(off::kPlayers + off::kPlayerInfoState); }
+
+// SA-MP's way to find what killed us and who: a weapon of another player's ped, or the vehicle it drove.
+void death_reason(uintptr_t me, int& reason, int& killer) {
+    const int weapon = ped::last_damage_weapon(me);
+    const int who = online::player_of(ped::last_damage_by(me));
+    killer = who >= 0 ? who : kNobody;
+    if (weapon < 0) reason = kUnknown;
+    else if (who >= 0) reason = weapon;
+    else if (weapon < kCamera || weapon == kHeliBlades) reason = kUnknown;  // a weapon, but nobody's
+    else reason = weapon;  // drowned, fell, burnt, blown up, run over
+    if (weapon == kExplosion && who < 0) reason = kExplosion;
+}
+
+// Dying: the server hears it once, and the game puts us back at our spawn instead of a hospital. Once it has,
+// the session spawns us like SA-MP does (or goes back to the class selection). Who spawns while still lying there
+// is thrown out: the server takes the way from the body to the spawn for a teleport.
+void watch_death(uintptr_t me, net::Session& server) {
+    const bool dying = ped::health(me) <= 0.0f || ped::dying(me) || player_state() == 1;
+    if (!g_dead) {
+        if (!dying) return;
+        g_dead = true;
+        g_restart_known = false;
+        g_died_at = GetTickCount64();
+        int reason = kUnknown, killer = kNobody;
+        death_reason(me, reason, killer);
+        server.send_death(reason, killer);
+        SLOG("localplayer: died, reason %d, killer %d", reason, killer);
+        mem::at<uint8_t>(off::kPaysForDeath) = 0;  // money and weapons are the server's business
+    }
+    if (g_have_spawn_info && !g_restart_known) {
+        g_restart_known = true;
+        const net::SpawnInfo& s = g_spawn_info;
+        native::Command(0x016E).f(s.x).f(s.y).f(s.z).f(s.rot).run();  // override_next_restart
+    }
+    if (dying || player_state() != 0) {
+        if (g_died_at && GetTickCount64() - g_died_at > kDiesWithinMs) {
+            g_died_at = 0;
+            if (!ped::dying(me) && player_state() == 0) {
+                SLOG("localplayer: no health, but the game lets us stand: dying its way");
+                native::Command(0x0223).i(ped::handle_of(me)).i(0).run();  // set_char_health
+            }
+        }
+        return;
+    }
+    g_dead = false;
+    SLOG("localplayer: the game has put us back");
+    server.respawn();
+}
+
+int32_t money() { return mem::at<int32_t>(off::kPlayers + off::kPlayerInfoMoney); }
+
+void report_stats(uintptr_t me, net::Session& server) {
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_stats_at >= kStatsEveryMs) {
+        g_stats_at = now;
+        server.send_stats(money(), orders::drunk_level());
+    }
+    if (now - g_weapons_at < kWeaponsEveryMs) return;
+    g_weapons_at = now;
+    net::Session::WeaponSlot slots[off::kWeaponSlots];
+    bool changed = !g_weapons_known;
+    for (int i = 0; i < off::kWeaponSlots; ++i) {
+        const ped::Weapon w = ped::weapon_in_slot(me, i);
+        slots[i].weapon = static_cast<uint8_t>(std::clamp(w.type, 0, 255));
+        slots[i].ammo = static_cast<uint16_t>(std::clamp(w.ammo, 0, 65535));
+        changed = changed || slots[i].weapon != g_weapons_sent[i].weapon || slots[i].ammo != g_weapons_sent[i].ammo;
+    }
+    if (!changed) return;
+    std::copy(std::begin(slots), std::end(slots), std::begin(g_weapons_sent));
+    g_weapons_known = true;
+    server.send_weapons(slots);
+}
+
+// The interior drawn changed: the player went through an entrance, or the server moved it. The server wants to hear
+// of its own orders too: one that never does sends them again every second and takes us for a cheater.
+void report_interior(net::Session& server) {
+    const int area = mem::at<int32_t>(off::kCurrentArea);
+    if (area == g_interior) return;
+    SLOG("localplayer: in interior %d now, was %d", area, g_interior);
+    g_interior = area;
+    server.send_interior(area);
+}
+
+}  // namespace
+
+void set_spawn_info(const net::SpawnInfo& s) {
+    g_spawn_info = s;
+    g_have_spawn_info = true;
+    g_restart_known = false;
+}
+
+bool dead() { return g_dead; }
+
+void life_set_by_server() { g_life_set = true; }
+
+void reset() {
+    g_put = Order();
+    g_leave = g_get_out = false;
+    g_into = g_out_of = 0;
+    g_put_in = g_trusted = g_stopped = 0;
+    g_damage_of = -1;
+    g_have_spawn_info = g_dead = g_weapons_known = false;
+    g_interior = 0;
+}
+
+bool on_rpc(uint8_t id, net::BitStream in) {
+    if (id == net::msg::PutInVehicle::kId) {
+        net::msg::PutInVehicle m;
+        if (m.read(in)) g_put = {m.vehicle, m.seat, GetTickCount64() + kWaitForVehicleMs};
+        return true;
+    }
+    if (id == net::msg::kLeaveVehicle) {
+        g_leave = true;
+        g_put = Order();
+        return true;
+    }
+    return false;
+}
+
+void get_out() {
+    g_get_out = true;
+    g_put = Order();
+}
+
+void update(bool in_world, net::Session& server) {
+    const uintptr_t me = ped::local();
+    if (!in_world || !me) {
+        g_into = g_out_of = 0;
+        g_life = -1.0f;
+        g_holding = false;
+        return;
+    }
+    if (!g_dead) report_hurt(me, server);
+    watch_death(me, server);
+    if (g_dead) {
+        g_life = -1.0f;
+        return;
+    }
+    hold_until_ground(me);
+    report_stats(me, server);
+    report_interior(server);
+    carry_out_orders(me);
+    keep_out_of_locked(me);
+    watch_tasks(me, server);
+    passenger_key(me);
+    exit_key(me);
+    report_damage(me, server);
+    std::vector<int> wrecks;
+    vehicles::take_wrecks(wrecks);
+    for (const int id : wrecks) server.send_vehicle_death(id);
+}
+
+void fill(net::LocalState& s) {
+    const uintptr_t me = ped::local();
+    if (!me) return;
+    uintptr_t c = ped::vehicle(me);
+    if (refused(me, c)) c = 0;  // on foot until it is out again
+    const int seat = car::seat_of(c, me);
+    const ped::Vec3 p = ped::position(me), v = c ? car::speed(c) : ped::speed(me);
+    s.x = p.x;
+    s.y = p.y;
+    s.z = p.z;
+    s.vx = v.x;
+    s.vy = v.y;
+    s.vz = v.z;
+    s.heading = ped::heading(me) * 57.2957795f;
+    while (s.heading < 0.0f) s.heading += 360.0f;
+    s.armour = ped::armour(me);
+    s.weapon = static_cast<uint8_t>(ped::weapon(me));
+    if (remote::available()) {
+        const remote::LocalInput in = remote::local_input();
+        s.keys = in.keys;
+        s.left_right = in.left_right;
+        s.up_down = in.up_down;
+        s.special_action = in.ducking ? 1 : 0;
+    }
+    s.keys |= input::extra_keys(c != 0);
+    s.extra_key = input::extra_key();
+
+    const int id = vehicles::id_of(c);
+    if (id < 0 || seat < 0) return;
+    s.vehicle = id;
+    s.seat = static_cast<uint8_t>(seat);
+    if (seat != 0) return;
+    const rot::Quat q = rot::conjugate(car::rotation(c));
+    const ped::Vec3 at = car::position(c);
+    s.car.qw = q.w;
+    s.car.qx = q.x;
+    s.car.qy = q.y;
+    s.car.qz = q.z;
+    s.car.x = at.x;
+    s.car.y = at.y;
+    s.car.z = at.z;
+    s.car.vx = v.x;
+    s.car.vy = v.y;
+    s.car.vz = v.z;
+    s.car.car_health = car::health(c);
+    s.car.siren = car::siren(c);
+    s.car.gear_up = car::gear_up(c);
+    const int trailer = vehicles::id_of(car::trailer(c));
+    s.car.trailer = trailer > 0 ? static_cast<uint16_t>(trailer) : 0;
+}
+
+}  // namespace sampde::localplayer

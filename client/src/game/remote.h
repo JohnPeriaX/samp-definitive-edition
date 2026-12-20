@@ -1,0 +1,53 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include "net/samp.h"
+
+// Other players as the game's own player peds. Each one goes through CPlayerPed::ProcessControl with the
+// keys, the stick and the camera its owner sent in place of the local controls, so walking, running,
+// jumping and crouching are the game's own. Its position follows the sync through the ped's speed. The same
+// for the vehicle one of them drives: CVehicle::ProcessControl gets the keys of its driver.
+namespace sampde::remote {
+
+struct Player;
+
+// Hooks the player control of the game. False: something does not fit, no native players then.
+bool install();
+bool available();
+
+// These five only while the scripts run (online::script_tick).
+Player* create(int skin, float x, float y, float z, float heading);  // degrees; null = it did not work now
+void destroy(Player* p);
+void set_skin(Player* p, int skin);  // the model must be loaded
+void set_area(Player* p, int area);  // interior id
+void kill(Player* p);                // its owner died: the game plays the death, create a new one for the respawn
+
+bool alive(const Player* p);   // false: the game has removed the ped
+bool dead(const Player* p);    // kill() was called
+bool broken(const Player* p);  // the game's code failed on its ped: make a new one
+uintptr_t ped(const Player* p);
+void sync(Player* p, const net::FootSync& s, uint64_t received_us);
+void sync(Player* p, const net::CarSync& s, uint64_t received_us);        // it drives
+void sync(Player* p, const net::PassengerSync& s, uint64_t received_us);  // it sits in a vehicle
+void set_busy(Player* p, bool busy);  // a task of the game moves it (getting in or out): hands off
+
+// What the local player holds down in this frame, for our own sync. Empty while the game stands still.
+struct LocalInput {
+    uint16_t keys = 0;  // in a vehicle the bits have other meanings, see SA-MP's GetPlayerKeys
+    int16_t left_right = 0, up_down = 0;
+    bool ducking = false;
+};
+LocalInput local_input();
+
+// What the local player's weapons took off the players' peds since the last call: SA-MP tells the server of each hit
+// (RPC 115, OnPlayerGiveDamage).
+struct Hit {
+    const Player* player = nullptr;
+    float amount = 0;
+    int weapon = 0;
+};
+void take_hits(std::vector<Hit>& out);
+
+}  // namespace sampde::remote

@@ -1,0 +1,904 @@
+#include "game/materials.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cctype>
+#include <cmath>
+#include <memory>
+#include <set>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "game/gamefiles.h"
+#include "game/memory.h"
+#include "game/offsets.h"
+#include "game/pakindex.h"
+#include "game/pictures.h"
+#include "game/sampmodels.h"
+#include "game/samptextures.h"
+#include "game/ue.h"
+#include "log.h"
+#include "ui/rwmodel.h"
+#include "ui/sprites.h"
+
+namespace sampde::materials {
+namespace {
+
+namespace msg = net::msg;
+
+std::atomic<rwmodel::Library*> g_library{nullptr};  // set once, by the thread that opened it
+std::atomic<bool> g_started{false};
+uintptr_t g_mesh_component = 0;
+std::unordered_map<int, std::vector<std::vector<std::string>>> g_textures;  // SA's, by model
+struct Loaded {
+    uintptr_t object = 0;
+    int32_t index = -1;
+};
+std::unordered_map<std::string, Loaded> g_loaded;  // by object path; object 0: not there
+int g_told = 0;
+
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+uintptr_t load(const std::string& path) {
+    const auto it = g_loaded.find(path);
+    if (it != g_loaded.end() && (!it->second.object || ue::alive(it->second.object, it->second.index)))
+        return it->second.object;
+    const uintptr_t object = ue::load_object(path);
+    g_loaded[path] = Loaded{object, ue::index_of(object)};
+    return object;
+}
+
+// This game's material for a texture of SA: MI_<texture>_<dictionary> where dictionaries had different textures of
+// that name, else MI_<texture>.
+std::string material_path(const std::string& txd, const std::string& texture) {
+    const std::string path = pakindex::material(txd, texture);
+    return path.empty() ? path : pakindex::object_path(path);
+}
+
+std::vector<std::string> slot_names(uintptr_t component) {
+    struct {
+        ue::Array<ue::Name> out;
+    } p;
+    std::vector<std::string> names;
+    if (!ue::call(component, "GetMaterialSlotNames", &p, sizeof(p))) return names;
+    for (int32_t i = 0; i < p.out.count && i < 256; ++i) names.push_back(lower(ue::text_of(p.out.data[i])));
+    gamefiles::free_memory(p.out.data);
+    return names;
+}
+
+const std::vector<std::vector<std::string>>* textures_of(int model) {
+    rwmodel::Library* library = g_library.load();
+    if (!library) return nullptr;
+    auto it = g_textures.find(model);
+    if (it == g_textures.end()) {
+        std::vector<std::vector<std::string>> textures;
+        std::string why;
+        library->materials(model, textures, why);
+        it = g_textures.emplace(model, std::move(textures)).first;
+    }
+    return it->second.empty() ? nullptr : &it->second;
+}
+
+std::vector<int> slots_of(int model, int index, const std::vector<std::string>& slots) {
+    static const std::vector<std::vector<std::string>> kUnknown;
+    const auto* textures = textures_of(model);
+    return slots_for(textures ? *textures : kUnknown, index, slots);
+}
+
+float linear(uint32_t c) {  // SA's colours tint in gamma space, this game's in linear space
+    const float v = static_cast<float>(c & 0xFF) / 255.0f;
+    return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+}
+
+bool set_material(uintptr_t component, int slot, uintptr_t material) {
+    struct {
+        int32_t index, pad;
+        uintptr_t material;
+    } p{slot, 0, material};
+    return ue::call(component, "SetMaterial", &p, sizeof(p));
+}
+
+uintptr_t make_dynamic(uintptr_t component, int slot, uintptr_t parent) {
+    const uint16_t size = ue::params_size(component, "CreateDynamicMaterialInstance");
+    if (size == 32) {
+        struct {
+            int32_t index, pad;
+            uintptr_t source;
+            ue::Name name;
+            uintptr_t out;
+        } p{slot, 0, parent, {}, 0};
+        return ue::call(component, "CreateDynamicMaterialInstance", &p, sizeof(p)) ? p.out : 0;
+    }
+    if (size == 24) {
+        struct {
+            int32_t index, pad;
+            uintptr_t source;
+            uintptr_t out;
+        } p{slot, 0, parent, 0};
+        return ue::call(component, "CreateDynamicMaterialInstance", &p, sizeof(p)) ? p.out : 0;
+    }
+    return 0;
+}
+
+// Colours a material; one that darkens its picture (most of the bright ones do) goes on doing so.
+bool tint(uintptr_t dynamic, uint32_t argb) {
+    struct Value {
+        ue::Name name;
+        float rgba[4] = {1, 1, 1, 1};
+    };
+    struct Base {
+        ue::Ref material;
+        Value value;
+    };
+    static std::unordered_map<uintptr_t, Base> bases;  // what each had before its first colour
+    Value p;
+    if (!ue::make_name("ColorMult", p.name)) return false;
+    const auto it = bases.find(dynamic);
+    if (it != bases.end() && ue::same(it->second.material, dynamic)) {
+        p = it->second.value;
+    } else {
+        static_assert(sizeof(Value) == 24);
+        if (!ue::call(dynamic, "K2_GetVectorParameterValue", &p, sizeof(p))) std::fill(p.rgba, p.rgba + 4, 1.0f);
+        if (bases.size() > 4000) bases.clear();
+        bases[dynamic] = Base{ue::ref_to(dynamic), p};
+    }
+    const float wanted[4] = {linear(argb >> 16), linear(argb >> 8), linear(argb), static_cast<float>(argb >> 24) / 255.0f};
+    for (int i = 0; i < 4; ++i) p.rgba[i] *= wanted[i];
+    return ue::call(dynamic, "SetVectorParameterValue", &p, sizeof(p));
+}
+
+bool set_texture(uintptr_t dynamic, const char* parameter, uintptr_t texture) {
+    ue::Name name;
+    if (!ue::make_name(parameter, name)) return false;
+    struct {
+        ue::Name name;
+        uintptr_t texture;
+    } p{name, texture};
+    return ue::call(dynamic, "SetTextureParameterValue", &p, sizeof(p));
+}
+
+// A picture as a texture of Unreal. Unreal lets it go once no material uses it: then it is made again.
+uintptr_t texture_of(uintptr_t component, const std::string& key, const pictures::Picture& picture) {
+    static std::unordered_map<std::string, ue::Ref> made;
+    const auto it = made.find(key);
+    if (it != made.end()) {
+        if (ue::there(it->second)) return it->second.object;
+        made.erase(it);
+    }
+    struct {
+        uintptr_t world;
+        ue::Array<const uint8_t> file;
+        uintptr_t out;
+    } p{component, {picture.png.data(), static_cast<int32_t>(picture.png.size()), static_cast<int32_t>(picture.png.size())}, 0};
+    if (!ue::call(ue::default_object("KismetRenderingLibrary"), "ImportBufferAsTexture2D", &p, sizeof(p)) || !p.out) return 0;
+    if (made.size() > 1000) made.clear();
+    made[key] = ue::ref_to(p.out);
+    return p.out;
+}
+
+// What a material is made from: the first of this game's bases above it, as "mi_env_2sided_p_base".
+std::string base_of(uintptr_t material) {
+    static uintptr_t instance = 0;
+    if (!instance) instance = ue::find_class("MaterialInstance");
+    std::string name;
+    for (int i = 0; material && i < 8; ++i) {
+        name = lower(ue::name_of(material));
+        if (!instance || !ue::is_a(material, instance) || (name.size() > 5 && name.compare(name.size() - 5, 5, "_base") == 0)) break;
+        material = mem::field<uintptr_t>(material, off::kUeMaterialParent);
+    }
+    return name;
+}
+
+// The material in the slot: of a mesh its own, of a component the one it shows now.
+uintptr_t material_in(uintptr_t of, int slot) {
+    struct {
+        int32_t index, pad;
+        uintptr_t material;
+    } p{slot, 0, 0};
+    return ue::call(of, "GetMaterial", &p, sizeof(p)) ? p.material : 0;
+}
+
+// Whether a model's own material in the slot is one seen from both sides.
+bool seen_from_behind(uintptr_t mesh, int slot) {
+    const uintptr_t material = material_in(mesh, slot);
+    const std::string base = material ? base_of(material) : std::string();
+    for (const char* kind : {"2sided", "masked", "foliage", "grass", "trans", "glass"})
+        if (base.find(kind) != std::string::npos) return base.find("1sided") == std::string::npos;
+    return false;
+}
+
+// The base to make a solid material anew from, where it has to be seen from both sides or through; empty: it does as it is.
+const char* other_base(uintptr_t material, bool both_sides, bool clear) {
+    if (!both_sides && !clear) return nullptr;
+    const std::string base = base_of(material);
+    const bool packed = base == "mi_env_p_base" || base == "mi_env_detail_p_base", solid = packed || base == "mi_env_base";
+    if (clear) return solid || base.rfind("mi_env_2sided", 0) == 0 || base.rfind("mi_env_masked", 0) == 0 ? "MI_Env_Trans_Base" : nullptr;
+    return packed ? "MI_Env_2sided_P_Base" : solid ? "MI_Env_2sided_Base" : nullptr;
+}
+
+bool copy_parameters(uintptr_t dynamic, uintptr_t from) {
+    struct {
+        uintptr_t source;
+        bool quick;
+    } p{from, true};
+    static_assert(sizeof(p) == 16);
+    return ue::call(dynamic, "K2_CopyMaterialInstanceParameters", &p, sizeof(p));
+}
+
+enum class Done { yes, no, later };  // later: its picture is still being read
+
+// What the server or a model of SA-MP's wants in a slot.
+struct Look {
+    std::string txd, texture;             // lower case, empty: none
+    uint32_t colour = 0;                  // ARGB, 0: none
+    const msg::ObjectMaterial* text = nullptr;
+};
+
+signtext::Text text_of(const msg::ObjectMaterial& m) {
+    return {m.size, m.font, m.font_size, m.bold != 0, m.font_colour, m.back_colour, m.align, m.text};
+}
+
+Look look_of(const msg::ObjectMaterial& m) {
+    Look look;
+    if (m.type == 2) {
+        look.text = &m;
+        return look;
+    }
+    look.txd = lower(m.txd);
+    look.texture = lower(m.texture);
+    if (look.txd == "none" || look.texture == "none") look.txd.clear(), look.texture.clear();  // only its colour
+    look.colour = m.colour;
+    return look;
+}
+
+// This game's material for the look, empty where SA-MP's own picture has to do.
+std::string own_path(const Look& look) {
+    if (look.text || look.texture.empty()) return {};
+    const std::string ours = pakindex::our_material(look.txd, look.texture);
+    if (!ours.empty()) return pakindex::object_path(ours);
+    if (pictures::is_samps(look.txd)) {
+        const std::string pair = look.txd + ":" + look.texture;
+        for (const char* other : kSampsOwnPictures)
+            if (pair == other) return {};
+    }
+    return material_path(look.txd, look.texture);
+}
+
+pictures::State picture_of(const Look& look, std::shared_ptr<const pictures::Picture>& out) {
+    if (look.text) return pictures::text(text_of(*look.text), out);
+    if (look.texture.empty()) return pictures::State::none;
+    return pictures::texture(look.txd, look.texture, out);
+}
+
+bool waits(const Look& look) {
+    std::shared_ptr<const pictures::Picture> picture;
+    return own_path(look).empty() && picture_of(look, picture) == pictures::State::waiting;
+}
+
+// Puts the look into the component's slot. `bare`: the slot has no material yet and gets one in any case; `both_sides`:
+// what is there is seen from both sides.
+Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both_sides, std::string& how) {
+    // SA-MP: any colour but 0 counts, with its opacity: 0x00FFFFFF makes it disappear.
+    const bool tinted = look.colour != 0 && look.colour != 0xFFFFFFFF;
+    const bool clear = tinted && (look.colour >> 24) < 0xF0;
+    how = own_path(look);
+    uintptr_t material = how.empty() ? 0 : load(how);
+    if (!material && clear && !look.text && look.texture.empty()) material = material_in(component, slot);  // only the colour
+    if (material) {
+        if (const char* name = other_base(material, both_sides, clear)) {
+            const uintptr_t base = load(std::string("/Game/Common/Materials/") + name + "." + name);
+            const uintptr_t dynamic = base ? make_dynamic(component, slot, base) : 0;
+            if (dynamic && copy_parameters(dynamic, material)) {
+                how += std::string(" on ") + name;
+                return !tinted || tint(dynamic, look.colour) ? Done::yes : Done::no;
+            }
+        }
+        if (!tinted) return set_material(component, slot, material) ? Done::yes : Done::no;
+    }
+    uintptr_t texture = 0;
+    if (!material) {
+        std::shared_ptr<const pictures::Picture> picture;
+        const pictures::State state = picture_of(look, picture);
+        if (state == pictures::State::waiting) return Done::later;
+        if (picture) {
+            texture = texture_of(component, look.text ? "text|" + pictures::key_of(text_of(*look.text)) : look.txd + ":" + look.texture, *picture);
+            how = texture ? "SA-MP's picture" : "SA-MP's picture, not taken";
+        } else {
+            how = "no such material";
+        }
+        if (texture)
+            // A text's letters have soft edges, which a cut-out (masked) base takes away, and with them whole strokes
+            // seen from afar: blended, as SA drew samp.dll's text pictures.
+            material = load(clear || (look.text && picture->alpha) ? "/Game/Common/Materials/MI_Env_Trans_Base.MI_Env_Trans_Base"
+                            : picture->alpha   ? "/Game/Common/Materials/MI_Env_Masked_Base.MI_Env_Masked_Base"
+                            : both_sides       ? "/Game/Common/Materials/MI_Env_2sided_Base.MI_Env_2sided_Base"
+                                               : "/Game/Common/Materials/MI_Env_Base.MI_Env_Base");
+        else if (bare)
+            material = load(material_path({}, "white"));
+    }
+    if (!material && !tinted) {
+        // SA-MP: no texture and white change nothing (it only stops the model's night colours)
+        if (!bare && !look.text && look.texture.empty()) {
+            how = "nothing to change";
+            return Done::yes;
+        }
+        return Done::no;
+    }
+    const uintptr_t dynamic = make_dynamic(component, slot, material);  // 0: of the one that is there
+    if (!dynamic) return Done::no;
+    if (texture && !set_texture(dynamic, "BaseColor", texture)) return Done::no;
+    if (tinted && !tint(dynamic, look.colour)) return Done::no;
+    return Done::yes;
+}
+
+void tell(const char* what, int model, int index, int slot, const Look& look, const std::string& how, Done done) {
+    static std::set<std::string> told;  // a server puts the same one on dozens of objects
+    if (told.size() >= 200 ||
+        !told.insert(std::to_string(model) + "|" + std::to_string(slot) + "|" + (look.text ? "text" : look.txd + ":" + look.texture) +
+                     (done == Done::yes ? "" : "|failed")).second)
+        return;
+    if (look.text)
+        SLOG("materials: %s %d material %d -> slot %d: text size %u, %zu letters: %s", what, model, index, slot, look.text->size,
+             look.text->text.size(), done == Done::yes ? "done" : "failed");
+    else
+        SLOG("materials: %s %d material %d -> slot %d: %s:%s -> %s, colour %08X: %s", what, model, index, slot, look.txd.c_str(),
+             look.texture.c_str(), how.c_str(), look.colour, done == Done::yes ? "done" : "failed");
+}
+
+struct Job {
+    uintptr_t actor;
+    int model;
+    const std::map<int, msg::ObjectMaterial>* materials;
+    Result result;
+    float distance = 0;
+    Own* own = nullptr;  // of SA-MP's own objects
+    Facing facing;
+    bool pickup = false;
+};
+
+void apply_inner(Job& job) {
+    job.result = Result::not_ready;
+    if (!g_mesh_component) g_mesh_component = ue::find_class("StaticMeshComponent");
+    const uintptr_t root = mem::field<uintptr_t>(job.actor, off::kUeRootComponent);
+    if (!g_mesh_component || !root || !ue::is_a(root, g_mesh_component) || !mem::field<uintptr_t>(root, off::kUeStaticMesh))
+        return;
+    const std::vector<std::string> slots = slot_names(root);
+    if (slots.empty()) return;
+    for (const auto& [index, m] : *job.materials)
+        if (waits(look_of(m))) job.result = Result::waiting;
+    if (job.result == Result::waiting) return;  // all of them at once
+    for (const auto& [index, m] : *job.materials) {
+        const Look look = look_of(m);
+        const std::vector<int> targets = slots_of(job.model, index, slots);
+        for (const int slot : targets) {
+            std::string how;
+            const Done done = paint(root, slot, look, false, seen_from_behind(mem::field<uintptr_t>(root, off::kUeStaticMesh), slot), how);
+            tell("model", job.model, index, slot, look, how, done);
+        }
+        if (targets.empty() && g_told < 60) {
+            ++g_told;
+            std::string names, textures;
+            for (const std::string& n : slots) names += (names.empty() ? "" : ", ") + n;
+            if (const auto* all = textures_of(job.model))
+                for (const std::string& t : all->front()) textures += (textures.empty() ? "" : ", ") + (t.empty() ? std::string("-") : t);
+            SLOG("materials: model %d has no slot for material %d: slots %s; the original's textures %s", job.model, index,
+                 names.c_str(), textures.c_str());
+        }
+    }
+    job.result = Result::done;
+}
+
+struct alignas(16) Transform {  // FTransform
+    float rotation[4] = {0, 0, 0, 1};
+    float translation[4] = {};
+    float scale[4] = {1, 1, 1, 0};
+};
+
+template <typename T>
+ue::Array<const T> array_of(const std::vector<T>& v) {
+    return {v.data(), static_cast<int32_t>(v.size()), static_cast<int32_t>(v.size())};
+}
+
+// A new component of the actor: on its root, or, given a place, on nothing yet (to be attached by hand).
+uintptr_t add_component(uintptr_t actor, uintptr_t cls, const Transform* place) {
+    struct alignas(16) {
+        uintptr_t cls, by_hand;
+        Transform transform;
+        uintptr_t unfinished, out;
+    } add{cls, place ? 1u : 0u, place ? *place : Transform{}, 0, 0};
+    static_assert(sizeof(add) == 80);
+    return cls && ue::call(actor, "AddComponentByClass", &add, sizeof(add)) ? add.out : 0;
+}
+
+uintptr_t add_mesh(uintptr_t actor, const runmesh::Mesh& mesh, const Transform* place = nullptr) {
+    static uintptr_t cls = 0;
+    if (!cls) cls = ue::find_class("ProceduralMeshComponent");
+    struct {
+        uintptr_t out;
+    } add{add_component(actor, cls, place)};
+    if (!add.out) return 0;
+    uint8_t no_collision = 0;  // first of all: no shapes for the physics then
+    ue::call(add.out, "SetCollisionEnabled", &no_collision, sizeof(no_collision));
+    for (size_t i = 0; i < mesh.sections.size(); ++i) {
+        const runmesh::Section& s = mesh.sections[i];
+        struct {
+            int32_t index, pad;
+            ue::Array<const runmesh::Vector> vertices;
+            ue::Array<const int32_t> triangles;
+            ue::Array<const runmesh::Vector> normals;
+            ue::Array<const runmesh::Uv> uv[4];
+            ue::Array<const float> colours;  // none: white, as the meshes of this game without any
+            ue::Array<const runmesh::Tangent> tangents;
+            bool collision;
+        } p{static_cast<int32_t>(i), 0, array_of(s.vertices), array_of(s.triangles), array_of(s.normals), {array_of(s.uvs)}, {},
+            array_of(s.tangents), false};
+        static_assert(sizeof(p) == 160);
+        if (!ue::call(add.out, "CreateMeshSection_LinearColor", &p, sizeof(p))) return 0;
+    }
+    return add.out;
+}
+
+void hide(uintptr_t component, bool hidden) {
+    struct {
+        bool hidden, children;
+    } p{hidden, false};
+    ue::call(component, "SetHiddenInGame", &p, sizeof(p));
+}
+
+void take_off_inner(Job& job) {
+    Own& own = *job.own;
+    if (ue::there(own.mesh)) {
+        uintptr_t itself = own.mesh.object;
+        ue::call(itself, "K2_DestroyComponent", &itself, sizeof(itself));
+    }
+    if (ue::there(own.root)) hide(own.root.object, false);
+    own = {};
+}
+
+// Texts of SA-MP lie on walls and floors, or on a copy of the model in the same place: here the surfaces under them
+// are this game's, a little off SA's, and come up through the letters. A text's side of the mesh is moved out along
+// its normals: further on a floor, where this game's ground is rough.
+constexpr float kTextOut = 1.5f, kTextUp = 6.0f;  // centimetres
+
+void push_texts(runmesh::Mesh& mesh, uint64_t sections, const Facing& facing) {
+    for (size_t i = 0; i < mesh.sections.size() && i < 64; ++i) {
+        if (!(sections >> i & 1)) continue;
+        runmesh::Section& s = mesh.sections[i];
+        const size_t count = std::min(s.vertices.size(), s.normals.size());
+        // Seen from both sides (runmesh::build): the back is a copy of the front after it, its normals turned round.
+        // The two go the same way, or the letters of the one show through the clear parts of the other.
+        const size_t half = count / 2;
+        bool twins = half > 0 && count % 2 == 0;
+        for (size_t v = 0; twins && v < half; ++v) {
+            const runmesh::Vector &a = s.vertices[v], &b = s.vertices[v + half];
+            const runmesh::Vector &na = s.normals[v], &nb = s.normals[v + half];
+            twins = a.x == b.x && a.y == b.y && a.z == b.z && na.x == -nb.x && na.y == -nb.y && na.z == -nb.z;
+        }
+        for (size_t v = 0; v < (twins ? half : count); ++v) {
+            runmesh::Vector n = s.normals[v];  // SA's (x, -y, z)
+            const float world_z = n.x * facing.x - n.y * facing.y + n.z * facing.z;
+            float out = kTextOut;
+            if (world_z > 0.7f) {
+                out = kTextUp;  // on a floor
+            } else if (world_z < -0.7f && twins) {  // a sign of two sides lying on its face: up all the same
+                n = {-n.x, -n.y, -n.z};
+                out = kTextUp;
+            }
+            const runmesh::Vector d{n.x * out, n.y * out, n.z * out};
+            for (const size_t at : {v, v + half}) {
+                if (at != v && !twins) break;
+                s.vertices[at].x += d.x;
+                s.vertices[at].y += d.y;
+                s.vertices[at].z += d.z;
+            }
+        }
+    }
+}
+
+// The component of the actor of that name and class, 0 = none.
+uintptr_t component_named(uintptr_t actor, uintptr_t cls, const char* name) {
+    struct {
+        uintptr_t cls;
+        ue::Array<uintptr_t> out;
+    } got{cls, {}};
+    static_assert(sizeof(got) == 24);
+    if (!cls || !ue::call(actor, "K2_GetComponentsByClass", &got, sizeof(got))) return 0;
+    uintptr_t found = 0;
+    for (int32_t i = 0; i < got.out.count && i < 64 && !found; ++i)
+        if (got.out.data[i] && ue::name_of(got.out.data[i]) == name) found = got.out.data[i];
+    gamefiles::free_memory(got.out.data);
+    return found;
+}
+
+bool attach_to(uintptr_t component, uintptr_t parent) {
+    struct {
+        uintptr_t parent;
+        ue::Name socket;
+        uint8_t location, rotation, scale;  // EAttachmentRule: 2 = SnapToTarget
+        bool weld, result;
+        uint8_t pad[3];
+    } p{parent, {}, 2, 2, 2, false, false, {}};
+    static_assert(sizeof(p) == 24);
+    return ue::call(component, "K2_AttachToComponent", &p, sizeof(p)) && p.result;
+}
+
+void apply_own_inner(Job& job) {
+    job.result = Result::not_ready;
+    const uintptr_t root = mem::field<uintptr_t>(job.actor, off::kUeRootComponent);
+    if (!root) return;
+    std::shared_ptr<const runmesh::Mesh> mesh;
+    const pictures::State state = pictures::mesh(job.model, mesh);
+    if (state != pictures::State::ready) {
+        job.result = state == pictures::State::waiting ? Result::waiting : Result::failed;
+        return;
+    }
+    Own& own = *job.own;
+    uint64_t texts = 0;  // the sections with a text
+    for (size_t i = 0; i < mesh->sections.size() && i < 64; ++i) {
+        const auto it = job.materials->find(mesh->sections[i].material);
+        if (it != job.materials->end() && look_of(it->second).text) texts |= uint64_t{1} << i;
+    }
+    // A text where there was none: the mesh is made again, with that side out.
+    const bool fresh = !ue::same(own.actor, job.actor) || !ue::there(own.mesh) || (texts & ~own.pushed) != 0;
+    std::vector<std::pair<int, Look>> looks;  // by section
+    for (size_t i = 0; i < mesh->sections.size(); ++i) {
+        const runmesh::Section& s = mesh->sections[i];
+        const auto it = job.materials->find(s.material);
+        if (it == job.materials->end() && !fresh) continue;
+        Look look{s.txd, s.texture, s.colour, nullptr};
+        if (it != job.materials->end()) {
+            const Look wanted = look_of(it->second);
+            if (wanted.text || !wanted.texture.empty()) look = wanted;
+            else if (wanted.colour) look.colour = wanted.colour;
+        }
+        if (waits(look)) job.result = Result::waiting;
+        looks.emplace_back(static_cast<int>(i), look);
+    }
+    if (job.result == Result::waiting) return;
+    if (fresh) {
+        take_off_inner(job);  // the object has another actor now
+        if (!g_mesh_component) g_mesh_component = ue::find_class("StaticMeshComponent");
+        const uintptr_t turning = job.pickup ? component_named(job.actor, g_mesh_component, "PickupMesh") : 0;
+        if (texts) {
+            runmesh::Mesh moved = *mesh;
+            push_texts(moved, texts, job.facing);
+            own.mesh = ue::ref_to(add_mesh(job.actor, moved));
+        } else {
+            own.mesh = ue::ref_to(add_mesh(job.actor, *mesh));
+        }
+        own.pushed = texts;
+        own.actor = ue::ref_to(job.actor);
+        if (!own.mesh.object) {
+            job.result = Result::failed;
+            return;
+        }
+        // The object is one of the game's, of a model it has: that one is not drawn, only what hangs on it.
+        // A pickup's mesh turns: SA-MP's goes with it.
+        const uintptr_t shown = turning && attach_to(own.mesh.object, turning) ? turning : root;
+        own.root = ue::ref_to(shown);
+        hide(shown, true);
+        float far_cm = (job.distance > 0 ? job.distance : mesh->distance) * 100;
+        if (far_cm > 0) ue::call(own.mesh.object, "SetCullDistance", &far_cm, sizeof(far_cm));
+    }
+    for (const auto& [section, look] : looks) {
+        std::string how;
+        const Done done = paint(own.mesh.object, section, look, fresh, false, how);  // its mesh has both sides if need be
+        tell("SA-MP's model", job.model, mesh->sections[static_cast<size_t>(section)].material, section, look, how, done);
+    }
+    job.result = Result::done;
+}
+
+struct WearJob {
+    uintptr_t actor;
+    const Wearing* what;
+    Worn* worn;
+    Result result;
+};
+
+// A mesh with bones of the actor: a skeletal one, or a poseable one (both skinned meshes).
+uintptr_t skeleton_of(uintptr_t actor) {
+    static uintptr_t cls = 0;
+    if (!cls) cls = ue::find_class("SkinnedMeshComponent");
+    if (!cls) return 0;
+    const uintptr_t root = mem::field<uintptr_t>(actor, off::kUeRootComponent);
+    if (root && ue::is_a(root, cls)) return root;
+    struct {
+        uintptr_t cls, out;
+    } p{cls, 0};
+    if (ue::call(actor, "GetComponentByClass", &p, sizeof(p)) && p.out) return p.out;
+    static int told = 0;
+    if (told++ < 12) {
+        const auto named = [](uintptr_t o) {
+            return o ? ue::name_of(o) + " (" + ue::name_of(ue::class_of(o)) + ")" : std::string("none");
+        };
+        SLOG("materials: no mesh with bones on %s, root %s", named(actor).c_str(), named(root).c_str());
+    }
+    return 0;
+}
+
+void destroy(ue::Ref& component) {
+    if (ue::there(component)) {
+        uintptr_t itself = component.object;
+        ue::call(itself, "K2_DestroyComponent", &itself, sizeof(itself));
+    }
+    component = {};
+}
+
+void wear_inner(WearJob& job) {
+    job.result = Result::not_ready;
+    const Wearing& w = *job.what;
+    const uintptr_t skeleton = skeleton_of(job.actor);
+    if (!skeleton) return;
+    ue::Name bone;
+    if (!ue::make_name(w.bone, bone)) {
+        job.result = Result::failed;
+        return;
+    }
+    Transform place;
+    place.rotation[0] = w.place.rotation.x, place.rotation[1] = w.place.rotation.y;
+    place.rotation[2] = w.place.rotation.z, place.rotation[3] = w.place.rotation.w;
+    for (int i = 0; i < 3; ++i) place.translation[i] = w.place.location[i], place.scale[i] = w.place.scale[i];
+    const std::string name = sampmodels::model_name(w.model);
+    const std::string path = name.empty() ? std::string() : pakindex::mesh_path(name);
+    uintptr_t made = 0;
+    const char* kind = "this game's";
+    if (!path.empty()) {  // this game's mesh of it
+        const uintptr_t mesh = ue::load_object(pakindex::object_path(path));
+        static uintptr_t cls = 0;
+        if (!cls) cls = ue::find_class("StaticMeshComponent");
+        made = mesh ? add_component(job.actor, cls, &place) : 0;
+        if (made) {
+            struct {
+                uintptr_t mesh;
+                bool out;
+            } p{mesh, false};
+            uint8_t none = 0;  // first of all: no shapes for the physics then
+            ue::call(made, "SetCollisionEnabled", &none, sizeof(none));
+            ue::call(made, "SetStaticMesh", &p, sizeof(p));
+        }
+    } else {  // the original's, with its textures
+        kind = "the original's";
+        std::shared_ptr<const runmesh::Mesh> mesh;
+        const pictures::State state = pictures::mesh(w.model, mesh);
+        if (state != pictures::State::ready) {
+            job.result = state == pictures::State::waiting ? Result::waiting : Result::failed;
+            return;
+        }
+        std::vector<Look> looks;
+        for (const runmesh::Section& s : mesh->sections) {
+            looks.push_back({s.txd, s.texture, s.colour, nullptr});
+            if (waits(looks.back())) job.result = Result::waiting;
+        }
+        if (job.result == Result::waiting) return;
+        made = add_mesh(job.actor, *mesh, &place);
+        for (size_t i = 0; made && i < looks.size(); ++i) {
+            std::string how;
+            paint(made, static_cast<int>(i), looks[i], true, false, how);
+        }
+    }
+    if (!made) {
+        job.result = Result::failed;
+        return;
+    }
+    uint8_t movable = 2;  // EComponentMobility::Movable: a static one does not go on a moving parent
+    ue::call(made, "SetMobility", &movable, sizeof(movable));
+    struct {
+        uintptr_t parent;
+        ue::Name socket;
+        uint8_t location, rotation, scale;  // EAttachmentRule::KeepRelative: the place given stays, on the bone
+        bool weld, out;
+    } attach{skeleton, bone, 0, 0, 0, false, false};
+    static_assert(sizeof(attach) == 24);
+    ue::Ref mesh = ue::ref_to(made);
+    if (!ue::call(made, "K2_AttachToComponent", &attach, sizeof(attach)) || !attach.out) {
+        destroy(mesh);
+        SLOG("materials: model %d does not go on bone %s", w.model, w.bone.c_str());
+        job.result = Result::failed;
+        return;
+    }
+    destroy(job.worn->mesh);  // the one on the actor before
+    job.worn->mesh = mesh;
+    job.worn->actor = ue::ref_to(job.actor);
+    static int told = 0;
+    if (told++ < 100) SLOG("materials: model %d worn on bone %s, %s mesh", w.model, w.bone.c_str(), kind);
+    job.result = Result::done;
+}
+
+void take_off_worn(WearJob& job) { destroy(job.worn->mesh), job.worn->actor = {}; }
+
+bool guarded(WearJob* job, void (*what)(WearJob&)) {
+    __try {
+        what(*job);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool guarded(Job* job, void (*what)(Job&)) {
+    __try {
+        what(*job);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool g_broken = false;
+
+Result run(Job& job, void (*what)(Job&)) {
+    if (g_broken) return Result::failed;
+    if (!job.actor || !ue::ready() || !pakindex::ready() || !pictures::settled()) return Result::waiting;
+    if (guarded(&job, what)) return job.result;
+    g_broken = true;
+    SLOG("materials: working with Unreal's objects failed: no more materials and no more of SA-MP's objects");
+    return Result::failed;
+}
+
+}  // namespace
+
+void start() {
+    if (g_started.exchange(true)) return;
+    pictures::start();
+    std::thread([] {
+        const std::wstring folder = sprites::original_game();
+        if (folder.empty()) return;
+        auto* library = new rwmodel::Library();
+        if (library->open(folder)) g_library = library;  // kept for as long as the game runs
+        else delete library;
+    }).detach();
+}
+
+Result apply(uintptr_t actor, int model, const std::map<int, msg::ObjectMaterial>& materials) {
+    Job job{actor, model, &materials, Result::not_ready};
+    return run(job, &apply_inner);
+}
+
+Result apply_own(uintptr_t actor, int model, const std::map<int, msg::ObjectMaterial>& materials, float distance, Own& own,
+                 Facing facing, bool pickup) {
+    Job job{actor, model, &materials, Result::not_ready, distance, &own, facing, pickup};
+    return run(job, &apply_own_inner);
+}
+
+namespace {
+
+constexpr float kGeometryCm = 6.0f, kGeometryPart = 0.02f;  // apart by more than this, or this part of its size
+std::unordered_map<int, Geometry> g_geometry;
+
+struct GeometryJob {
+    uintptr_t actor;
+    int model;
+    Geometry result;
+};
+
+void geometry_inner(GeometryJob& job) {
+    job.result = Geometry::waiting;
+    if (!g_mesh_component) g_mesh_component = ue::find_class("StaticMeshComponent");
+    const uintptr_t root = mem::field<uintptr_t>(job.actor, off::kUeRootComponent);
+    if (!g_mesh_component || !root) return;
+    if (!ue::is_a(root, g_mesh_component)) {  // an actor of several parts (a Blueprint)
+        job.result = Geometry::parts;
+        return;
+    }
+    const uintptr_t asset = mem::field<uintptr_t>(root, off::kUeStaticMesh);
+    if (!asset) return;  // not loaded yet
+    std::shared_ptr<const runmesh::Mesh> mesh;
+    const pictures::State state = pictures::mesh(job.model, mesh);
+    if (state == pictures::State::waiting) return;
+    job.result = Geometry::same;  // unless it is known to be otherwise
+    if (state == pictures::State::none || !mesh) return;
+    struct {
+        float min[3], max[3];
+        uint8_t valid, pad[3];
+    } box{};
+    static_assert(sizeof(box) == 28);
+    if (ue::params_size(asset, "GetBoundingBox") == sizeof(box)) {
+        if (!ue::call(asset, "GetBoundingBox", &box, sizeof(box))) return;
+    } else {
+        struct {
+            float origin[3], extent[3], radius;
+        } b{};
+        static_assert(sizeof(b) == 28);
+        if (ue::params_size(asset, "GetBounds") != sizeof(b) || !ue::call(asset, "GetBounds", &b, sizeof(b))) return;
+        for (int i = 0; i < 3; ++i) {
+            box.min[i] = b.origin[i] - b.extent[i];
+            box.max[i] = b.origin[i] + b.extent[i];
+        }
+        box.valid = 1;
+    }
+    if (!box.valid) return;
+    float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+    bool any = false;
+    for (const runmesh::Section& s : mesh->sections) {
+        for (const runmesh::Vector& v : s.vertices) {
+            const float c[3] = {v.x, v.y, v.z};
+            for (int i = 0; i < 3; ++i) {
+                lo[i] = std::min(lo[i], c[i]);
+                hi[i] = std::max(hi[i], c[i]);
+            }
+            any = true;
+        }
+    }
+    if (!any) return;
+    float off_by = 0, size = 0;
+    for (int i = 0; i < 3; ++i) {
+        off_by = std::max({off_by, std::fabs(lo[i] - box.min[i]), std::fabs(hi[i] - box.max[i])});
+        size = std::max(size, hi[i] - lo[i]);
+    }
+    const bool differs = off_by > std::max(kGeometryCm, size * kGeometryPart);
+    job.result = differs ? Geometry::differs : Geometry::same;
+    if (!differs) pictures::forget_mesh(job.model);  // not wanted then, unless a text comes
+    static int told = 0;
+    if (differs && told++ < 300)
+        SLOG("materials: model %d (%s): this game's mesh is off SA's by %.0f cm (size %.0f cm): SA's is drawn", job.model,
+             mesh->name.c_str(), off_by, size);
+}
+
+bool guarded(GeometryJob* job) {
+    __try {
+        geometry_inner(*job);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+}  // namespace
+
+Geometry geometry(uintptr_t actor, int model) {
+    const auto it = g_geometry.find(model);
+    if (it != g_geometry.end()) return it->second;
+    if (g_broken) return Geometry::same;
+    if (!actor || !ue::ready() || !pakindex::ready() || !pictures::settled()) return Geometry::waiting;
+    GeometryJob job{actor, model, Geometry::waiting};
+    if (!guarded(&job)) job.result = Geometry::same;
+    if (job.result != Geometry::waiting) g_geometry[model] = job.result;
+    return job.result;
+}
+
+bool pickup_size(uintptr_t actor, float scale) {
+    if (g_broken || !actor || !ue::ready()) return false;
+    if (!g_mesh_component) g_mesh_component = ue::find_class("StaticMeshComponent");
+    const uintptr_t part = component_named(actor, g_mesh_component, "PickupMesh");
+    if (!part) return false;
+    struct {
+        float x, y, z;
+    } now{}, wanted{scale, scale, scale};
+    ue::call(part, "K2_GetComponentScale", &now, sizeof(now));
+    if (std::fabs(now.x - scale) < 0.001f && std::fabs(now.z - scale) < 0.001f) return true;
+    static int told = 0;
+    if (told < 6 && ++told) SLOG("materials: %s shows its pickup at %.2f, SA at %.2f", ue::name_of(actor).c_str(), now.x, scale);
+    return ue::call(part, "SetWorldScale3D", &wanted, sizeof(wanted));
+}
+
+Result wear(uintptr_t actor, const Wearing& what, Worn& worn) {
+    if (g_broken) return Result::failed;
+    if (!actor || !ue::ready() || !pakindex::ready() || !pictures::settled()) return Result::waiting;
+    WearJob job{actor, &what, &worn, Result::not_ready};
+    if (guarded(&job, &wear_inner)) return job.result;
+    g_broken = true;
+    SLOG("materials: working with Unreal's objects failed: no more materials and no more of SA-MP's objects");
+    return Result::failed;
+}
+
+void take_off(Worn& worn) {
+    if (!worn.mesh.object || g_broken || !ue::ready()) return;
+    WearJob job{worn.actor.object, nullptr, &worn, Result::not_ready};
+    if (!guarded(&job, &take_off_worn)) SLOG("materials: a worn mesh did not come off");
+}
+
+void take_off(Own& own) {
+    if (!own.mesh.object || g_broken || !ue::ready()) return;
+    Job job{own.actor.object, 0, nullptr, Result::not_ready, 0, &own};
+    if (!guarded(&job, &take_off_inner)) SLOG("materials: a mesh of SA-MP's did not come off its actor");
+}
+
+}  // namespace sampde::materials

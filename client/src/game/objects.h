@@ -1,0 +1,32 @@
+#pragma once
+
+#include <cstdint>
+
+#include "game/ped.h"
+#include "game/rotation.h"
+#include "net/bitstream.h"
+
+// The objects of the server: where they are, how they move and what they are attached to. Each one whose model this
+// game has is an object of the game too. Game thread only.
+namespace sampde::objects {
+
+void reset();  // the session is over: they all go with the next update
+
+using PlayerHandle = int32_t (*)(int player);  // the ped of a player here, -1 = none
+void set_player_handles(PlayerHandle fn);      // for the objects attached to players
+
+bool on_rpc(uint8_t id, net::BitStream in);  // false: not one of ours
+
+// Creates, moves and removes them. Every frame while the scripts run, after the vehicles and the players.
+void update(bool in_world);
+
+struct Place {
+    ped::Vec3 position;
+    rot::Basis basis;
+};
+bool place(int id, Place& out);  // also for an object whose model is missing; false: the server has no such object
+uintptr_t find(int id);          // CObject*, 0 = it is not in the world
+int id_of(uintptr_t object);     // -1 = not one of the server's
+bool waiting_near(const ped::Vec3& p, float radius);  // one of them there is not made yet, but will be
+
+}  // namespace sampde::objects
