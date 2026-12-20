@@ -115,6 +115,26 @@ constexpr char16_t kRusToGame[0x30] = {
     u'ц', u'щ', u'в', u'п', u'ч', u'ш', u'т', u'ъ', u'ы', u'ь', u'э', u'ю', u'я', 0,    u'н', u'м',  // 0xA0
 };
 
+// SA draws the menu font (2) through CFont::FindNewCharacter, which gives some codes the glyph of others: 0xEC that of
+// 0xAE (н) and 0x96 an М. Servers that write their menu font texts with RusToGame codes use them so. In a text in
+// plain CP1251 0xEC stays м.
+std::string game_codes(const std::string& raw, int font) {
+    if (font != 2) return raw;
+    bool game = false;
+    for (const char ch : raw) {
+        const uint8_t c = static_cast<uint8_t>(ch);
+        if (c >= 0x80 && c < 0xb0) {
+            game = true;
+            break;
+        }
+    }
+    if (!game) return raw;
+    std::string out = raw;
+    for (char& ch : out)
+        if (static_cast<uint8_t>(ch) == 0xec) ch = static_cast<char>(0xae);
+    return out;
+}
+
 // The Cyrillic letter a byte of a text draw stands for, 0 for none.
 uint16_t russian(uint8_t c) {
     if (c >= 0x80 && c < 0xb0) return static_cast<uint16_t>(kRusToGame[c - 0x80]);
@@ -220,6 +240,7 @@ Glyph glyph_of(char letter, int font) {
     const uint8_t c = static_cast<uint8_t>(letter);
     Glyph g;
     g.letter = russian(c);
+    if (!g.letter && font == 2 && c == 0x96) g.letter = u'М';
     if (g.letter) {  // as wide as in the russified fonts, else as a Latin letter of a like shape
         g.sa = g_russified ? sa_glyph(rus_to_game(c), font) : sa_glyph(static_cast<uint8_t>(latin_like(g.letter)), font);
     } else {
@@ -605,7 +626,7 @@ uint32_t token_colour(char letter) {
 
 Rect measure(float x, float y, const std::string& text, const Style& s) {
     if (!g_ready) return Rect{x, y, x, y};
-    return text_rect(break_lines(with_keys(text), x, s).size(), x, y, s);
+    return text_rect(break_lines(with_keys(game_codes(text, s.font)), x, s).size(), x, y, s);
 }
 
 void Queue::add(ImDrawList* dl, Run run) {
@@ -625,7 +646,7 @@ void Queue::flush(ImDrawList* dl) {
 
 void Queue::text(ImDrawList* dl, float x, float y, const std::string& raw, const Style& s) {
     if (!g_ready || raw.empty() || raw[0] == '*') return;
-    const std::vector<Line> lines = break_lines(with_keys(raw), x, s);
+    const std::vector<Line> lines = break_lines(with_keys(game_codes(raw, s.font)), x, s);
     if (s.box && (s.box_colour >> 24)) {
         const Rect r = text_rect(lines.size(), x, y, s);
         dl->AddRectFilled(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), s.box_colour);

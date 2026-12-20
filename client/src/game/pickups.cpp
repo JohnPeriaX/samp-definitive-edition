@@ -152,12 +152,24 @@ int put_out_red_lights(uintptr_t actor) {
                  colour[0], colour[1], colour[2]);
         if (!reddish(colour)) continue;
         ++red;
+        static int told = 0;
+        if (told < 20 && ++told)
+            SLOG("pickups: red light %s (%s) of %s put out, colour %.2f %.2f %.2f", ue::name_of(light).c_str(),
+                 ue::name_of(ue::class_of(light)).c_str(), ue::name_of(actor).c_str(), colour[0], colour[1], colour[2]);
         struct {
             bool visible, children;
         } off{false, false};
         ue::call(light, "SetVisibility", &off, sizeof(off));  // nothing happens when it is out already
-        float none = 0;  // should the actor show it again
+        // The pickup's own pulse sets the intensity again and again: black and no reach stay.
+        float none = 0;
         ue::call(light, "SetIntensity", &none, sizeof(none));
+        ue::call(light, "SetAttenuationRadius", &none, sizeof(none));
+        struct {
+            float r, g, b, a;
+            bool srgb;
+        } black{0.0f, 0.0f, 0.0f, 1.0f, true};
+        static_assert(sizeof(black) == 20);
+        ue::call(light, "SetLightColor", &black, sizeof(black));
     }
     gamefiles::free_memory(got.out.data);
     return red;

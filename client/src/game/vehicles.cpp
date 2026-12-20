@@ -12,6 +12,7 @@
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/offsets.h"
+#include "game/pool.h"
 #include "hooks.h"
 #include "log.h"
 #include "net/clock.h"
@@ -133,7 +134,44 @@ void mark(Vehicle& v, uintptr_t c, const Vec3* me_at) {
     v.blip = add.out_int();
     if (v.blip < 0) return;
     native::Command(0x0165).i(v.blip).i(static_cast<int32_t>(want == kObjective ? kObjectiveColour : kScannedColour)).run();
-    if (want == kObjective) native::Command(0x0168).i(v.blip).i(3).run();  // change_blip_scale
+    // SA's own 0161 leaves the size at 1 (a small square), 0187 for a player's ped makes it 3; the DE drew both alike.
+    native::Command(0x0168).i(v.blip).i(want == kObjective ? 3 : 1).run();  // change_blip_scale
+}
+
+// SA-MP has no traffic: every vehicle is the server's. The DE still puts cars on the roads far away, with the
+// generators of traffic and parked cars off. Once a second whatever is in the pool and not the server's goes, but
+// the wagons of a train (the server makes only the engine) and what the local player sits in.
+bool train_model(int model) {
+    return model == 449 || model == 537 || model == 538 || model == 569 || model == 570 || model == 590;
+}
+
+ULONGLONG g_strangers_at = 0;
+
+void remove_strangers(uintptr_t me) {
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_strangers_at < 1000) return;
+    g_strangers_at = now;
+    const auto* p = mem::at<const pool::Pool*>(off::kVehiclePool);
+    if (!p) return;
+    const uintptr_t mine = me ? ped::vehicle(me) : 0;
+    const Vec3 at = me ? ped::position(me) : Vec3{};
+    static int told = 0;
+    for (int32_t i = 0; i < p->size; ++i) {
+        if (p->flags[i] & 0x80) continue;
+        const uintptr_t c = reinterpret_cast<uintptr_t>(p->objects) + static_cast<uintptr_t>(i) * off::kVehicleSize;
+        if (c == mine || id_of(c) >= 0) continue;
+        const int model = mem::field<int16_t>(c, off::kEntityModel);
+        if (train_model(model)) continue;
+        const int32_t handle = car::handle_of(c);
+        if (handle < 0) continue;
+        if (told < 30 && ++told) {
+            const Vec3 pos = car::position(c);
+            const float dx = pos.x - at.x, dy = pos.y - at.y;
+            SLOG("vehicles: the game's own vehicle %d (model %d) at %.0f %.0f %.0f, %.0f m away: removed", handle, model,
+                 pos.x, pos.y, pos.z, std::sqrt(dx * dx + dy * dy));
+        }
+        native::Command(0x00A6).i(handle).run();  // delete_car, its people with it
+    }
 }
 
 // --- how a vehicle looks and works ------------------------------------------------------------
@@ -584,6 +622,7 @@ void update(bool in_world) {
         mark(v, c, me ? &me_at : nullptr);
     }
     if (me) check_ground(ped::position(me));
+    remove_strangers(me);
 }
 
 uintptr_t find(int id) {
