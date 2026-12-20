@@ -468,6 +468,22 @@ void take_off_inner(Job& job) {
 // its normals: further on a floor, where this game's ground is rough.
 constexpr float kTextOut = 1.5f, kTextUp = 6.0f;  // centimetres
 
+// Whether faces of the section look opposite ways: a plate with the text on both faces, or a box.
+bool opposite_faces(const runmesh::Section& s, size_t n) {
+    std::vector<runmesh::Vector> seen;
+    for (size_t v = 0; v < n; ++v) {
+        const runmesh::Vector& a = s.normals[v];
+        bool known = false;
+        for (const runmesh::Vector& b : seen) {
+            const float d = a.x * b.x + a.y * b.y + a.z * b.z;
+            if (d < -0.7f) return true;
+            if (d > 0.99f) known = true;
+        }
+        if (!known && seen.size() < 16) seen.push_back(a);
+    }
+    return false;
+}
+
 void push_texts(runmesh::Mesh& mesh, uint64_t sections, const Facing& facing) {
     for (size_t i = 0; i < mesh.sections.size() && i < 64; ++i) {
         if (!(sections >> i & 1)) continue;
@@ -482,19 +498,26 @@ void push_texts(runmesh::Mesh& mesh, uint64_t sections, const Facing& facing) {
             const runmesh::Vector &na = s.normals[v], &nb = s.normals[v + half];
             twins = a.x == b.x && a.y == b.y && a.z == b.z && na.x == -nb.x && na.y == -nb.y && na.z == -nb.z;
         }
+        // A plate with the text on both faces: SA culls the face turned away, here the turned copies of both drew,
+        // and the far face's letters showed through the near one's clear parts, a second text a little off the
+        // first. The copies go (all at one point): each face shows from its own side, as in SA.
+        const bool two_faced = twins && opposite_faces(s, half);
+        if (two_faced) {
+            for (size_t v = half + 1; v < count; ++v) s.vertices[v] = s.vertices[half];
+        }
         for (size_t v = 0; v < (twins ? half : count); ++v) {
             runmesh::Vector n = s.normals[v];  // SA's (x, -y, z)
             const float world_z = n.x * facing.x - n.y * facing.y + n.z * facing.z;
             float out = kTextOut;
             if (world_z > 0.7f) {
                 out = kTextUp;  // on a floor
-            } else if (world_z < -0.7f && twins) {  // a sign of two sides lying on its face: up all the same
+            } else if (world_z < -0.7f && twins && !two_faced) {  // a sign of two sides lying on its face: up all the same
                 n = {-n.x, -n.y, -n.z};
                 out = kTextUp;
             }
             const runmesh::Vector d{n.x * out, n.y * out, n.z * out};
             for (const size_t at : {v, v + half}) {
-                if (at != v && !twins) break;
+                if (at != v && (!twins || two_faced)) break;
                 s.vertices[at].x += d.x;
                 s.vertices[at].y += d.y;
                 s.vertices[at].z += d.z;

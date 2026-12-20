@@ -111,12 +111,15 @@ safont::Style style_of(const Def& d, float w, float h, uint32_t colour) {
     // such a text breaks only at the screen's left edge and its box reaches there.
     s.wrap = s.align == safont::kCentre ? d.size_y * sx : s.align == safont::kRight ? 0.0f : d.size_x * sx;
     s.colour = colour;
-    s.outline = d.outline;
+    // CFont keeps both as signed bytes (SetEdge 0x719590, read by movsx): a server's 255 is -1, letters one unit
+    // narrower with a thin outline still drawn (PrintString draws it when the edge is not 0), not 255 units wider.
+    const int8_t outline = static_cast<int8_t>(d.outline), shadow = static_cast<int8_t>(d.shadow);
+    s.outline = outline;
     // CFont stretches both with the screen: one unit of the 640x448.
-    s.outline_x = static_cast<float>(d.outline) * sx;
-    s.outline_y = static_cast<float>(d.outline) * sy;
-    s.shadow_x = static_cast<float>(d.shadow) * sx;
-    s.shadow_y = static_cast<float>(d.shadow) * sy;
+    s.outline_x = static_cast<float>(outline) * sx;
+    s.outline_y = static_cast<float>(outline) * sy;
+    s.shadow_x = static_cast<float>(shadow) * sx;
+    s.shadow_y = static_cast<float>(shadow) * sy;
     s.back_colour = d.back_colour;
     s.box = d.box;
     s.box_colour = d.box_colour;

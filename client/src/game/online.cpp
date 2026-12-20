@@ -992,11 +992,13 @@ void classic_view() {
     const bool first = !at;
     at = now;
     // r.MotionBlur.Amount overrides what the camera's post process asks for, which the quality alone did not stop.
+    // gta.worldcomp.highwayribbons: the DE's bands of headlights that run along far roads, traffic SA never had;
+    // with 0 each quadrant drops its HeadlightRibbonProxy (0xbda84e).
     bool ok = true;
     for (const wchar_t* command : {L"r.DepthOfFieldQuality 0", L"r.MotionBlurQuality 0", L"r.MotionBlur.Amount 0",
-                                   L"r.MotionBlur.Max 0"})
+                                   L"r.MotionBlur.Max 0", L"gta.worldcomp.highwayribbons 0"})
         ok = ue::console(actor, command) && ok;
-    if (first) SLOG("view: depth of field and motion blur off: %s", ok ? "done" : "not done");
+    if (first) SLOG("view: depth of field, motion blur and the far roads' headlights off: %s", ok ? "done" : "not done");
 }
 
 void script_tick() {

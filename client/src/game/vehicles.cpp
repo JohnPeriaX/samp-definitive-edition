@@ -570,6 +570,12 @@ void undriven(int id) {
 
 void install() {
     car::install();
+    // Small faint squares for SA-MP's empty vehicles, as SA draws a blip of size 1 (see offsets.h).
+    const bool small = hooks::patch("radar: SA's sizes of the squares", &mem::at<uint8_t>(off::kRadarTraceSize),
+                                    off::kSigRadarTraceSize, off::kRadarTraceSizeOwn, 18);
+    const bool faint = hooks::patch("radar: the squares' alpha", &mem::at<uint8_t>(off::kRadarTraceAlpha),
+                                    off::kSigRadarTraceAlpha, off::kRadarTraceAlphaOwn, 5);
+    SLOG("vehicles: radar squares by SA's size %s, with their alpha %s", small ? "yes" : "no", faint ? "yes" : "no");
     hooks::attach("CAutomobile::PlaceOnRoadProperly", &mem::at<uint8_t>(off::kFnPlaceOnRoad), off::kSigPlaceOnRoad,
                   reinterpret_cast<void*>(&hk_place_on_road), reinterpret_cast<void**>(&o_place_on_road));
 }

@@ -485,6 +485,19 @@ constexpr uintptr_t kPlayerTimers[] = {0x572c0d4, 0x572bd54};  // 8 bytes each
 // The first jump goes past the rocket launcher test (to the jetpack), the second from behind the jetpack test to the
 // second player's way, with the flags of "test rax, rax" (zero) that "jne" there reads: every player ped walks its
 // skin's way then, weapons or not, as in SA-MP without UsePlayerPedAnims.
+// The radar's squares and triangles (SA: CRadar::ShowRadarTraceWithHeight, a square of size + 1 in the blip's colour,
+// its alpha too). The DE draws them size * 0.05 + 0.95 times as big, so a vehicle's 1 (0161) and a ped's or a place's 3
+// (0187, 018A) look alike, and always opaque ([rsp + 0x53] = 0xff). SA-MP's empty vehicles are small and faint
+// (0x89A4C440). The colour is RGBA in r11d there.
+constexpr uintptr_t kRadarTraceAlpha = 0x11c2945;
+constexpr char kSigRadarTraceAlpha[] = "C6 44 24 53 FF";          // mov byte ptr [rsp + 0x53], 0xff
+constexpr char kRadarTraceAlphaOwn[] = "\x44\x88\x5C\x24\x53";  // mov byte ptr [rsp + 0x53], r11b
+constexpr uintptr_t kRadarTraceSize = 0x11c2973;
+// mulss xmm11, [0.05 at 0x4bc8210]; addss xmm11, [0.95 at 0x4bc8a28]
+constexpr char kSigRadarTraceSize[] = "F3 44 0F 59 1D 94 58 A0 03 F3 44 0F 58 1D A3 60 A0 03";
+// addss xmm11, [1.0 at 0x3f6c1c0]; mulss xmm11, [0.25 at 0x4092648]: (size + 1) / 4, a ped's 3 stays 1
+constexpr char kRadarTraceSizeOwn[] = "\xF3\x44\x0F\x58\x1D\x44\x98\xDA\x02\xF3\x44\x0F\x59\x1D\xC3\xFC\xEC\x02";
+
 constexpr uintptr_t kAnimGroupsRocket = 0x1251c18;
 constexpr char kSigAnimGroupsRocket[] = "48 85 C0 74 37";  // test rax, rax; je +0x37
 constexpr char kAnimGroupsRocketJump[] = "\xEB\x3A\x90";    // jmp 0x1251c54 (the jetpack test); nop

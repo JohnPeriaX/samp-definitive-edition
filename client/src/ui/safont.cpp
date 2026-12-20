@@ -657,7 +657,7 @@ void Queue::text(ImDrawList* dl, float x, float y, const std::string& raw, const
     texture_ = texture_of(s.font);
     uint32_t colour = s.colour;
     for (const Line& line : lines) {
-        if (s.outline > 0) {
+        if (s.outline != 0) {
             for (const auto& o : around) add(dl, {line.text, line.x + o[0], y + o[1], s, s.back_colour, true});
         } else if (s.shadow_x != 0 || s.shadow_y != 0) {
             add(dl, {line.text, line.x + s.shadow_x, y + s.shadow_y, s, s.back_colour, true});
