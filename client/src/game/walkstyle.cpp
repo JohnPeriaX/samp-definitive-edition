@@ -11,6 +11,7 @@
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/ped.h"
+#include "hooks.h"
 #include "log.h"
 
 namespace sampde::walkstyle {
@@ -76,6 +77,25 @@ void load() {
     SLOG("walkstyle: %zu skins with their own walk in peds.ide", g_groups.size());
 }
 
+// The game picks the local player's walk every frame (CPlayerPed::ProcessAnimGroups): CJ's, or one for its weapon.
+// Without UsePlayerPedAnims two jumps make it pick the skin's own, as SA-MP does; with it the game's code is back.
+void own_walks(bool on) {
+    static int state = -1;  // -1 not tried, 0 the game's code, 1 the jumps
+    if (state == (on ? 1 : 0)) return;
+    uint8_t* rocket = &mem::at<uint8_t>(off::kAnimGroupsRocket);
+    uint8_t* weapons = &mem::at<uint8_t>(off::kAnimGroupsWeapons);
+    bool ok;
+    if (on) {
+        ok = hooks::patch("walks: past the rocket launcher", rocket, off::kSigAnimGroupsRocket, off::kAnimGroupsRocketJump, 3) &&
+             hooks::patch("walks: the skin's own", weapons, off::kSigAnimGroupsWeapons, off::kAnimGroupsWeaponsJump, 3);
+    } else {
+        ok = hooks::patch("walks: the rocket launcher", rocket, "EB 3A 90 74 37", "\x48\x85\xC0", 3) &&
+             hooks::patch("walks: CJ's", weapons, "EB 5D 90 83 F8 02", "\x8D\x47\xFB", 3);
+    }
+    if (state < 0 || ok) SLOG("walkstyle: the local player walks %s: %s", on ? "its skin's way" : "CJ's way", ok ? "done" : "not done");
+    if (ok) state = on ? 1 : 0;
+}
+
 // The walks out of other files than ped.ifp: the file has to be there first.
 const char* file_of(const std::string& group) { return _stricmp(group.c_str(), "skate") == 0 ? "SKATE" : nullptr; }
 
@@ -85,6 +105,7 @@ void configure(bool cj_walk) {
     if (cj_walk != g_cj_walk) g_applied.clear();
     g_cj_walk = cj_walk;
     SLOG("walkstyle: %s", cj_walk ? "every skin walks like CJ (UsePlayerPedAnims)" : "every skin walks its own way");
+    own_walks(!cj_walk);
 }
 
 void respawned() { g_local_again_at = GetTickCount64() + kAfterSpawnMs; }

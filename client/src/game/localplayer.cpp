@@ -263,6 +263,16 @@ void hold_until_ground(uintptr_t me) {
         g_hold_at = p;
         g_hold_since = now;
         SLOG("localplayer: the world at %.1f %.1f %.1f is not loaded yet: the player waits", p.x, p.y, p.z);
+    } else {
+        // Held here, the ped only moves if something put it elsewhere: the server's SetPlayerPos, which comes a frame
+        // after its SetPlayerInterior. It waits there then; put back at the old place, the server's position was lost
+        // and an anticheat kicked for a teleport ("on foot", code 102).
+        const float dx = p.x - g_hold_at.x, dy = p.y - g_hold_at.y, dz = p.z - g_hold_at.z;
+        if (dx * dx + dy * dy + dz * dz > 2.0f * 2.0f) {
+            SLOG("localplayer: put at %.1f %.1f %.1f while waiting: it waits there", p.x, p.y, p.z);
+            g_hold_at = p;
+            g_hold_since = now;
+        }
     }
     if (ready || now - g_hold_since > kHoldAtMostMs) {
         g_holding = false;

@@ -60,7 +60,19 @@ struct Vehicle {
     uint64_t sync_us = 0;
     bool driven = false;
     bool fresh = false, first = false;
+
+    int32_t blip = -1;          // its marker on the radar
+    int blip_kind = 0;          // kNoMarker, kScanned or kObjective
 };
+
+// SA-MP's markers of vehicles (samp.dll CVehicle::ProcessMarkers): the server's objective gets a big yellow one, with the
+// arrow above it; every empty vehicle within 200 m a small faint blue square on the radar. Colours 1006 and 1004 of
+// samp.dll's radar colour table.
+constexpr int kNoMarker = 0, kScanned = 2, kObjective = 3;  // the second is also the blip's display (2 radar, 3 both)
+constexpr float kScannerDistance = 200.0f;
+constexpr uint32_t kScannedColour = 0x89A4C440;
+constexpr uint32_t kObjectiveColour = 0xE2C063FF;
+std::vector<int32_t> g_doomed_blips;
 
 net::ServerInfo g_server;
 std::map<int, Vehicle> g_vehicles;
@@ -76,11 +88,16 @@ Vehicle* get(int id) {
 }
 
 void remove(Vehicle& v) {
+    if (v.blip >= 0) g_doomed_blips.push_back(v.blip);
+    v.blip = -1;
+    v.blip_kind = kNoMarker;
     if (v.handle >= 0) g_doomed.push_back(v.handle);
     v.handle = -1;
 }
 
 void delete_doomed() {
+    for (const int32_t blip : g_doomed_blips) native::Command(0x0164).i(blip).run();  // remove_blip
+    g_doomed_blips.clear();
     for (const int32_t handle : g_doomed) {
         const uintptr_t c = car::from_handle(handle);
         if (!c) continue;
@@ -88,6 +105,35 @@ void delete_doomed() {
         native::Command(0x00A6).i(handle).run();  // delete_car
     }
     g_doomed.clear();
+}
+
+bool occupied(uintptr_t c) {
+    if (car::sitting(c, 0)) return true;
+    for (int seat = 1, seats = car::passenger_seats(c); seat <= seats; ++seat)
+        if (car::sitting(c, seat)) return true;
+    return false;
+}
+
+void mark(Vehicle& v, uintptr_t c, const Vec3* me_at) {
+    int want = kNoMarker;
+    if (v.params.objective == 1) {
+        want = kObjective;
+    } else if (me_at && !occupied(c)) {
+        const Vec3 p = car::position(c);
+        const float dx = p.x - me_at->x, dy = p.y - me_at->y, dz = p.z - me_at->z;
+        if (dx * dx + dy * dy + dz * dz < kScannerDistance * kScannerDistance) want = kScanned;
+    }
+    if (want == v.blip_kind) return;
+    if (v.blip >= 0) native::Command(0x0164).i(v.blip).run();  // remove_blip
+    v.blip = -1;
+    v.blip_kind = want;
+    if (want == kNoMarker) return;
+    native::Command add(0x0161);  // add_blip_for_car_old: car, colour, display
+    add.i(v.handle).i(1).i(want).out().run();
+    v.blip = add.out_int();
+    if (v.blip < 0) return;
+    native::Command(0x0165).i(v.blip).i(static_cast<int32_t>(want == kObjective ? kObjectiveColour : kScannedColour)).run();
+    if (want == kObjective) native::Command(0x0168).i(v.blip).i(3).run();  // change_blip_scale
 }
 
 // --- how a vehicle looks and works ------------------------------------------------------------
@@ -506,6 +552,9 @@ void update(bool in_world) {
         if (v.handle >= 0 && !c) {
             SLOG("vehicles: the game has removed vehicle %d", id);
             v.handle = -1;
+            if (v.blip >= 0) g_doomed_blips.push_back(v.blip);
+            v.blip = -1;
+            v.blip_kind = kNoMarker;
         }
         if (!c) {
             if (v.impossible || created) continue;
@@ -531,6 +580,8 @@ void update(bool in_world) {
             v.wreck_told = true;
             if (!v.driven) g_wrecks.push_back(id);  // otherwise its driver tells the server
         }
+        const Vec3 me_at = me ? ped::position(me) : Vec3{};
+        mark(v, c, me ? &me_at : nullptr);
     }
     if (me) check_ground(ped::position(me));
 }

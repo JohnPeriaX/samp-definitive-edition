@@ -479,6 +479,19 @@ constexpr uintptr_t kGtFocus[] = {0x110, 0x674, 0x690};  // offsets in UGameterf
 constexpr uintptr_t kGtFocusSize[] = {4, 0x14, 8};       // ...and how many bytes each
 constexpr uintptr_t kPlayerTimers[] = {0x572c0d4, 0x572bd54};  // 8 bytes each
 
+// CPlayerPed::ProcessAnimGroups (SA 0x6098f0, DE from 0x1251be0 in chunks), every frame: the player ped gets CJ's walk
+// (fat or muscular after the stats) or the walk of what it holds: rocket launcher, bat, chainsaw, two-handed gun,
+// jetpack. Only the second player of the two-player mode walks its model's way (a test of the ped type at +0x7e0).
+// The first jump goes past the rocket launcher test (to the jetpack), the second from behind the jetpack test to the
+// second player's way, with the flags of "test rax, rax" (zero) that "jne" there reads: every player ped walks its
+// skin's way then, weapons or not, as in SA-MP without UsePlayerPedAnims.
+constexpr uintptr_t kAnimGroupsRocket = 0x1251c18;
+constexpr char kSigAnimGroupsRocket[] = "48 85 C0 74 37";  // test rax, rax; je +0x37
+constexpr char kAnimGroupsRocketJump[] = "\xEB\x3A\x90";    // jmp 0x1251c54 (the jetpack test); nop
+constexpr uintptr_t kAnimGroupsWeapons = 0x1251c6f;
+constexpr char kSigAnimGroupsWeapons[] = "8D 47 FB 83 F8 02";  // lea eax, [rdi - 5]; cmp eax, 2
+constexpr char kAnimGroupsWeaponsJump[] = "\xEB\x5D\x90";   // jmp 0x1251cce (mov r9d, 0x36; jne; the model's group)
+
 constexpr uintptr_t kFnGetAnimationBlock = 0xff0fa0;  // CAnimManager::GetAnimationBlock(name), null = none
 
 }  // namespace sampde::off

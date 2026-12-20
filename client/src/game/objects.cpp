@@ -42,7 +42,7 @@ struct Object {
     bool moving = false, turning = false;
     Vec3 from, to, rot_from, rot_to;
     float seconds = 0;
-    ULONGLONG start = 0;
+    double start = 0;  // ms, precise_ms()
 
     int32_t handle = -1;
     bool asked = false, missing = false, placed = true, attached = false;
@@ -147,9 +147,18 @@ float length(const Vec3& a, const Vec3& b) {
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
+// GetTickCount64 goes in steps of 15.6 ms: a moving object stood still in one frame and jumped in the next.
+double precise_ms() {
+    static LARGE_INTEGER frequency{};
+    if (!frequency.QuadPart) QueryPerformanceFrequency(&frequency);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return static_cast<double>(now.QuadPart) * 1000.0 / static_cast<double>(frequency.QuadPart);
+}
+
 // Where a moving object is now; false once it has arrived.
-bool step(Object& o, ULONGLONG now) {
-    const float t = o.seconds > 0 ? std::min(1.0f, static_cast<float>(now - o.start) / 1000.0f / o.seconds) : 1.0f;
+bool step(Object& o) {
+    const float t = o.seconds > 0 ? std::min(1.0f, static_cast<float>((precise_ms() - o.start) / 1000.0) / o.seconds) : 1.0f;
     o.pos = lerp(o.from, o.to, t);
     if (o.turning) o.rot = lerp(o.rot_from, o.rot_to, t);
     return t < 1.0f;
@@ -277,7 +286,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
             o.turning = m.rot.x > kKeepRotation && m.rot.y > kKeepRotation && m.rot.z > kKeepRotation;
             o.rot_from = o.rot;
             o.rot_to = o.turning ? vec(m.rot) : o.rot;
-            o.start = GetTickCount64();
+            o.start = precise_ms();
             o.moving = true;
         }
         return true;
@@ -287,7 +296,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         if (!m.read(in)) return true;
         auto it = g_objects.find(m.id);
         if (it != g_objects.end() && it->second.moving) {
-            step(it->second, GetTickCount64());
+            step(it->second);
             it->second.moving = false;
             it->second.placed = false;
         }
@@ -391,7 +400,7 @@ void update(bool) {
         const bool on_something = o.vehicle != msg::kNobody || o.player != msg::kNobody || o.base != msg::kNobody;
         if (!on_something) {  // in its place first: how it lies says where its texts go
             if (o.moving) {
-                o.moving = step(o, now);
+                o.moving = step(o);
                 o.placed = false;
             }
             if (!o.placed) {
