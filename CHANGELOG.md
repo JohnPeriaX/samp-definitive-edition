@@ -3,6 +3,12 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.61](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.61) - 2026-12-21
+
+- **No slow motion** while you choose a weapon or a radio station: online the time runs for everybody.
+- **Helicopters of other players can be heard.** Their rotor and engine were silent.
+- **Removed objects really go.** Things that stand on the map in many copies (fences, trees, lamps, rubbish) were left where the server had removed them.
+
 ## [0.60](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.60) - 2026-12-21
 
 - **The characters of the story as skins**, with the Definitive Edition's own models: 1–4, 6, 8, 42, 65, 86, 119, 149, 265–273 and 289 (The Truth, Maccer, Andre, Big Bear, Emmet, the janitor, Jethro, Kendl, Ryder, Sindacco, Big Smoke, Tenpenny, Pulaski, Hernandez, Dwayne, Sweet, Forelli, T-Bone, Zero). Before, players with them got a plain skin and actors were not shown at all.

@@ -91,16 +91,20 @@ uintptr_t function_of(uintptr_t cls, const char* name) {
     return found;
 }
 
+// Unreal counts to the end of the last parameter, the C++ struct of them also has the padding after it, up to its
+// alignment: 153 and 160 when a bool comes last.
+bool size_fits(uint16_t size, uint16_t params_size) {
+    bool fits = size == params_size;
+    for (uint16_t to = 2; to <= 16 && !fits; to *= 2) fits = static_cast<uint16_t>((size + to - 1) / to * to) == params_size;
+    return fits;
+}
+
 bool call(uintptr_t object, const char* function, void* params, uint16_t params_size) {
     if (g_broken || !object) return false;
     const uintptr_t fn = function_of(class_of(object), function);
     if (!fn) return false;
     const uint16_t size = mem::field<uint16_t>(fn, off::kUeFunctionParamsSize);
-    // Unreal counts to the end of the last parameter, the C++ struct of them also has the padding after it, up to its
-    // alignment: 153 and 160 when a bool comes last.
-    bool fits = size == params_size;
-    for (uint16_t to = 2; to <= 16 && !fits; to *= 2) fits = static_cast<uint16_t>((size + to - 1) / to * to) == params_size;
-    if (!fits) {
+    if (!size_fits(size, params_size)) {
         static std::set<std::string> told;
         if (told.size() < 40 && told.insert(function).second)
             SLOG("ue: %s takes %u bytes, not %u: not called", function, size, params_size);
@@ -119,6 +123,11 @@ bool call(uintptr_t object, const char* function, void* params, uint16_t params_
 uint16_t params_size(uintptr_t object, const char* function) {
     const uintptr_t fn = object && !g_broken ? function_of(class_of(object), function) : 0;
     return fn ? mem::field<uint16_t>(fn, off::kUeFunctionParamsSize) : 0;
+}
+
+bool takes(uintptr_t object, const char* function, uint16_t size) {
+    const uint16_t runtime = params_size(object, function);
+    return runtime && size_fits(runtime, size);
 }
 
 int32_t index_of(uintptr_t object) { return object ? mem::field<int32_t>(object, 0xC) : -1; }  // UObjectBase

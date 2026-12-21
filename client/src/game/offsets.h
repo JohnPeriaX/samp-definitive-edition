@@ -187,7 +187,8 @@ constexpr uintptr_t kVehicleDoorLock = 0x7ec;    // int32: 1 = open, 2 = locked
 constexpr uintptr_t kVehicleHorn = 0x80c;        // int32: sounds while it is not 0
 constexpr uintptr_t kVehicleKind = 0x894;        // int32, car::Kind
 constexpr uintptr_t kPlaneGearUp = 0xd54;        // float, 1 = retracted
-constexpr int kStatusWrecked = 5;                // kEntityStatus >> 3
+constexpr int kStatusPhysics = 3;                // kEntityStatus >> 3: drives by itself, like the traffic
+constexpr int kStatusWrecked = 5;
 // CHeli's own ProcessControl part (vtable 0x268, 0x13b1db0) stops its engine and slows its rotor unless the status is
 // player (0), physics (3) or heli (8) and bit 3 of these flags is clear.
 constexpr uintptr_t kHeliFlags = 0xd10;           // uint8
@@ -411,6 +412,12 @@ constexpr uintptr_t kFnActionHeld = 0xbe5710;    // bool(int action, float* valu
 
 // Timer
 constexpr uintptr_t kTimeStep = 0x523a2d8;       // float: frame time in 1/50 s
+constexpr uintptr_t kTimeScale = 0x523a2dc;      // float: the speed of the game, 1 = normal
+// CTimer::Update runs the game at a tenth of its speed while the wheel of the weapons or of the radio is open:
+// mulss xmm7, 0.1
+constexpr uintptr_t kWheelSlowMotion = 0x1186a2a;
+constexpr char kSigWheelSlowMotion[] = "F3 0F 59 3D 1E 19 A4 03";
+constexpr uint8_t kNop8[8] = {0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00};
 constexpr uintptr_t kTimeMs = 0x523a458;         // uint32
 constexpr uintptr_t kFrameCounter = 0x523a39c;   // uint32
 

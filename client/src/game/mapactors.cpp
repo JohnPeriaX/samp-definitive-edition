@@ -424,9 +424,9 @@ static_assert(sizeof(NearCall) == 40);
 bool copies_known(uintptr_t component) {
     static int known = -1;
     if (known < 0) {
-        known = ue::params_size(component, "GetInstanceTransform") == sizeof(TransformCall) &&
-                ue::params_size(component, "UpdateInstanceTransform") == sizeof(TransformCall) &&
-                ue::params_size(component, "GetInstancesOverlappingSphere") == sizeof(NearCall);
+        known = ue::takes(component, "GetInstanceTransform", sizeof(TransformCall)) &&
+                ue::takes(component, "UpdateInstanceTransform", sizeof(TransformCall)) &&
+                ue::takes(component, "GetInstancesOverlappingSphere", sizeof(NearCall));
         if (!known) SLOG("buildings: instanced meshes have other functions here: their copies are left");
     }
     return known == 1;

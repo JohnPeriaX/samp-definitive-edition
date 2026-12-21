@@ -790,6 +790,8 @@ void quiet_stopped_engine(uintptr_t audio, uintptr_t vehicle) {
 // The game takes every vehicle with a player at the wheel for the one its own player drives: the engine goes into the
 // only place for that and the radio comes on. A dozen of them throw each other out all the time, and the sound
 // stutters. With a passer-by at the wheel they sound like the traffic does.
+// And as samp.dll does it, the vehicle is one that drives itself meanwhile (STATUS_PHYSICS): only those have the
+// sound of a helicopter's rotor and engine; the others want the one place of the player's own.
 void __fastcall hk_vehicle_audio(uintptr_t audio) {
     const uintptr_t vehicle = field<uintptr_t>(audio, off::kVehicleAudioOwner);
     // An engine the server has stopped is silent, as in SA-MP: the game starts it again now and then (getting in,
@@ -807,8 +809,12 @@ void __fastcall hk_vehicle_audio(uintptr_t audio) {
         return;
     }
     const uint32_t type = field<uint32_t>(driver, off::kPedType);
+    uint8_t& state = field<uint8_t>(vehicle, off::kEntityStatus);
+    const uint8_t was = state;
     field<uint32_t>(driver, off::kPedType) = off::kPedTypeCivilian;
+    if (was >> 3 != off::kStatusWrecked) state = static_cast<uint8_t>((was & 7) | off::kStatusPhysics << 3);
     o_vehicle_audio(audio);
+    if (was >> 3 != off::kStatusWrecked) state = was;
     field<uint32_t>(driver, off::kPedType) = type;
 }
 

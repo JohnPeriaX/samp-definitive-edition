@@ -47,6 +47,8 @@ uintptr_t function_of(uintptr_t cls, const char* name);  // the UFunction, also 
 // A fault turns all calls off.
 bool call(uintptr_t object, const char* function, void* params, uint16_t params_size);
 uint16_t params_size(uintptr_t object, const char* function);  // 0: no such function
+// The function is there and `params_size` is the size of the C++ struct of its parameters: what call() takes.
+bool takes(uintptr_t object, const char* function, uint16_t params_size);
 
 // Unreal's own types as functions take and give them.
 struct Name {

@@ -62,6 +62,9 @@ void remove() {
         void* original = nullptr;
         hooks::attach(u.name, &mem::at<uint8_t>(u.rva), u.signature, reinterpret_cast<void*>(&nothing), &original);
     }
+    // Online the time runs for everybody: choosing a weapon or a radio station does not slow the game down.
+    hooks::patch("wheels: no slow motion", &mem::at<uint8_t>(off::kWheelSlowMotion), off::kSigWheelSlowMotion,
+                 off::kNop8, sizeof(off::kNop8));
     hooks::attach("CAEGlobalWeaponAudioEntity::ServiceAmbientGunFire", &mem::at<uint8_t>(off::kFnAmbientNoise),
                   off::kSigAmbientNoise, reinterpret_cast<void*>(&hk_ambient_noise),
                   reinterpret_cast<void**>(&o_ambient_noise));
