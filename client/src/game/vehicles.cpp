@@ -197,12 +197,33 @@ void apply_params(Vehicle& v, uintptr_t c) {
     }
 }
 
+// What keep_engine wants, by the vehicle's slot in the pool: the sound of a vehicle asks for it (engine_wish).
+constexpr int32_t kWishSlots = 4096;
+struct EngineWish {
+    int32_t handle = -1;
+    int8_t engine = -1;
+    uint16_t insisted = 0;  // frames in a row the game had started it again
+};
+EngineWish g_wishes[kWishSlots];
+
 // The engine starts and stops by itself when somebody gets in or out, so this has to insist.
-void keep_engine(const Vehicle& v, uintptr_t c) {
+void keep_engine(const Vehicle& v, uintptr_t c, int id) {
     int wanted = v.params.engine == 0 || v.params.engine == 1 ? v.params.engine : g_server.manual_engine ? 0 : -1;
     if (wanted < 0 && v.driven) wanted = 1;
-    if (wanted < 0 || car::wrecked(c) || car::engine(c) == (wanted == 1)) return;
+    const int32_t slot = v.handle >> 8;
+    EngineWish* wish = slot >= 0 && slot < kWishSlots ? &g_wishes[slot] : nullptr;
+    if (wish) {
+        if (wish->handle != v.handle) *wish = EngineWish{v.handle};
+        wish->engine = static_cast<int8_t>(wanted);
+    }
+    if (wanted < 0 || car::wrecked(c) || car::engine(c) == (wanted == 1)) {
+        if (wish) wish->insisted = 0;
+        return;
+    }
     native::Command(0x0918).i(v.handle).i(wanted).run();  // set_car_engine_on
+    if (wish && ++wish->insisted == 30)
+        SLOG("vehicles: the game turns the engine of vehicle %d (model %d) %s again every frame, the server wants it %s", id,
+             car::model(c), wanted ? "off" : "on", wanted ? "on" : "off");
 }
 
 void queue_component(Vehicle& v, int component, bool add) {
@@ -420,6 +441,7 @@ void reset() {
     for (auto& [id, v] : g_vehicles) remove(v);
     g_vehicles.clear();
     g_wrecks.clear();
+    for (EngineWish& w : g_wishes) w = EngineWish{};
 }
 
 bool on_rpc(uint8_t id, net::BitStream in) {
@@ -607,7 +629,7 @@ void update(bool in_world) {
         }
         if (v.changes) apply_changes(v, c);
         work_on_components(v, c, id);
-        keep_engine(v, c);
+        keep_engine(v, c, id);
         const bool ours = me && car::sitting(c, 0) == me;
         // Like in SA-MP only the driver's game knows what happens to a vehicle. Here the others are out of harm.
         const int proof = ours ? 0 : 1;
@@ -637,6 +659,13 @@ uintptr_t find(int id) {
 }
 
 bool known(int id) { return get(id) != nullptr; }
+
+int engine_wish(uintptr_t vehicle) {
+    const int32_t handle = vehicle ? car::handle_of(vehicle) : -1;
+    const int32_t slot = handle >> 8;
+    if (handle < 0 || slot >= kWishSlots || g_wishes[slot].handle != handle) return -1;
+    return g_wishes[slot].engine;
+}
 
 int id_of(uintptr_t vehicle) {
     const int32_t handle = vehicle ? car::handle_of(vehicle) : -1;

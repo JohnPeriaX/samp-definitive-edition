@@ -4,6 +4,7 @@
 // the picture is shown. Works on the game's own audio session in Windows, so nothing of the game is touched.
 namespace sampde::audio {
 
-void install();  // once, at start
+void install();       // once, at start
+void in_the_world();  // the player is in the world: the game may be heard a moment later
 
 }  // namespace sampde::audio

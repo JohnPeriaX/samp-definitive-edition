@@ -191,7 +191,10 @@ bool make_pipeline() {
     bd.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
     bd.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
     bd.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-    bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    // The alpha the way samp.dll's raster gets it: Direct3D 9 blends it by the same factors as the colour, so a
+    // see-through part over the clear background leaves its alpha squared. The enter marker's faint rim (alpha 34)
+    // nearly vanishes there; added up as straight alpha it was a dim square around the picture.
+    bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_SRC_ALPHA;
     bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
     bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
     ok = ok && SUCCEEDED(g_device->CreateBlendState(&bd, &g_p.blend));

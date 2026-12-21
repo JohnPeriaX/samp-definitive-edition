@@ -495,8 +495,9 @@ constexpr char kRadarTraceAlphaOwn[] = "\x44\x88\x5C\x24\x53";  // mov byte ptr 
 constexpr uintptr_t kRadarTraceSize = 0x11c2973;
 // mulss xmm11, [0.05 at 0x4bc8210]; addss xmm11, [0.95 at 0x4bc8a28]
 constexpr char kSigRadarTraceSize[] = "F3 44 0F 59 1D 94 58 A0 03 F3 44 0F 58 1D A3 60 A0 03";
-// addss xmm11, [1.0 at 0x3f6c1c0]; mulss xmm11, [0.25 at 0x4092648]: (size + 1) / 4, a ped's 3 stays 1
-constexpr char kRadarTraceSizeOwn[] = "\xF3\x44\x0F\x58\x1D\x44\x98\xDA\x02\xF3\x44\x0F\x59\x1D\xC3\xFC\xEC\x02";
+// mulss xmm11, [1/3 at 0x3f6ccc0]; a 9-byte nop: size / 3, a ped's 3 stays 1, a vehicle's 1 is a third, as SA-MP's
+// tiny squares (SA: a square of size + 1 around one of size)
+constexpr char kRadarTraceSizeOwn[] = "\xF3\x44\x0F\x59\x1D\x44\xA3\xDA\x02\x66\x0F\x1F\x84\x00\x00\x00\x00\x00";
 
 constexpr uintptr_t kAnimGroupsRocket = 0x1251c18;
 constexpr char kSigAnimGroupsRocket[] = "48 85 C0 74 37";  // test rax, rax; je +0x37

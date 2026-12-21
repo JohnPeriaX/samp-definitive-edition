@@ -3,9 +3,11 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -505,13 +507,33 @@ void push_texts(runmesh::Mesh& mesh, uint64_t sections, const Facing& facing) {
         if (two_faced) {
             for (size_t v = half + 1; v < count; ++v) s.vertices[v] = s.vertices[half];
         }
+        // Such a plate lying down, its two faces in one place (both windings of the same corners): the face turned
+        // down goes up with the other one, to the same place. Moved apart (one up, one down) the lower one's letters
+        // showed through the clear parts of the upper one, a second text a few pixels off (a box's faces stay apart).
+        std::vector<char> lift;
+        if (two_faced) {
+            lift.assign(half, 0);
+            std::map<std::array<float, 3>, std::vector<size_t>> corners;
+            for (size_t v = 0; v < half; ++v) corners[{s.vertices[v].x, s.vertices[v].y, s.vertices[v].z}].push_back(v);
+            for (size_t v = 0; v < half; ++v) {
+                const runmesh::Vector& n = s.normals[v];
+                if (n.x * facing.x - n.y * facing.y + n.z * facing.z >= -0.7f) continue;
+                for (const size_t u : corners[{s.vertices[v].x, s.vertices[v].y, s.vertices[v].z}]) {
+                    const runmesh::Vector& m = s.normals[u];
+                    if (n.x * m.x + n.y * m.y + n.z * m.z < -0.99f) {
+                        lift[v] = 1;
+                        break;
+                    }
+                }
+            }
+        }
         for (size_t v = 0; v < (twins ? half : count); ++v) {
             runmesh::Vector n = s.normals[v];  // SA's (x, -y, z)
             const float world_z = n.x * facing.x - n.y * facing.y + n.z * facing.z;
             float out = kTextOut;
             if (world_z > 0.7f) {
                 out = kTextUp;  // on a floor
-            } else if (world_z < -0.7f && twins && !two_faced) {  // a sign of two sides lying on its face: up all the same
+            } else if (world_z < -0.7f && twins && (!two_faced || lift[v])) {  // a sign of two sides lying: up all the same
                 n = {-n.x, -n.y, -n.z};
                 out = kTextUp;
             }

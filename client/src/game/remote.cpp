@@ -16,6 +16,7 @@
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/ped.h"
+#include "game/vehicles.h"
 #include "hooks.h"
 #include "log.h"
 #include "net/clock.h"
@@ -656,6 +657,14 @@ uint64_t __fastcall hk_crouch_bones(uintptr_t anim, uintptr_t bones, float blend
 // stutters. With a passer-by at the wheel they sound like the traffic does.
 void __fastcall hk_vehicle_audio(uintptr_t audio) {
     const uintptr_t vehicle = field<uintptr_t>(audio, off::kVehicleAudioOwner);
+    // An engine the server has stopped is silent, as in SA-MP: the game starts it again now and then (getting in,
+    // its own driving), and its sound would run on till the next frame of ours took it back. Off before the sound.
+    if (vehicle && car::engine(vehicle) && vehicles::engine_wish(vehicle) == 0) {
+        field<uint8_t>(vehicle, off::kVehicleEngine) &= static_cast<uint8_t>(~0x10);
+        static int told = 0;
+        if (told < 20 && ++told) SLOG("remote: vehicle %d had its engine running against the server: off before its sound",
+                                      vehicles::id_of(vehicle));
+    }
     const uintptr_t driver = vehicle ? field<uintptr_t>(vehicle, off::kVehicleDriver) : 0;
     if (!driver || driver == ped::local() || field<uint32_t>(driver, off::kPedType) > 1) {
         o_vehicle_audio(audio);

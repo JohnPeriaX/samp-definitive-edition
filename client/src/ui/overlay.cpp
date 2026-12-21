@@ -456,6 +456,8 @@ bool install(HMODULE self) {
 
 bool active() { return g_active; }
 
+ID3D11Device* device() { return g_device; }
+
 void set_hud_visible(bool visible) { g_hud_visible = visible; }
 
 bool hud_visible() { return g_hud_visible; }

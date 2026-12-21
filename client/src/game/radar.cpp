@@ -66,9 +66,9 @@ void remove_blip(int32_t& blip) {
 }
 
 // A blip at a place: a sprite (0 = the plain square, coloured), seen from anywhere or only nearby.
-int32_t coord_blip(const msg::Vec& p, int sprite, bool anywhere, bool sphere = false) {
-    const uint16_t op = sphere ? 0x04CE : anywhere ? 0x02A8 : 0x0570;  // without sphere / sprite blip / short range one
-    native::Command c(op);
+// 04CE: a blip for a place, without SA's contact point sphere
+int32_t coord_blip(const msg::Vec& p, int sprite) {
+    native::Command c(0x04CE);
     c.f(p.x).f(p.y).f(p.z).i(sprite).out();
     c.run();
     return c.out_int();
@@ -79,10 +79,19 @@ void set_colour(int32_t blip, uint32_t colour) {
 }
 
 void make_icon(Icon& i) {
-    // MAPICON_LOCAL 0 and LOCAL_CHECKPOINT 2 show only near the player, GLOBAL 1 and GLOBAL_CHECKPOINT 3 always.
-    const bool anywhere = i.style == 1 || i.style == 3;
-    i.blip = coord_blip(i.pos, i.type, anywhere);
-    if (i.type == 0) set_colour(i.blip, i.colour);
+    // As samp.dll's CreateRadarMarkerIcon (0x1009c350): MAPICON_LOCAL 0 (and any other) 04CE, GLOBAL 1 02A8,
+    // LOCAL_CHECKPOINT 2 0570, GLOBAL_CHECKPOINT 3 02A7. 0570 and 02A7 are SA's contact points, with the red sphere in
+    // the world: a local icon made with 0570 put a glowing red cylinder at every house. A plain square (type 0) gets
+    // its colour and scale 3, 2 for the game's own colours (below 1004).
+    static const uint16_t kOps[4] = {0x04CE, 0x02A8, 0x0570, 0x02A7};
+    native::Command c(i.style >= 1 && i.style <= 3 ? kOps[i.style] : 0x04CE);
+    c.f(i.pos.x).f(i.pos.y).f(i.pos.z).i(i.type).out();
+    c.run();
+    i.blip = c.out_int();
+    if (i.type == 0 && i.blip >= 0) {
+        set_colour(i.blip, i.colour);
+        native::Command(0x0168).i(i.blip).i(i.colour >= 1004u ? 3 : 2).run();  // change_blip_scale
+    }
 }
 
 void make_checkpoint(Checkpoint& c, bool race) {
@@ -92,7 +101,7 @@ void make_checkpoint(Checkpoint& c, bool race) {
         make.run();
         c.handle = make.out_int();
     }
-    c.blip = coord_blip(c.pos, 0, true, true);
+    c.blip = coord_blip(c.pos, 0);
     set_colour(c.blip, kBlipRed);
 }
 
@@ -304,7 +313,7 @@ void run(const std::vector<Player>& players, int32_t me, const ped::Vec3& me_at)
                 m.blip = make.out_int();
                 if (m.blip >= 0) native::Command(0x018B).i(m.blip).i(kDisplayBlipOnly).run();  // change_blip_display
             } else {
-                m.blip = coord_blip({m.x, m.y, m.z}, 0, true, true);
+                m.blip = coord_blip({m.x, m.y, m.z}, 0);
             }
             set_colour(m.blip, m.colour);
         }

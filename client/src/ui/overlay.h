@@ -6,6 +6,7 @@
 
 struct ImDrawList;
 struct ImFont;
+struct ID3D11Device;
 struct ID3D11ShaderResourceView;
 
 // Draws our UI over the game: hooks IDXGISwapChain::Present and renders with Dear ImGui.
@@ -40,6 +41,9 @@ bool install(HMODULE self);
 
 // True once frames are being drawn; until then callers use their fallbacks.
 bool active();
+
+// The game's Direct3D device the overlay draws with, nullptr before the first frame. Render thread.
+ID3D11Device* device();
 
 // False while the game's own menu is on the screen: then nothing of ours is drawn over it or takes its input.
 void set_hud_visible(bool visible);

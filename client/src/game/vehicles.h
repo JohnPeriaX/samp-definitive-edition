@@ -28,6 +28,8 @@ void update(bool in_world);
 uintptr_t find(int id);       // CVehicle*, 0 = it is not in the world now
 bool known(int id);           // the server has it here, even if it is still loading
 int id_of(uintptr_t vehicle);  // -1 = not one of the server's
+// What the server wants of the vehicle's engine: 1 running, 0 off, -1 the game's say. Cheap, any time.
+int engine_wish(uintptr_t vehicle);
 bool place(int id, ped::Vec3& where);
 uintptr_t nearest(const ped::Vec3& to, float within);  // 0 = none
 

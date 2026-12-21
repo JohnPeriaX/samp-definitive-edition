@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "audio.h"
 #include "config.h"
 #include "crashlog.h"
 #include "debuglog.h"
@@ -1096,6 +1097,7 @@ void tick() {
         orders::spawned(g_spawn_info);
         g_session->notify_spawned();
         SLOG("online: the player is in the world");
+        audio::in_the_world();
     }
     pump_commands();
     if (!native_players()) update_remotes(g_spawn == SpawnState::Done);

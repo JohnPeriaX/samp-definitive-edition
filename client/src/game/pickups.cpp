@@ -3,10 +3,8 @@
 #include <windows.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <map>
-#include <set>
 #include <vector>
 
 #include "game/gamefiles.h"
@@ -181,78 +179,6 @@ int put_out_red_lights(uintptr_t actor) {
     return red;
 }
 
-// Lights near the server's pickups that the pickup actors do not own: a red one lit a door up where SA-MP showed the
-// pickup alone. A pass over Unreal's objects every few seconds, a slice of them a frame; each light seen is told once.
-constexpr int32_t kScanPerFrame = 20000;
-constexpr ULONGLONG kScanEveryMs = 3000;
-constexpr float kScanReach = 300.0f;  // centimetres around a pickup
-int32_t g_scan_at = -1;               // the next object of the pass running, -1 = none
-ULONGLONG g_scan_started = 0;
-uintptr_t g_light_kinds[3] = {};      // point, spot and rect light components
-std::vector<std::array<float, 3>> g_scan_near;
-
-void look_at_light(uintptr_t light) {
-    float colour[4] = {};
-    if (!ue::call(light, "GetLightColor", colour, sizeof(colour))) return;
-    const bool red = reddish(colour);
-    static std::set<uintptr_t> told;
-    if (told.size() < 300 && told.insert(light).second) {
-        const uintptr_t owner = ue::outer_of(light);
-        SLOG("pickups: light %s (%s) of %s (%s) near a pickup, colour %.2f %.2f %.2f%s", ue::name_of(light).c_str(),
-             ue::name_of(ue::class_of(light)).c_str(), owner ? ue::name_of(owner).c_str() : "-",
-             owner ? ue::name_of(ue::class_of(owner)).c_str() : "-", colour[0], colour[1], colour[2],
-             red ? ": red, put out" : "");
-    }
-    if (red) put_out(light);
-}
-
-void scan_lights(ULONGLONG now) {
-    if (!g_light_class || !ue::ready()) return;
-    if (g_scan_at < 0) {
-        if (now - g_scan_started < kScanEveryMs) return;
-        g_scan_started = now;
-        if (!g_light_kinds[0]) {
-            g_light_kinds[0] = ue::find_class("PointLightComponent");
-            g_light_kinds[1] = ue::find_class("SpotLightComponent");
-            g_light_kinds[2] = ue::find_class("RectLightComponent");
-        }
-        g_scan_near.clear();
-        for (const auto& [id, p] : g_pickups)
-            if (p.handle >= 0) g_scan_near.push_back({p.pos.x * 100.0f, -p.pos.y * 100.0f, p.pos.z * 100.0f});
-        if (g_scan_near.empty()) return;
-        g_scan_at = 0;
-    }
-    const uintptr_t chunks = mem::at<uintptr_t>(off::kUeObjects);
-    const int32_t count = mem::at<int32_t>(off::kUeObjectCount);
-    if (!chunks) {
-        g_scan_at = -1;
-        return;
-    }
-    const int32_t end = std::min(count, g_scan_at + kScanPerFrame);
-    for (int32_t i = g_scan_at; i < end; ++i) {
-        const uintptr_t chunk = reinterpret_cast<const uintptr_t*>(chunks)[i >> 16];
-        if (!chunk) {
-            i |= 0xffff;
-            continue;
-        }
-        const uintptr_t item = chunk + static_cast<uintptr_t>(i & 0xffff) * off::kUeObjectItemSize;
-        const uintptr_t object = mem::field<uintptr_t>(item, 0);
-        if (!object || (mem::field<uint32_t>(item, off::kUeItemFlags) & off::kUeItemDying)) continue;
-        const uintptr_t cls = ue::class_of(object);
-        if (!cls || (cls != g_light_kinds[0] && cls != g_light_kinds[1] && cls != g_light_kinds[2])) continue;
-        if (mem::field<uint32_t>(object, off::kUeObjectFlags) & off::kUeObjectNotLive) continue;
-        const float* t = reinterpret_cast<const float*>(object + off::kUeComponentToWorld + off::kUeTranslation);
-        for (const auto& q : g_scan_near) {
-            const float dx = t[0] - q[0], dy = t[1] - q[1], dz = t[2] - q[2];
-            if (dx * dx + dy * dy < kScanReach * kScanReach && std::fabs(dz) < kScanReach) {
-                look_at_light(object);
-                break;
-            }
-        }
-    }
-    g_scan_at = end >= count ? -1 : end;
-}
-
 // Hangs SA-MP's mesh on what the game shows, every time it shows something new.
 void dress(int id, Pickup& p) {
     static const std::map<int, msg::ObjectMaterial> kNone;
@@ -315,7 +241,6 @@ void update(net::Session& session) {
         g_lights_at = now;
         if (!g_light_class) g_light_class = ue::find_class("LightComponent");
     }
-    scan_lights(now);
     int red = 0;
     const bool run = ++g_frames >= kFramesPerRun;
     if (run) g_frames = 0;
