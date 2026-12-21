@@ -363,6 +363,29 @@ constexpr uintptr_t kModelRefs = 0x22;           // int16
 constexpr uintptr_t kFnUppercaseKey = 0x1150f20;  // uint32 CKeyGen::GetUppercaseKey(const char*)
 constexpr char kSigUppercaseKey[] = "48 89 5C 24 20 55 56 57 48 8B EC 48 83 EC 40 0F B6 01";
 
+// The models of peds (CPedModelInfo). LoadPedObject makes one from a line of peds.ide in the next free place of a store;
+// peds.ide fills 276 of the 278.
+constexpr uintptr_t kFnLoadPed = 0x1134d80;     // int LoadPedObject(const char* line)
+constexpr char kSigLoadPed[] = "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 56 41 57 48 8D AC 24 40 FF FF FF";
+constexpr uintptr_t kPedModelCount = 0x560cbf0;  // int32
+constexpr uintptr_t kPedModels = 0x560cbf8;      // the store
+constexpr int kPedModelMost = 278;
+constexpr size_t kPedModelSize = 0x98;
+
+// What is streamed, one entry per model id: { its entry in the model table, int16 next, previous, uint8 flags, state }.
+constexpr uintptr_t kStreamed = 0x5297f90;
+constexpr size_t kStreamedSize = 0x10;
+constexpr size_t kStreamedState = 0xd;  // 0 = not there
+
+// CStreaming::RequestModel (0x1288560) takes a model's Unreal asset from GTASA_ModelData, entry [id]. An empty entry of
+// 300..319 or 290..299 is replaced by the one with the model's name; any other is "missing". With the patch the name
+// counts for 1..319: lea eax, [r15 - 1]; cmp eax, 318; ja <missing>; nops up to the search by the name.
+constexpr uintptr_t kBodyByName = 0x1288913;
+constexpr char kSigBodyByName[] = "41 8D 87 D4 FE FF FF 83 F8 13 76 10 41 8D 87 DE FE FF FF 83 F8 09 0F 87 C6 01 00 00";
+constexpr uint8_t kBodyByNameUpTo319[28] = {0x41, 0x8D, 0x47, 0xFF, 0x3D, 0x3E, 0x01, 0x00, 0x00, 0x0F,
+                                            0x87, 0xD3, 0x01, 0x00, 0x00, 0x90, 0x90, 0x90, 0x90, 0x90,
+                                            0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
+
 // Camera
 constexpr uintptr_t kCamera = 0x53e23d0;             // TheCamera
 constexpr uintptr_t kCurrentArea = 0x572b450;        // int32 CGame::currArea: the interior drawn, command 04BB

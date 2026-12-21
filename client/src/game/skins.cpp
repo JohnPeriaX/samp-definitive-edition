@@ -1,7 +1,6 @@
 #include "game/skins.h"
 
 #include <cstring>
-#include <iterator>
 #include <map>
 #include <set>
 
@@ -9,22 +8,22 @@
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/pakindex.h"
+#include "game/pedmodels.h"
 #include "hooks.h"
 #include "log.h"
+#include "skinlist.h"
 
 namespace sampde::skins {
 namespace {
 
-constexpr int kFirstSpecial = 290;
-constexpr const char* kSpecial[] = {"rose",   "paul",  "cesar",   "ogloc", "wuzimu",
-                                    "torino", "jizzy", "maddogg", "cat",   "claude"};
-static_assert(std::size(kSpecial) == 10);
-
 using KeyFn = uint32_t(__fastcall*)(const char* name);
 
 // Skins SA-MP has and this game has not, as the nearest one it has: the police of 0.3.7 as this game's police (the
-// women as the men of the same force), the desert sheriff as the country sheriff.
+// women as the men of the same force), the desert sheriff as the country sheriff, and those of the story without a body
+// here as the ped that looks most like them. 74 is no skin of SA-MP either: there it is CJ.
 const std::map<int, int> kLike = {
+    {5, 4}, {208, 118}, {299, 125},                              // bb -> bbthin, suzie -> triadb, claude -> vmaff2
+    {74, 0},
     {288, 283},                                                  // dsher -> csher
     {300, 280}, {301, 281}, {302, 282}, {303, 280}, {304, 280},  // lapdna sfpdna lvpdna lapdpc lapdpd
     {305, 282}, {306, 280}, {307, 282}, {308, 274}, {309, 282},  // lvpdpc wfyclpd vbfycpd wfyclem wfycllv
@@ -32,7 +31,7 @@ const std::map<int, int> kLike = {
 };
 
 // Peds of this build without a body, for the time before the pak index is read.
-constexpr const char* kNoBody[] = {"dsher", "ogloc", "maddogg", "claude"};
+constexpr const char* kNoBody[] = {"dsher", "bb", "suzie", "claude"};
 
 std::set<int> g_failed;
 std::map<int, bool> g_body;  // known answers of has_body, once the pak index is read
@@ -64,17 +63,23 @@ void prepare() {
     static bool done = false;
     if (done) return;
     done = true;
+    int made = 0;
+    for (const skinlist::Skin& skin : skinlist::kStory) {
+        if (skin.id >= skinlist::kFirstSlot || kLike.count(skin.id) || native::is_ped_model(skin.id)) continue;
+        if (pedmodels::add(skin.id, skin.name, skin.walk)) ++made;
+    }
+    SLOG("skins: %d characters of the story have a model of their own", made);
+
     if (!hooks::check("CKeyGen::GetUppercaseKey", &mem::at<uint8_t>(off::kFnUppercaseKey), off::kSigUppercaseKey)) return;
     int named = 0;
-    for (int i = 0; i < static_cast<int>(std::size(kSpecial)); ++i) {
-        const int model = kFirstSpecial + i;
-        if (!native::is_ped_model(model)) continue;
-        const uintptr_t info = mem::at<uintptr_t>(off::kModelInfos + static_cast<uintptr_t>(model) * 8);
+    for (const skinlist::Skin& skin : skinlist::kStory) {
+        if (skin.id < skinlist::kFirstSlot || !native::is_ped_model(skin.id)) continue;
+        const uintptr_t info = mem::at<uintptr_t>(off::kModelInfos + static_cast<uintptr_t>(skin.id) * 8);
         char* name = &mem::field<char>(info, off::kModelName);
         // What load_special_character does, without loading it yet. Not while one of the story is in the slot.
         if (_strnicmp(name, "special", 7) != 0 || mem::field<int16_t>(info, off::kModelRefs) > 0) continue;
-        mem::field<uint32_t>(info, off::kModelKey) = mem::fn<KeyFn>(off::kFnUppercaseKey)(kSpecial[i]);
-        strcpy_s(name, 10, kSpecial[i]);  // "special01" was there
+        mem::field<uint32_t>(info, off::kModelKey) = mem::fn<KeyFn>(off::kFnUppercaseKey)(skin.name);
+        strcpy_s(name, 10, skin.name);  // "special01" was there
         ++named;
     }
     SLOG("skins: %d of the special characters have their names", named);

@@ -3,6 +3,12 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.60](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.60) - 2026-12-21
+
+- **The characters of the story as skins**, with the Definitive Edition's own models: 1–4, 6, 8, 42, 65, 86, 119, 149, 265–273 and 289 (The Truth, Maccer, Andre, Big Bear, Emmet, the janitor, Jethro, Kendl, Ryder, Sindacco, Big Smoke, Tenpenny, Pulaski, Hernandez, Dwayne, Sweet, Forelli, T-Bone, Zero). Before, players with them got a plain skin and actors were not shown at all.
+- Three characters have no model in the Definitive Edition, so the ped most like them is shown: 5 as 4, 208 as 118, 299 as 125. Skin 74 is CJ, as in SA-MP.
+- All of them walk their own way, and their pictures in menus (text draws) are not empty any more.
+
 ## [0.59](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.59) - 2026-12-21
 
 - **The client makes SA-MP's world by itself.** SA-MP's script and empty streets come in a small mod (`zzz_sampde_world_P.pak`). Until now it had to be put into the game by hand, and without it the story started instead of the server. Now the client makes it from your own game's files at the first start for a server, in a fraction of a second, and again when the game or the client changes. No game files are shipped.

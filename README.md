@@ -161,7 +161,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 <summary><b>Players</b> (20 of 25)</summary>
 
 - [x] Players appear and disappear with streaming, with names, colours, scores and pings
-- [x] `SetPlayerSkin`, SA-MP's own skins included
+- [x] `SetPlayerSkin`, the characters of the story and SA-MP's own skins included, with this game's own models
 - [x] `SetPlayerName`, `SetPlayerColor`, `SetPlayerMarkerForPlayer`
 - [x] `SetPlayerPos`, `SetPlayerPosFindZ`, `SetPlayerFacingAngle`
 - [x] `SetPlayerHealth`, `SetPlayerArmour`

@@ -13,6 +13,7 @@
 #include <unordered_map>
 
 #include "log.h"
+#include "skinlist.h"
 
 namespace sampde::rwmodel {
 namespace {
@@ -925,6 +926,11 @@ bool Library::open(const std::wstring& folder) {
     m.read_ide(L"data\\default.ide");
     m.read_ide(L"data\\vehicles.ide");
     m.read_ide(L"data\\peds.ide");
+    for (const skinlist::Skin& skin : skinlist::kStory) {
+        Impl::Def def;
+        def.dff = def.txd = skin.name;
+        m.defs[skin.id] = def;
+    }
     const std::vector<uint8_t> dat = m.read_file(L"data\\gta.dat", 1u << 20);
     std::string text(dat.begin(), dat.end());
     size_t at = 0;

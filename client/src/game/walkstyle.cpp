@@ -13,6 +13,7 @@
 #include "game/ped.h"
 #include "hooks.h"
 #include "log.h"
+#include "skinlist.h"
 
 namespace sampde::walkstyle {
 namespace {
@@ -74,7 +75,8 @@ void load() {
         const int model = atoi(fields[0].c_str());
         if (model >= 0 && model < kMostModels && !fields[5].empty() && fields[5].size() < 16) g_groups[model] = fields[5];
     }
-    SLOG("walkstyle: %zu skins with their own walk in peds.ide", g_groups.size());
+    for (const skinlist::Skin& skin : skinlist::kStory) g_groups[skin.id] = skin.walk;
+    SLOG("walkstyle: %zu skins with their own walk", g_groups.size());
 }
 
 // The game picks the local player's walk every frame (CPlayerPed::ProcessAnimGroups): CJ's, or one for its weapon.

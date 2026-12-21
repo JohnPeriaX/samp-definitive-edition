@@ -1,3 +1,3 @@
 #pragma once
 
-#define SAMPDE_VERSION "0.59"
+#define SAMPDE_VERSION "0.60"

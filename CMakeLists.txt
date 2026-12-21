@@ -89,6 +89,7 @@ add_library(samp_client SHARED
   client/src/game/remote.cpp
   client/src/game/riders.cpp
   client/src/game/singleplayer.cpp
+  client/src/game/pedmodels.cpp
   client/src/game/skins.cpp
   client/src/game/tags.cpp
   client/src/game/vehicles.cpp
