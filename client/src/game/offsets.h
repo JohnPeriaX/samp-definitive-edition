@@ -188,6 +188,10 @@ constexpr uintptr_t kVehicleHorn = 0x80c;        // int32: sounds while it is no
 constexpr uintptr_t kVehicleKind = 0x894;        // int32, car::Kind
 constexpr uintptr_t kPlaneGearUp = 0xd54;        // float, 1 = retracted
 constexpr int kStatusWrecked = 5;                // kEntityStatus >> 3
+// CHeli's own ProcessControl part (vtable 0x268, 0x13b1db0) stops its engine and slows its rotor unless the status is
+// player (0), physics (3) or heli (8) and bit 3 of these flags is clear.
+constexpr uintptr_t kHeliFlags = 0xd10;           // uint8
+constexpr uintptr_t kHeliRotorSpeed = 0xbb4;      // float
 // CAutomobile::m_damageManager, see car::Damage
 constexpr uintptr_t kDamageTyres = 0x8ad;        // uint8[4]: front left, rear left, front right, rear right
 constexpr uintptr_t kDamageDoors = 0x8b1;        // uint8[6]: bonnet, boot, then the doors

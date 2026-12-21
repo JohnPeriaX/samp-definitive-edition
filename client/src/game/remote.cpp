@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <cstring>
 #include <iterator>
 #include <utility>
@@ -437,6 +438,41 @@ void __fastcall hk_process_control(uintptr_t ped) {
     if (run_control(*p, o_process_control, ped, sync_heading(*p))) after_control(*p, now);
 }
 
+// A helicopter of another player is a player's while the game's code for it runs: the game stops the engine of one
+// that is not (CHeli 0x13b1db0: unless its status is player, physics or heli and bit 3 of its flags is clear), so its
+// rotor stood, it fell between the syncs and was not heard. Its own status and flag again afterwards.
+struct AsPlayers {
+    uint8_t* status = nullptr;
+    uint8_t was = 0, flag = 0;
+    uintptr_t heli = 0;
+    explicit AsPlayers(uintptr_t vehicle) {
+        if (car::kind(vehicle) != car::Kind::Heli) return;
+        heli = vehicle;
+        uint8_t& s = field<uint8_t>(vehicle, off::kEntityStatus);
+        const int state = s >> 3;
+        flag = field<uint8_t>(vehicle, off::kHeliFlags) & 8;
+        const bool player_status = state == 0 || state == 3 || state == 8;
+        const bool change = state != off::kStatusWrecked && (!player_status || flag);
+        static std::set<uintptr_t> told;  // once a helicopter: what the game had made of it
+        if (told.size() < 64 && told.insert(vehicle).second)
+            SLOG("remote: helicopter %d of a player: status %d, flag %d, engine %d, rotor %.3f%s", vehicles::id_of(vehicle),
+                 state, flag ? 1 : 0, car::engine(vehicle) ? 1 : 0, field<float>(vehicle, off::kHeliRotorSpeed),
+                 change ? ": a player's while it is driven" : "");
+        if (!change) return;
+        field<uint8_t>(vehicle, off::kHeliFlags) &= static_cast<uint8_t>(~8);
+        if (player_status) return;
+        status = &s;
+        was = s;
+        s = static_cast<uint8_t>(s & 7);  // STATUS_PLAYER
+    }
+    ~AsPlayers() {
+        if (heli) field<uint8_t>(heli, off::kHeliFlags) |= flag;
+        if (status && *status >> 3 == 0) *status = static_cast<uint8_t>((*status & 7) | (was & 0xF8));
+    }
+    AsPlayers(const AsPlayers&) = delete;
+    AsPlayers& operator=(const AsPlayers&) = delete;
+};
+
 void vehicle_control(uintptr_t vehicle, ControlFn original) {
     Player* p = g_active ? nullptr : find(field<uintptr_t>(vehicle, off::kVehicleDriver));
     const uintptr_t second = second_player();
@@ -453,6 +489,7 @@ void vehicle_control(uintptr_t vehicle, ControlFn original) {
     p->walk = Input();
     p->on_foot = false;
     const rot::Vec3 front = rot::to_basis(car::rotation(vehicle)).forward;
+    const AsPlayers as_players(vehicle);
     run_control(*p, original, vehicle, std::atan2(-front.x, front.y));
 }
 

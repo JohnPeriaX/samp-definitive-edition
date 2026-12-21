@@ -227,6 +227,11 @@ EngineWish g_wishes[kWishSlots];
 void keep_engine(const Vehicle& v, uintptr_t c, int id) {
     int wanted = v.params.engine == 0 || v.params.engine == 1 ? v.params.engine : g_server.manual_engine ? 0 : -1;
     if (wanted < 0 && v.driven) wanted = 1;
+    // A helicopter or a plane nobody sits in: the game stops its engine and its rotor (as under SA-MP, which set it
+    // once when the server said); started again every frame against it, it fought the game each frame.
+    const car::Kind kind = car::kind(c);
+    if (wanted == 1 && !v.driven && (kind == car::Kind::Heli || kind == car::Kind::Plane) && !car::sitting(c, 0))
+        wanted = -1;
     const int32_t slot = v.handle >> 8;
     EngineWish* wish = slot >= 0 && slot < kWishSlots ? &g_wishes[slot] : nullptr;
     if (wish) {

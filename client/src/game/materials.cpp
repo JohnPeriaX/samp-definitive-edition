@@ -306,6 +306,7 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
         if (!tinted) return set_material(component, slot, material) ? Done::yes : Done::no;
     }
     uintptr_t texture = 0;
+    bool one_sided = false;  // blended, seen from its front only
     if (!material) {
         std::shared_ptr<const pictures::Picture> picture;
         const pictures::State state = picture_of(look, picture);
@@ -316,15 +317,22 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
         } else {
             how = "no such material";
         }
-        if (texture)
+        if (texture) {
             // A text's letters have soft edges, which a cut-out (masked) base takes away, and with them whole strokes
             // seen from afar: blended, as SA drew samp.dll's text pictures.
-            material = load(clear || (look.text && picture->alpha) ? "/Game/Common/Materials/MI_Env_Trans_Base.MI_Env_Trans_Base"
+            const bool blended = clear || (look.text && picture->alpha);
+            material = load(blended            ? "/Game/Common/Materials/MI_Env_Trans_Base.MI_Env_Trans_Base"
                             : picture->alpha   ? "/Game/Common/Materials/MI_Env_Masked_Base.MI_Env_Masked_Base"
                             : both_sides       ? "/Game/Common/Materials/MI_Env_2sided_Base.MI_Env_2sided_Base"
                                                : "/Game/Common/Materials/MI_Env_Base.MI_Env_Base");
-        else if (bare)
+            // That base is seen from both sides (TwoSided), SA shows a face from its front only. A plate of SA has a
+            // face for each side (as 7666, the car market's): lying on the ground, the lower one came up through the
+            // clear parts of the upper one, a second text a little off the first. Its one-sided parent, with its
+            // values, unless this game's own material there is seen from both sides.
+            one_sided = blended && material && !both_sides;
+        } else if (bare) {
             material = load(material_path({}, "white"));
+        }
     }
     if (!material && !tinted) {
         // SA-MP: no texture and white change nothing (it only stops the model's night colours)
@@ -334,7 +342,14 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
         }
         return Done::no;
     }
-    const uintptr_t dynamic = make_dynamic(component, slot, material);  // 0: of the one that is there
+    uintptr_t dynamic = 0;
+    if (one_sided) {
+        const uintptr_t front_only = load("/Game/Common/Materials/CoreMaterials/M_Env_Trans.M_Env_Trans");
+        dynamic = front_only ? make_dynamic(component, slot, front_only) : 0;
+        if (dynamic && !copy_parameters(dynamic, material)) dynamic = 0;
+        if (dynamic) how += " on M_Env_Trans";
+    }
+    if (!dynamic) dynamic = make_dynamic(component, slot, material);  // 0: of the one that is there
     if (!dynamic) return Done::no;
     if (texture && !set_texture(dynamic, "BaseColor", texture)) return Done::no;
     if (tinted && !tint(dynamic, look.colour)) return Done::no;
