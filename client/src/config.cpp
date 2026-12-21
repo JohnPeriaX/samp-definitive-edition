@@ -127,6 +127,32 @@ bool take_ticket(Config& c) {
 
 }  // namespace
 
+void switch_world_mod(const std::wstring& win64, bool online) {
+    const std::wstring on = win64 + L"\\..\\..\\Content\\Paks\\~mods\\zzz_sampde_world_P.pak", off = on + L".off";
+    const bool has_on = GetFileAttributesW(on.c_str()) != INVALID_FILE_ATTRIBUTES;
+    const bool has_off = GetFileAttributesW(off.c_str()) != INVALID_FILE_ATTRIBUTES;
+    if (!has_on && !has_off) {
+        SLOG("mods: no world mod in ~mods%s", online ? ": the game runs its own script, SA-MP's view will not come" : "");
+        return;
+    }
+    if (online) {
+        if (has_on) {
+            if (has_off) DeleteFileW(off.c_str());  // the .pak is the newer one: an install writes .pak
+            SLOG("mods: the world mod is on");
+        } else if (MoveFileExW(off.c_str(), on.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+            SLOG("mods: the world mod is on again (SA-MP's script)");
+        } else {
+            SLOG("mods: the world mod could not be turned on (error %lu)", GetLastError());
+        }
+    } else if (has_on) {
+        if (MoveFileExW(on.c_str(), off.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+            SLOG("mods: the world mod is off: the game's own script");
+        } else {
+            SLOG("mods: the world mod could not be turned off (error %lu): SA-MP's script stays", GetLastError());
+        }
+    }
+}
+
 void forget_launch_ticket() {
     if (g_ticket.empty()) return;
     DeleteFileW(g_ticket.c_str());

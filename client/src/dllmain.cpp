@@ -95,6 +95,7 @@ void on_attach(HMODULE self) {
     }
 
     g_exe = GetModuleHandleW(nullptr);
+    sampde::switch_world_mod(dir, sampde::config().online);
     if (!sampde::config().online) {
         SLOG("main: not started for a server (no launcher): the plain game, only the version.dll proxy is active");
         return;
