@@ -16,6 +16,7 @@
 #include "log.h"
 #include "settings.h"
 #include "ui/dialog.h"
+#include "ui/keyboard.h"
 #include "ui/loading.h"
 #include "ui/netstats.h"
 #include "ui/overlay.h"
@@ -52,14 +53,15 @@ std::vector<std::string> g_typed;
 
 // Game thread only.
 std::bitset<256> g_swallowed;  // keys whose press the game did not see: hide the release too
+size_t g_opening = 0;          // the key that opened the input, while it is down
 
 int lines_shown() { return settings::get(settings::Key::ChatLines); }
 
 // --- input line (g_mutex held) ---
 
+// What was typed when the input was closed without sending is still there, as in SA-MP.
 void open_input() {
     g_typing = true;
-    g_input.clear();
     g_history_at = g_history.size();
 }
 
@@ -80,7 +82,8 @@ void recall(int step) {
 void submit() {
     g_typing = false;
     g_back = 0;
-    const std::wstring& typed = g_input.text();
+    const std::wstring typed = g_input.text();
+    g_input.clear();
     if (typed.find_first_not_of(L' ') == std::wstring::npos) return;
     if (g_history.empty() || g_history.back() != typed) g_history.push_back(typed);
     if (g_history.size() > kMaxHistory) g_history.erase(g_history.begin());
@@ -100,7 +103,8 @@ void edit_key(const MSG& msg) {
     const bool ctrl = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0;  // AltGr = Ctrl + Alt
     switch (msg.wParam) {
     case VK_RETURN: submit(); break;
-    case VK_ESCAPE: g_typing = false; break;
+    case VK_ESCAPE:
+    case VK_F6: g_typing = false; break;
     case VK_UP: recall(-1); break;
     case VK_DOWN: recall(1); break;
     default:
@@ -178,6 +182,7 @@ bool handle_message(const MSG& msg) {
     if (msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP) {
         const bool hide = g_swallowed.test(key);
         g_swallowed.reset(key);
+        if (key == g_opening) g_opening = 0;
         return hide;
     }
     if (msg.message != WM_KEYDOWN && msg.message != WM_CHAR) return false;
@@ -191,8 +196,8 @@ bool handle_message(const MSG& msg) {
     }
     const bool repeat = (msg.lParam & 0x40000000) != 0;
     if (g_typing) {
-        // The key that opened the input is still down: do not type it.
-        if (!(repeat && g_swallowed.test(key) && g_input.empty() && key == 'T')) edit_key(msg);
+        // The key that opened the input is still down: it neither types nor closes it.
+        if (!(repeat && (key == g_opening || key == VK_F6))) edit_key(msg);
         g_swallowed.set(key);
         return true;
     }
@@ -204,6 +209,7 @@ bool handle_message(const MSG& msg) {
     if (!repeat && (key == 'T' || key == VK_F6) && overlay::hud_visible() && !dialog::is_open() && overlay::active() &&
         loading::finished()) {
         open_input();
+        g_opening = key;
         g_swallowed.set(key);
         return true;
     }
@@ -262,7 +268,13 @@ void draw(const overlay::Frame& f) {
     look.colour = theme::fade(theme::kWhite, g_input_alpha);
     look.selection = theme::fade(theme::accent(), g_input_alpha);
     look.caret = g_typing ? theme::kWhite : 0;
-    g_input.draw(f.draw, ImVec2(a.x + pad, a.y), ImVec2(b.x - pad, b.y), look, f.time);
+    // At the end of the line what the keys type now: the layout, and Caps Lock in words.
+    const bool caps = keyboard::caps();
+    const std::string mark = keyboard::layout() + (caps ? "  CAPS ВКЛ" : "  Caps выкл");
+    const float small = std::round(0.78f * size), mark_x = std::round(b.x - pad - theme::width(font, small, mark));
+    f.draw->AddText(font, small, ImVec2(mark_x, theme::top_of(font, small, (a.y + b.y) / 2)),
+                    theme::fade(caps ? theme::accent_light() : theme::kGrey, g_input_alpha), mark.c_str());
+    g_input.draw(f.draw, ImVec2(a.x + pad, a.y), ImVec2(mark_x - pad, b.y), look, f.time);
 }
 
 const wchar_t* text_for_key(const char* key) {

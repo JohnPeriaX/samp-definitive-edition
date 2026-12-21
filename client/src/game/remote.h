@@ -28,6 +28,7 @@ bool alive(const Player* p);   // false: the game has removed the ped
 bool dead(const Player* p);    // kill() was called
 bool broken(const Player* p);  // the game's code failed on its ped: make a new one
 uintptr_t ped(const Player* p);
+void peds(std::vector<uintptr_t>& out);  // those of all players that have one now
 void sync(Player* p, const net::FootSync& s, uint64_t received_us);
 void sync(Player* p, const net::CarSync& s, uint64_t received_us);        // it drives
 void sync(Player* p, const net::PassengerSync& s, uint64_t received_us);  // it sits in a vehicle

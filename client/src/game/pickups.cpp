@@ -185,7 +185,7 @@ void dress(int id, Pickup& p) {
     const uintptr_t object = object_of(p.handle);
     const uintptr_t actor = object ? mem::field<uintptr_t>(object, off::kEntityRwObject) : 0;
     if (!actor || ue::same(p.dressed, actor)) return;
-    const materials::Result result = materials::apply_own(actor, p.model, kNone, 0, p.mesh, {}, true);
+    const materials::Result result = materials::apply_own(actor, p.model, kNone, 0, p.mesh, {}, materials::Place::pickup);
     if (result == materials::Result::waiting) return;
     if (result == materials::Result::not_ready && ++p.dress_tries <= 600) return;
     if (result != materials::Result::done) {

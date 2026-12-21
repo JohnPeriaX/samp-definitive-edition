@@ -28,6 +28,15 @@ float glide(float value, float goal, float rate, float dt);
 // A window: rounded corners, a soft shadow around it, a thin light edge.
 void panel(ImDrawList* list, const ImVec2& a, const ImVec2& b, float radius, float scale, float alpha);
 
+struct ButtonLook {
+    ImFont* font = nullptr;
+    float radius = 0, alpha = 1;
+    bool main = false;  // the one with the colour
+    bool live = true;   // the mouse can use it
+    bool lit = false;   // it was chosen, the window is about to go
+};
+bool button(ImDrawList* list, const ImVec2& a, const ImVec2& b, const char* label, const ButtonLook& look);  // true: clicked
+
 float width(ImFont* font, float size, const std::string& text);
 // The top of a line of this font whose capitals are centred on y, whatever the font's own metrics are.
 float top_of(ImFont* font, float size, float y);

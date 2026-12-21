@@ -17,6 +17,7 @@
 #include "game/offsets.h"
 #include "game/pool.h"
 #include "game/ue.h"
+#include "hooks.h"
 #include "log.h"
 
 namespace sampde::mapactors {
@@ -36,6 +37,9 @@ constexpr float kBakedFar = 50.0f, kBakedSlack = 0.5f, kBakedUp = 10.0f;
 // What the DE alone has on its buildings (lamps, flowers, cameras, bits of roofs) goes with the building: within the
 // bounds of what a removal hides, give or take these; a carrier wider than kCarrierHalf is ground, not a building.
 constexpr float kOnFlat = 0.5f, kOnBelow = 1.0f, kOnAbove = 3.0f, kCarrierHalf = 100.0f, kStayRange = 150.0f;
+// A seat stands beside what it belongs to (a slot machine, a card table): within this of the bounds of a piece of
+// furniture, something not wider and not flatter than this.
+constexpr float kSeatAway = 1.0f, kSeatUp = 2.5f, kFurnitureHalf = 6.0f, kFurnitureLow = 0.2f, kSeatRange = 8.0f;
 constexpr float kInterior = 600.0f;  // above this the interiors are: their lamps stay, they light the room
 constexpr int kSlices = 6;           // a look over Unreal's objects is spread over as many calls
 constexpr uint32_t kLaterMesh = 2, kLaterEntity = 20;  // looks to wait for a mesh, for an entity of the game
@@ -74,6 +78,7 @@ struct Seen {
     bool extra = false;        // an actor only the DE has: goes with what it stands on
     bool gone = false;         // ... and did: hidden by us
     bool carrier = false;      // a building or a part of one: things stand on it
+    bool seat = false;         // by its names
     uint32_t mesh = 0;         // the hash of its mesh's name (without SM_), 0 none (yet)
     uintptr_t mesh_object = 0;  // whose name that is
     uint32_t cls_name = 0, name = 0;  // an actor's: the hashes of its class's and its own name, without their prefixes
@@ -99,7 +104,7 @@ bool g_extras_dirty = false;               // what they stand on, or they themse
 int32_t g_next = 0;                        // where the next slice of the look starts
 bool g_whole = true;                       // the next look is a whole one: new removals
 Result g_pass;                             // of the look under way
-uintptr_t g_actor_class = 0, g_mesh_component_class = 0, g_instanced_class = 0;
+uintptr_t g_actor_class = 0, g_mesh_component_class = 0, g_instanced_class = 0, g_custom_class = 0;
 std::unordered_map<uintptr_t, bool> g_is_actor;      // by class
 std::unordered_map<uintptr_t, uint8_t> g_mesh_kind;  // by class: 0 other, 1 a static mesh component, 2 an instanced one
 bool g_broken = false;
@@ -175,8 +180,16 @@ struct ClassInfo {
     bool lamp = false;
     bool carrier = false;   // buildings are made of these
     bool by_hand = false;   // placed by the DE's makers, not made of SA's map
+    bool custom = false;    // the DE's own furniture, with an entity of its own on the game's side (GTACustomEntity)
+    bool seat = false;
 };
 std::unordered_map<uintptr_t, ClassInfo> g_classes;
+
+bool is_seat(const std::string& name) {
+    for (const char* seat : {"chair", "stool", "seat"})
+        if (name.find(seat) != std::string::npos) return true;
+    return false;
+}
 
 const ClassInfo& info_of(uintptr_t cls) {
     ClassInfo& c = g_classes[cls];
@@ -191,6 +204,10 @@ const ClassInfo& info_of(uintptr_t cls) {
     c.lamp = text.find("light") != std::string::npos;
     c.by_hand = text == "gtastaticmeshactor";
     c.carrier = c.by_hand || text == "iplmapactor";
+    c.custom = false;
+    for (uintptr_t k = cls; k && g_custom_class && !c.custom; k = mem::field<uintptr_t>(k, off::kUeSuper))
+        c.custom = k == g_custom_class;
+    c.seat = is_seat(text);
     return c;
 }
 
@@ -199,15 +216,19 @@ void read_mesh(Seen& s, uintptr_t component) {
     const uintptr_t mesh = mem::field<uintptr_t>(component, off::kUeStaticMesh);
     if (mesh == s.mesh_object) return;
     s.mesh_object = mesh;
-    s.mesh = mesh ? hash_of(without_prefix(lower(ue::name_of(mesh)))) : 0;
+    const std::string name = mesh ? lower(ue::name_of(mesh)) : std::string();
+    s.mesh = mesh ? hash_of(without_prefix(name)) : 0;
+    s.seat = s.seat || is_seat(name);
 }
 
 // The names an actor may give its model by: its class (BP_<model>_C), itself (SM_<model>, Dyn_<model>), the mesh of
 // its root (SM_<model>). False: its root may still get its mesh.
 bool read_names(Seen& s, uintptr_t actor) {
     if (!s.name) {
+        const std::string name = lower(ue::name_of(actor));
         s.cls_name = info_of(s.cls).name;
-        s.name = hash_of(without_prefix(lower(ue::name_of(actor))));
+        s.name = hash_of(without_prefix(name));
+        s.seat = info_of(s.cls).seat || is_seat(name);
     }
     const uintptr_t root = mem::field<uintptr_t>(actor, off::kUeRootComponent);
     if (!root || !g_mesh_component_class || !ue::is_a(root, g_mesh_component_class)) return true;
@@ -276,11 +297,52 @@ float distance(const float p[3], const ped::Vec3& q) {
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
+// AActor::SetActorHiddenInGame. The game shows some of its map by itself what was hidden here: a street lamp many times
+// a second, whenever it sees to its light. What is hidden here only comes back from here.
+using SetHidden = void(__fastcall*)(uintptr_t actor, uint8_t hidden);
+SetHidden o_set_hidden = nullptr;
+std::unordered_map<uintptr_t, ue::Ref> g_kept;
+DWORD g_kept_thread = 0;
+
+}  // namespace
+
+bool kept_hidden(uintptr_t actor) {
+    if (g_kept.empty() || GetCurrentThreadId() != g_kept_thread) return false;
+    const auto it = g_kept.find(actor);
+    if (it == g_kept.end()) return false;
+    if (ue::there(it->second)) return true;
+    g_kept.erase(it);  // another actor at that address
+    return false;
+}
+
+namespace {
+
+void __fastcall hk_set_hidden(uintptr_t actor, uint8_t hidden) {
+    if (hidden || !kept_hidden(actor)) o_set_hidden(actor, hidden);
+}
+
 // Hidden in the game and without collision: all of its components, its child actors too. Undone the same way.
 void set_hidden(uintptr_t actor, bool hidden) {
+    if (hidden) g_kept.insert_or_assign(actor, ue::ref_to(actor));
+    else g_kept.erase(actor);
     bool collision = !hidden;
     ue::call(actor, "SetActorHiddenInGame", &hidden, 1);
     ue::call(actor, "SetActorEnableCollision", &collision, 1);
+}
+
+// The DE's own furniture is something to run into on the game's side too, a building of its own. The game makes it when
+// the camera comes near and anew when it comes back (0x128aa60), so this goes on as long as the actor is hidden.
+void set_solid(uintptr_t actor, bool solid) {
+    const uintptr_t entity = mem::field<uintptr_t>(actor, off::kUeCustomEntity);
+    if (!entity || pool::handle_of(mem::at<pool::Pool*>(off::kBuildingPool), off::kBuildingSize, entity) < 0) return;
+    uint32_t& flags = mem::field<uint32_t>(entity, off::kEntityFlags);
+    if (!solid) flags &= ~off::kEntityUsesCollision;
+    else if (!mem::field<uint8_t>(actor, off::kUeCustomNoCollision)) flags |= off::kEntityUsesCollision;
+}
+
+void set_hidden(const Seen& s, bool hidden) {
+    set_hidden(s.object, hidden);
+    if (info_of(s.cls).custom) set_solid(s.object, !hidden);
 }
 
 // The actor's bounds in SA's metres (AActor::GetActorBounds): false while nothing of it has any, its mesh not loaded.
@@ -447,6 +509,7 @@ void drop(int32_t slot) {
     if (at.seen >= 0) {
         Seen& s = seen_of(slot);
         if (at.kind == kActor) {
+            g_kept.erase(at.object);
             if (s.removal >= 0 || s.extra || s.carrier) g_extras_dirty = true;
             g_boxes.erase(slot);
             if (s.extra) g_extras.erase(slot);
@@ -494,7 +557,9 @@ bool prepare() {
     if (!g_mesh_component_class) {
         g_mesh_component_class = ue::find_class("StaticMeshComponent");
         g_instanced_class = ue::find_class("InstancedStaticMeshComponent");
+        g_custom_class = ue::find_class("GTACustomEntity");
     }
+    g_kept_thread = GetCurrentThreadId();
     return g_actor_class != 0;
 }
 
@@ -693,7 +758,7 @@ void sort_out(int32_t slot, Seen& s, uintptr_t object, uintptr_t main_level) {
     const bool of_level = level && main_level && level != main_level;
     const bool at_zero = s.at[0] == 0 && s.at[1] == 0 && s.at[2] == 0;
     const bool known = g_models.count(s.name) || g_models.count(s.cls_name) || (s.mesh && g_models.count(s.mesh));
-    const bool extra = of_level && !at_zero && c.goes && !g_models.empty() && (!known || c.by_hand);
+    const bool extra = of_level && !at_zero && c.goes && !g_models.empty() && (!known || c.by_hand || c.custom);
     const bool carrier = of_level && c.carrier && known;
     if (extra != s.extra) {
         if (extra) g_extras.insert(slot);
@@ -718,7 +783,7 @@ void judge_actor(int32_t slot, uintptr_t object, const std::unordered_set<uintpt
             if (s.removal >= 0) g_extras_dirty = true;
             release(s);
             s.gone = false;
-            set_hidden(object, false);
+            set_hidden(s, false);
             ++r.shown_again;
         }
         if (s.extra) g_extras.erase(slot);
@@ -737,7 +802,7 @@ void judge_actor(int32_t slot, uintptr_t object, const std::unordered_set<uintpt
         s.again = later && k < 0 ? g_scans + later : 0;
         if (k < 0 && s.removal >= 0) {
             release(s);
-            set_hidden(object, false);
+            set_hidden(s, false);
             ++r.shown_again;
             g_extras_dirty = true;
         }
@@ -759,37 +824,65 @@ void judge_actor(int32_t slot, uintptr_t object, const std::unordered_set<uintpt
         }
     }
     if (s.removal < 0) return;
-    set_hidden(object, true);  // nothing to do for Unreal when it is hidden already
+    set_hidden(s, true);  // nothing to do for Unreal when it is hidden already
     ++r.hidden;
 }
+
+// The buildings that stand, by place: collected for a round of judge_extras.
+struct Stays {
+    float x, y;
+    int32_t slot;
+};
+std::vector<Stays> g_stays;
 
 bool holds(const Box& b, const float p[3], float above) {
     return std::fabs(p[0] - b.c[0]) <= b.h[0] + kOnFlat && std::fabs(p[1] - b.c[1]) <= b.h[1] + kOnFlat &&
            p[2] >= b.c[2] - b.h[2] - kOnBelow && p[2] <= b.c[2] + b.h[2] + above;
 }
 
-// A smaller building that stays holds p too: what is there is that one's.
-bool on_what_stays(const float p[3], float area) {
-    for (const int32_t slot : g_carriers) {
-        const Seen& s = seen_of(slot);
-        if (s.removal >= 0 || std::fabs(s.at[0] - p[0]) > kStayRange || std::fabs(s.at[1] - p[1]) > kStayRange ||
-            !ue::alive(s.object, slot))
-            continue;
-        const Box* box = box_of(slot, s.object);
-        if (box && box->area() < area && holds(*box, p, kOnBelow)) return true;
+// fn(its bounds) for each building that stands within `range` of p, by its place, until fn is true.
+template <typename Fn>
+bool any_that_stays(const float p[3], float range, Fn&& fn) {
+    for (const Stays& b : g_stays) {
+        if (std::fabs(b.x - p[0]) > range || std::fabs(b.y - p[1]) > range) continue;
+        const Seen& s = seen_of(b.slot);
+        const Box* box = ue::alive(s.object, b.slot) ? box_of(b.slot, s.object) : nullptr;
+        if (box && fn(*box)) return true;
     }
     return false;
+}
+
+// A smaller building that stays holds p too: what is there is that one's.
+bool on_what_stays(const float p[3], float area) {
+    return any_that_stays(p, kStayRange, [&](const Box& b) { return b.area() < area && holds(b, p, kOnBelow); });
+}
+
+// How far p is from a piece of furniture, sideways; far away from anything else.
+float beside(const Box& b, const float p[3]) {
+    constexpr float kFar = 1000.0f;
+    if (std::max(b.h[0], b.h[1]) > kFurnitureHalf || b.h[2] <= kFurnitureLow) return kFar;
+    float flat = 0, up = 0;
+    outside({p[0], p[1], p[2]}, b.c, b.h, &flat, &up);
+    return up <= kSeatUp ? flat : kFar;
+}
+
+// A seat goes with the furniture beside it, if none that stays is nearer.
+bool seat_goes_with(const Seen& s, const std::vector<const Box*>& gone) {
+    float away = kSeatAway + kSlack;
+    for (const Box* b : gone) away = std::min(away, beside(*b, s.at));
+    return away <= kSeatAway && !any_that_stays(s.at, kSeatRange, [&](const Box& b) { return beside(b, s.at) < away; });
 }
 
 bool goes_with(int32_t slot, const Seen& s, const std::vector<const Box*>& gone) {
     const Box* on = nullptr;
     for (const Box* b : gone)
         if ((!on || b->area() < on->area()) && holds(*b, s.at, kOnAbove)) on = b;
-    if (!on) return false;
+    if (!on) return s.seat && seat_goes_with(s, gone);
     if (s.at[2] > kInterior && info_of(s.cls).lamp) return false;
     const Box* own = box_of(slot, s.object);  // none: a light alone
     if (own && own->area() > on->area()) return false;
     for (const uint32_t name : {s.mesh, s.name, s.cls_name}) {  // one of SA's models: not if it draws an entity of SA's map
+        if (info_of(s.cls).custom) break;  // it draws its own
         const auto it = g_models.find(name);
         if (it == g_models.end()) continue;
         if (!g_nearest || g_nearest(it->second, s.at, kMovedFlat, kMovedUp) >= 0) return false;
@@ -803,8 +896,10 @@ void judge_extras(Result& r) {
     if (g_extras_dirty) {
         g_extras_dirty = false;
         std::vector<const Box*> gone;
+        g_stays.clear();
         for (const int32_t slot : g_carriers) {
             Seen& s = seen_of(slot);
+            if (s.removal < 0) g_stays.push_back({s.at[0], s.at[1], slot});
             if (s.removal < 0 || !ue::alive(s.object, slot)) continue;
             const Box* box = box_of(slot, s.object);
             if (!box) g_extras_dirty = g_extras_dirty || ++s.asked < 100;  // its mesh is not there yet
@@ -817,13 +912,13 @@ void judge_extras(Result& r) {
             if (goes == s.gone) continue;
             s.gone = goes;
             if (goes) ++r.new_extras;
-            else set_hidden(s.object, false), ++r.extras_back;
+            else set_hidden(s, false), ++r.extras_back;
         }
     }
     for (const int32_t slot : g_extras) {
         const Seen& s = seen_of(slot);
         if (!s.gone || !ue::alive(s.object, slot)) continue;
-        set_hidden(s.object, true);
+        set_hidden(s, true);
         ++r.extras;
     }
 }
@@ -986,6 +1081,11 @@ bool guarded_describe(size_t removal, float range) {
 }
 
 }  // namespace
+
+bool install() {
+    return hooks::attach("AActor::SetActorHiddenInGame", &mem::at<uint8_t>(off::kFnSetActorHidden), off::kSigSetActorHidden,
+                         reinterpret_cast<void*>(&hk_set_hidden), reinterpret_cast<void**>(&o_set_hidden));
+}
 
 void know_model(const std::string& name, int model) {
     if (!name.empty()) g_models.emplace(hash_of(name), model);

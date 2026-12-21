@@ -118,12 +118,12 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | Players | `████████░░` 20 / 25 |
 | Vehicles | `████████░░` 9 / 12 |
 | Objects and the world | `███████░░░` 14 / 20 |
-| Camera | `██████░░░░` 3 / 5 |
+| Camera | `████████░░` 4 / 5 |
 | Interface | `█████████░` 11 / 12 |
 | Server settings | `█████░░░░░` 5 / 10 |
-| Keys and client commands | `██████░░░░` 3 / 5 |
+| Keys and client commands | `███████░░░` 4 / 6 |
 | The game | `███████░░░` 5 / 7 |
-| **All** | **85 / 116** |
+| **All** | **87 / 117** |
 
 <details>
 <summary><b>Connection</b> (6 of 7)</summary>
@@ -233,13 +233,13 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Camera</b> (3 of 5)</summary>
+<summary><b>Camera</b> (4 of 5)</summary>
 
 - [x] `SetPlayerCameraPos`, `SetPlayerCameraLookAt`, `SetCameraBehindPlayer`
 - [x] `InterpolateCameraPos`, `InterpolateCameraLookAt`
 - [x] `TogglePlayerWidescreen` (open.mp)
+- [x] The camera behind the player as in the original game: turns behind on its own, with inertia
 - [ ] `AttachCameraToObject`, `AttachCameraToPlayerObject`
-- [ ] The camera behind the player as in the original game: turns behind on its own, with inertia
 
 </details>
 
@@ -278,12 +278,13 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Keys and client commands</b> (3 of 5)</summary>
+<summary><b>Keys and client commands</b> (4 of 6)</summary>
 
 - [x] T and F6 (chat), Tab (score board), F5 (network), F7 (chat display), F8 (screenshot)
 - [x] `/q`, `/quit`, `/save`, `/rs`, `/fpslimit`, `/pagesize`, `/fontsize`, `/timestamp`
 - [x] `/dl`, `/mem`, `/interior`, `/nametagstatus`, `/rcon`
-- [ ] F4 (class selection after the next death), F9 (kill list on and off)
+- [x] F4 (class selection after the next death)
+- [ ] F9 (kill list on and off)
 - [ ] `/headmove`, `/audiomsg`, `/ctd`
 
 </details>
@@ -305,11 +306,13 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 
 | Key | What it does |
 | --- | --- |
-| T, F6 | Write in the chat |
+| T | Write in the chat |
+| F6 | Open and close the chat line, what you typed stays |
 | Tab | Score board |
 | F1 | Help |
 | F2 | The client's commands |
 | F3 | Client settings |
+| F4 | Choose your character again after the next death |
 | F5 | Network statistics |
 | F7 | Chat: dimmer or hidden |
 | F8 | Screenshot to `Documents\GTA San Andreas User Files\SAMP\screens` |

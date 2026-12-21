@@ -21,6 +21,10 @@ bool on_rpc(uint8_t id, net::BitStream in);  // false: not one of ours
 // is, for the log of what found nothing near him.
 void update(const ped::Vec3* player = nullptr);
 
+// A removal of that model at that place, of which this game draws nothing by itself: what was there is a part of
+// something else here, and stays.
+bool removed_in_vain(int model, const ped::Vec3& at);
+
 // Where something has been taken away, every place once: its model and the matrix it had (right, forward, up, position).
 struct Gone {
     int model;

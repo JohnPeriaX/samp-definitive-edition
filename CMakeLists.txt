@@ -80,6 +80,9 @@ add_library(samp_client SHARED
   client/src/game/camera.cpp
   client/src/game/car.cpp
   client/src/game/commands.cpp
+  client/src/game/crowd.cpp
+  client/src/game/enginesound.cpp
+  client/src/game/firstperson.cpp
   client/src/game/follow.cpp
   client/src/game/limits.cpp
   client/src/game/localplayer.cpp
@@ -92,6 +95,7 @@ add_library(samp_client SHARED
   client/src/game/singleplayer.cpp
   client/src/game/pedmodels.cpp
   client/src/game/skins.cpp
+  client/src/game/sky.cpp
   client/src/game/tags.cpp
   client/src/game/vehicles.cpp
   client/src/game/entrances.cpp
@@ -122,7 +126,9 @@ add_library(samp_client SHARED
   client/src/game/gamefiles.cpp
   client/src/ui/assets.cpp
   client/src/ui/chat.cpp
+  client/src/ui/classselect.cpp
   client/src/ui/dialog.cpp
+  client/src/ui/keyboard.cpp
   client/src/ui/labels.cpp
   client/src/ui/txd.cpp
   client/src/ui/rwmodel.cpp

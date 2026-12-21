@@ -564,6 +564,19 @@ void Session::send_weapons(const WeaponSlot (&slots)[13]) {
     queue_packet(std::move(bs));
 }
 
+void Session::request_class(int index) {
+    BitStream bs;
+    bs.write_u32(static_cast<uint32_t>(index));
+    queue_rpc(rpc::kRequestClass, std::move(bs));
+}
+
+void Session::request_spawn() { queue_rpc(rpc::kRequestSpawn, BitStream()); }
+
+void Session::choose_class_after_death() {
+    std::lock_guard<std::mutex> lock(mu_);
+    force_class_ = true;
+}
+
 void Session::send_interior(int interior) {
     BitStream bs;
     bs.write_u8(static_cast<uint8_t>(interior));
@@ -636,6 +649,7 @@ void Session::run() {
     SpawnInfo spawn;
     bool have_spawn = false;
     bool spawn_sent = false;  // the game was told to spawn: the class answer must not ask again
+    bool spawn_asked = false; // RequestSpawn is on its way: only then does the server's plain "yes" count
     bool force_class = false; // ForceClassSelection: after the next death the class selection comes again
     bool spectating = false;
     uint16_t my_id = 0xFFFF;
@@ -693,6 +707,13 @@ void Session::run() {
         push(std::move(e));
         spawn_sent = true;
     };
+    auto choose_class = [&] {
+        push(event(GameEvent::Kind::ChooseClass));
+        if (!cfg_.auto_spawn) return;
+        BitStream first;
+        first.write_u32(0);
+        send_rpc(rpc::kRequestClass, first);
+    };
     auto leave = [&](const char* reason) {
         phase = Phase::Over;
         GameEvent e = event(GameEvent::Kind::Left);
@@ -715,7 +736,7 @@ void Session::run() {
             bool ok = in.read_bit(info.zone_names) && in.read_bit(info.cj_walk) && in.read_bit(b) && in.read_bit(b) &&
                       in.read_float(f) && in.read_bit(info.stunt_bonus) && in.read_float(info.name_tag_distance) &&
                       in.read_bit(no_markers) && in.read_bit(tags_need_sight) && in.read_bit(info.manual_engine) &&
-                      in.read_u32(u) && in.read_u16(my_id) && in.read_bit(info.name_tags) &&
+                      in.read_u32(info.classes) && in.read_u16(my_id) && in.read_bit(info.name_tags) &&
                       in.read_u32(info.player_markers) &&
                       in.read_u8(hour) && in.read_u8(weather) && in.read_float(f) && in.read_bit(b) &&
                       in.read_u32(u) && in.read_bit(b) && in.read_u32(info.foot_rate) && in.read_u32(info.car_rate) &&
@@ -759,9 +780,7 @@ void Session::run() {
             GameEvent w = event(GameEvent::Kind::SetWeather);
             w.i[0] = weather;
             push(std::move(w));
-            BitStream req;
-            req.write_u32(0);  // class 0
-            send_rpc(rpc::kRequestClass, req);
+            choose_class();
             break;
         }
         case rpc::kClientMessage: {
@@ -848,12 +867,20 @@ void Session::run() {
             uint8_t selectable = 0;
             SpawnInfo s;
             if (in.read_u8(selectable) && read_spawn(in, s)) {
-                spawn = s;
-                have_spawn = true;
-                tell_spawn_info();
                 NLOG("samp: class: skin %u at %.1f %.1f %.1f, selectable %u", s.skin, s.x, s.y, s.z, selectable);
-                if (selectable && cfg_.auto_spawn && phase == Phase::InGame && !spawn_sent)
+                if (selectable) {  // SA-MP forgets one that may not be taken
+                    spawn = s;
+                    have_spawn = true;
+                    tell_spawn_info();
+                }
+                GameEvent e = event(GameEvent::Kind::Class);
+                e.i[0] = selectable != 0;
+                e.spawn = s;
+                push(std::move(e));
+                if (selectable && cfg_.auto_spawn && phase == Phase::InGame && !spawn_sent) {
+                    spawn_asked = true;
                     send_rpc(rpc::kRequestSpawn, BitStream());
+                }
             }
             break;
         }
@@ -870,16 +897,13 @@ void Session::run() {
         case rpc::kRequestSpawn: {
             // A byte from SA-MP's server, a u32 from open.mp. 2 = the server's SpawnPlayer: spawn without asking.
             uint8_t allow = 0;
-            if (in.read_u8(allow)) {
-                NLOG("samp: spawn %s (%u)", allow ? "allowed" : "refused", allow);
-                if (allow) {
-                    GameEvent e = event(GameEvent::Kind::Spawn);
-                    e.spawn = spawn;
-                    if (!have_spawn) NLOG("samp: spawning without spawn info");
-                    push(std::move(e));
-                    spawn_sent = true;
-                }
-            }
+            if (!in.read_u8(allow)) break;
+            const bool spawns = allow == 2 || (allow && spawn_asked);
+            NLOG("samp: spawn %s (%u)%s", allow ? "allowed" : "refused", allow,
+                 !spawns && allow ? ", but nobody asked" : spawns && !have_spawn ? ", but there is no spawn info" : "");
+            spawn_asked = false;
+            if (spawns && have_spawn) spawn_again();
+            else push(event(GameEvent::Kind::SpawnRefused));
             break;
         }
         case rpc::kConnectionRejected: {
@@ -1085,7 +1109,7 @@ void Session::run() {
             players.clear();
             publish_players();
             have_spawn = false;
-            spawn_sent = false;
+            spawn_sent = spawn_asked = false;
             force_class = false;
             spectating = false;
             my_id = 0xFFFF;
@@ -1210,6 +1234,7 @@ void Session::run() {
             died_ = false;
             respawn = respawn_;
             respawn_ = false;
+            if (std::exchange(force_class_, false)) force_class = true;
             out_packets.swap(packet_out_);
             have_local = have_local_;
             local_at = local_at_;
@@ -1228,11 +1253,9 @@ void Session::run() {
         if (respawn && phase == Phase::Dead) {
             if (force_class) {  // the server asks for a class again, its answer leads to the spawn
                 force_class = false;
-                spawn_sent = false;
+                spawn_sent = spawn_asked = false;
                 phase = Phase::InGame;
-                BitStream req;
-                req.write_u32(0);
-                send_rpc(rpc::kRequestClass, req);
+                choose_class();
                 NLOG("samp: back to the class selection");
             } else {
                 spawn_again();
@@ -1253,7 +1276,10 @@ void Session::run() {
             send_rpc(rpc::kDialogResponse, bs);
             NLOG("samp: dialog %d answered: button %d, item %d", r.id, r.response, r.list_item);
         }
-        for (const Rpc& r : rpcs) send_rpc(r.id, r.data);
+        for (const Rpc& r : rpcs) {
+            if (r.id == rpc::kRequestSpawn) spawn_asked = true;
+            send_rpc(r.id, r.data);
+        }
         for (const BitStream& b : out_packets) {
             if (b.bytes()) ++figures.out[b.data()[0]];
             rak.send(b, Reliability::Reliable);

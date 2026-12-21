@@ -67,6 +67,20 @@ void panel(ImDrawList* list, const ImVec2& a, const ImVec2& b, float radius, flo
     list->AddRect(a, b, fade(IM_COL32(255, 255, 255, 26), alpha), radius, 0, std::max(1.0f, std::round(scale)));
 }
 
+bool button(ImDrawList* list, const ImVec2& a, const ImVec2& b, const char* label, const ButtonLook& look) {
+    const ImVec2 m = ImGui::GetIO().MousePos;
+    const bool over = look.live && m.x >= a.x && m.x < b.x && m.y >= a.y && m.y < b.y;
+    const bool down = over && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    list->AddRectFilled(a, b, fade(look.main ? accent() : kWhite, look.main ? look.alpha : look.alpha * 0.10f), look.radius);
+    if (over || look.lit)
+        list->AddRectFilled(a, b, fade(kWhite, look.alpha * (look.lit ? 0.18f : down ? 0.04f : 0.10f)), look.radius);
+    const float size = look.font->FontSize;
+    list->AddText(look.font, size, ImVec2(std::round((a.x + b.x - width(look.font, size, label)) / 2),
+                                          top_of(look.font, size, (a.y + b.y) / 2)),
+                  fade(look.main ? on_accent() : kWhite, look.alpha), label);
+    return over && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+}
+
 float width(ImFont* font, float size, const std::string& text) {
     return font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.data(), text.data() + text.size()).x;
 }

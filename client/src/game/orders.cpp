@@ -232,6 +232,18 @@ void keep_in_bounds(uintptr_t me) {
     }
 }
 
+void sound_at(int32_t sound, const msg::Vec& place) {
+    order("sound", [sound, place](uintptr_t me, int32_t) {
+        msg::Vec at = place;
+        if (at.x == 0.0f && at.y == 0.0f && at.z == 0.0f) {  // no place: where we are
+            const ped::Vec3 p = ped::position(me);
+            at = {p.x, p.y, p.z};
+        }
+        native::Command(0x018C).f(at.x).f(at.y).f(at.z).i(sound).run();  // add_one_off_sound
+        return true;
+    });
+}
+
 }  // namespace
 
 void reset() {
@@ -425,16 +437,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     case msg::PlaySound::kId: {
         msg::PlaySound m;
         if (!m.read(in) || m.sound <= 1) return true;  // 0 and 1 stop sounds in SA-MP: no such thing here
-        const msg::PlaySound s = m;
-        order("sound", [s](uintptr_t me, int32_t) {
-            msg::Vec at = s.pos;
-            if (at.x == 0.0f && at.y == 0.0f && at.z == 0.0f) {  // no place: where we are
-                const ped::Vec3 p = ped::position(me);
-                at = {p.x, p.y, p.z};
-            }
-            native::Command(0x018C).f(at.x).f(at.y).f(at.z).i(static_cast<int32_t>(s.sound)).run();  // add_one_off_sound
-            return true;
-        });
+        sound_at(static_cast<int32_t>(m.sound), m.pos);
         return true;
     }
     case msg::Explosion::kId: {
@@ -448,10 +451,9 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         return true;
     }
     case msg::Gravity::kId:
-    case msg::Clock::kId:
     case msg::VirtualWorld::kId: {
-        static bool told[3] = {};
-        bool& once = told[id == msg::Gravity::kId ? 0 : id == msg::Clock::kId ? 1 : 2];
+        static bool told[2] = {};
+        bool& once = told[id == msg::Gravity::kId ? 0 : 1];
         if (!once) SLOG("orders: %s: nothing to do here", msg::describe(id, in).c_str());
         once = true;
         return true;
@@ -526,6 +528,45 @@ void set_skill(int skill, int level) {
     const float value = static_cast<float>(std::clamp(level, 0, 999));
     order("skill", [stat, value](uintptr_t, int32_t) {
         native::Command(0x062A).i(stat).f(value).run();  // set_float_stat: the weapon skills are floats
+        return true;
+    });
+}
+
+void play_sound(int sound) { sound_at(sound, {}); }
+
+void hold_still() {
+    order("class selection", [](uintptr_t me, int32_t handle) {
+        native::Command(0x01B4).i(0).i(0).run();       // set_player_control
+        native::Command(0x04D7).i(handle).i(1).run();  // freeze_char_position
+        native::Command(0x0826).i(0).run();            // display_hud
+        native::Command(0x0581).i(0).run();            // display_radar
+        ped::set_health(me, 100.0f);
+        return true;
+    });
+}
+
+void stand_at(float x, float y, float z) {
+    order("place", [x, y, z](uintptr_t me, int32_t) {
+        native::Command(0x04E4).f(x).f(y).run();  // request_collision
+        ped::teleport(me, {x, y, z});
+        return true;
+    });
+}
+
+void turn_to(float degrees) {
+    order("heading", [degrees](uintptr_t, int32_t handle) {
+        native::Command(0x0173).i(handle).f(degrees).run();  // set_char_heading
+        return true;
+    });
+}
+
+void show_class(int skin) {
+    order("class", [model = Model{skins::shown(skin)}](uintptr_t, int32_t handle) mutable {
+        if (!model.ready()) return false;
+        if (model.id >= 0) native::Command(0x09C7).i(0).i(model.id).run();  // change_player_model
+        model.done();
+        native::Command(0x048F).i(handle).run();       // remove_all_char_weapons
+        native::Command(0x0337).i(handle).i(1).run();  // set_char_visible
         return true;
     });
 }

@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "log.h"
+#include "ui/keyboard.h"
 #include "ui/overlay.h"
 #include "ui/text.h"
 #include "ui/textfield.h"
@@ -59,7 +60,6 @@ std::atomic<bool> g_open{false};
 std::atomic<int> g_id{-1};
 std::atomic<int> g_selected_now{0};
 std::atomic<ULONGLONG> g_answered_at{0};
-std::atomic<bool> g_caps{false};  // Caps Lock, as the window's thread sees it
 
 // Game thread only.
 std::bitset<256> g_swallowed;
@@ -331,22 +331,6 @@ void take_key(const Key& k, double now) {
     scroll_to_selected();
 }
 
-// The layout the keys type in, as the task bar of Windows writes it: a hidden password does not show the wrong one.
-std::string keyboard_layout() {
-    const HKL layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr));
-    const LANGID language = LOWORD(reinterpret_cast<UINT_PTR>(layout));
-    switch (PRIMARYLANGID(language)) {
-    case LANG_ENGLISH: return "ENG";
-    case LANG_RUSSIAN: return "РУС";
-    case LANG_UKRAINIAN: return "УКР";
-    default: break;
-    }
-    wchar_t name[16] = {};
-    GetLocaleInfoW(MAKELCID(language, SORT_DEFAULT), LOCALE_SISO639LANGNAME, name, static_cast<int>(std::size(name)));
-    CharUpperW(name);
-    return text::utf8(name);
-}
-
 // What the game thread has asked for since the last frame.
 void follow(const overlay::Frame& f) {
     std::deque<Key> keys;
@@ -398,20 +382,6 @@ void draw_cells(const overlay::Frame& f, size_t row, float x, float top, float a
     const float size = head ? f.font.chat->FontSize : l.text;
     for (size_t c = 0; c < cells.size() && c < xs.size(); ++c)
         text::draw(f.draw, font, size, ImVec2(std::round(x + xs[c]), std::round(top)), cells[c].rich, paint);
-}
-
-// main: the one Enter presses. answered: the dialog has been closed with it. True: clicked.
-bool button(const overlay::Frame& f, const ImVec2& a, const ImVec2& b, const std::string& label, bool main, float alpha,
-            bool live, bool answered) {
-    const float size = f.font.chat->FontSize, radius = std::round(0.45f * size);
-    const bool over = live && inside(ImGui::GetIO().MousePos, a, b);
-    const bool down = over && ImGui::IsMouseDown(ImGuiMouseButton_Left);
-    f.draw->AddRectFilled(a, b, theme::fade(main ? theme::accent() : theme::kWhite, main ? alpha : alpha * 0.10f), radius);
-    if (over || answered) f.draw->AddRectFilled(a, b, theme::fade(theme::kWhite, alpha * (answered ? 0.18f : down ? 0.04f : 0.10f)), radius);
-    f.draw->AddText(f.font.chat, size, ImVec2(std::round((a.x + b.x - theme::width(f.font.chat, size, label)) / 2),
-                                              theme::top_of(f.font.chat, size, (a.y + b.y) / 2)),
-                    theme::fade(main ? theme::on_accent() : theme::kWhite, alpha), label.c_str());
-    return over && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 }
 
 void draw_open(const overlay::Frame& f, float alpha, float lift, bool live) {
@@ -522,12 +492,14 @@ void draw_open(const overlay::Frame& f, float alpha, float lift, bool live) {
         look.selection = tint(theme::accent());
         look.caret = live ? tint(theme::kWhite) : 0;
         look.hidden = g_dialog.style == kPassword;
-        const std::string mark = g_caps ? keyboard_layout() + " CAPS" : keyboard_layout();
+        // A hidden password does not show the wrong layout.
+        const bool caps = keyboard::caps();
+        const std::string mark = caps ? keyboard::layout() + " CAPS" : keyboard::layout();
         const float mark_size = std::round(0.72f * u);
         const float mark_w = f.font.chat->CalcTextSizeA(mark_size, FLT_MAX, 0.0f, mark.c_str()).x;
         const ImVec2 mark_at(std::round(field1.x - 0.6f * u - mark_w), std::round((field0.y + field1.y - mark_size) / 2));
         f.draw->AddText(f.font.chat, mark_size, mark_at,
-                        g_caps ? tint(theme::accent_light()) : tint(theme::kWhite, 0.45f), mark.c_str());
+                        caps ? tint(theme::accent_light()) : tint(theme::kWhite, 0.45f), mark.c_str());
         g_input.draw(f.draw, ImVec2(field0.x + px(12), field0.y), ImVec2(mark_at.x - std::round(0.5f * u), field1.y), look, f.time);
         if (live && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && inside(io.MousePos, field0, field1)) {
             if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) g_input.key('A', true, false);
@@ -549,7 +521,9 @@ void draw_open(const overlay::Frame& f, float alpha, float lift, bool live) {
     for (int i = 0; i < 2; ++i) {
         if (labels[i]->empty()) continue;
         const ImVec2 p(x, a.y + l.button_y);
-        if (button(f, p, ImVec2(p.x + l.button_w, p.y + l.button_h), *labels[i], i == 0, alpha, live, g_answer == 1 - i))
+        // The first is the one Enter presses.
+        const theme::ButtonLook look{f.font.chat, std::round(0.45f * f.font.chat->FontSize), alpha, i == 0, live, g_answer == 1 - i};
+        if (theme::button(f.draw, p, ImVec2(p.x + l.button_w, p.y + l.button_h), labels[i]->c_str(), look))
             answer = i == 0 ? 1 : 0;
         x += l.button_w + gap;
     }
@@ -646,7 +620,6 @@ bool handle_message(const MSG& msg) {
         g_swallowed.reset(key);
         return hide;
     }
-    g_caps = (GetKeyState(VK_CAPITAL) & 1) != 0;
     if (!g_open || !overlay::hud_visible() || (msg.message != WM_KEYDOWN && msg.message != WM_CHAR)) return false;
     Key k;
     k.typed = msg.message == WM_CHAR;

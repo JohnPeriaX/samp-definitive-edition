@@ -82,8 +82,8 @@ void load() {
 // The game picks the local player's walk every frame (CPlayerPed::ProcessAnimGroups): CJ's, or one for its weapon.
 // Without UsePlayerPedAnims two jumps make it pick the skin's own, as SA-MP does; with it the game's code is back.
 void own_walks(bool on) {
-    static int state = -1;  // -1 not tried, 0 the game's code, 1 the jumps
-    if (state == (on ? 1 : 0)) return;
+    static bool jumps = false;
+    if (on == jumps) return;
     uint8_t* rocket = &mem::at<uint8_t>(off::kAnimGroupsRocket);
     uint8_t* weapons = &mem::at<uint8_t>(off::kAnimGroupsWeapons);
     bool ok;
@@ -94,8 +94,8 @@ void own_walks(bool on) {
         ok = hooks::patch("walks: the rocket launcher", rocket, "EB 3A 90 74 37", "\x48\x85\xC0", 3) &&
              hooks::patch("walks: CJ's", weapons, "EB 5D 90 83 F8 02", "\x8D\x47\xFB", 3);
     }
-    if (state < 0 || ok) SLOG("walkstyle: the local player walks %s: %s", on ? "its skin's way" : "CJ's way", ok ? "done" : "not done");
-    if (ok) state = on ? 1 : 0;
+    SLOG("walkstyle: the local player walks %s: %s", on ? "its skin's way" : "CJ's way", ok ? "done" : "not done");
+    if (ok) jumps = on;
 }
 
 // The walks out of other files than ped.ifp: the file has to be there first.

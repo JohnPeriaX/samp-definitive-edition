@@ -153,6 +153,7 @@ constexpr uintptr_t kPedArmour = 0x774;          // float
 constexpr uintptr_t kPedHeading = 0x784;         // float, radians
 constexpr uintptr_t kPedHeadingTarget = 0x788;   // float, radians
 constexpr uintptr_t kPedVehicle = 0x7c8;         // CVehicle*, valid with kPedInVehicle
+constexpr uintptr_t kPedWeaponActors[] = {0x700, 0x708, 0x710};  // AActor*: what it has in its hands
 constexpr uintptr_t kPedWeapons = 0x7f0;         // CWeapon[13], the type is the first field
 constexpr uintptr_t kWeaponSize = 0x28;
 constexpr uintptr_t kWeaponAmmo = 0xc;           // int32: all of it, the clip included (script command 041A)
@@ -172,9 +173,16 @@ constexpr uintptr_t kTaskVehicle = 0x18;         // CVehicle* in all three
 
 // Every entity
 constexpr uintptr_t kEntityFlags = 0x30;         // uint32
+constexpr uint32_t kEntityUsesCollision = 0x1;
 constexpr uint32_t kEntityAsleep = 0x4;          // static: out of the list of moving things
 constexpr uint32_t kEntityWaitsForGround = 0x40000;  // frozen until the collision around it is loaded
 constexpr uintptr_t kEntityStatus = 0x6a;        // uint8: entity type in the low 3 bits, the status above them
+constexpr uint8_t kEntityIsPed = 3;
+// CPed::SpecialEntityPreCollisionStuff(other, bool shift, bool& no collision, bool& ignored, bool& fixed, bool& stuck),
+// slot 0x78 of every ped class; asked by the two loops that move things and push them out of each other (0x1167aa0,
+// 0x11698e0), which leave a pair alone that has "no collision".
+constexpr uintptr_t kFnPedPreCollision = 0x1224b40;
+constexpr char kSigPedPreCollision[] = "40 53 48 83 EC 20 44 0F B6 52 6A 45 0F B6 D8 41 80 E2 07 48 8B D9 41 80 FA 02 75";
 constexpr int kEntityIsVehicle = 2;
 constexpr uintptr_t kVtTeleport = 0x70;          // void(this, const CVector*, bool reset rotation), stops it too
 constexpr uintptr_t kFnAddToMovingList = 0x115d580;  // void CPhysical::AddToMovingList(this)
@@ -293,10 +301,15 @@ constexpr uintptr_t kUeSuper = 0x40;                // UStruct
 constexpr uintptr_t kUeChildren = 0x48;             // UStruct: its functions, through kUeNext
 constexpr uintptr_t kUeFunctionParamsSize = 0xb6;   // uint16 of UFunction
 constexpr uintptr_t kVtProcessEvent = 0x218;        // void UObject::ProcessEvent(UFunction*, void* params)
+constexpr uintptr_t kUeOwner = 0xe0;                // AActor
 constexpr uintptr_t kUeRootComponent = 0x130;       // AActor
 constexpr uintptr_t kUeComponentToWorld = 0x1c0;    // USceneComponent: FTransform
 constexpr uintptr_t kUeTranslation = 0x10;          // of FTransform, after the rotation
 constexpr uintptr_t kUeStaticMesh = 0x480;          // UStaticMeshComponent
+constexpr uintptr_t kUeCustomEntity = 0x2c0;        // AGTACustomEntity: its CBuilding*, 0 = none now
+constexpr uintptr_t kUeCustomNoCollision = 0x2c8;   // ... bIgnoreCollision
+constexpr uintptr_t kFnSetActorHidden = 0x3011220;  // AActor::SetActorHiddenInGame(bool), slot 0x300
+constexpr char kSigSetActorHidden[] = "44 0F B6 41 58 41 0F B6 C0 C0 E8 05 24 01 3A C2 74 13 41 80 E0 DF C0 E2 05";
 constexpr uintptr_t kUeMaterialParent = 0xd0;       // UMaterialInstance
 // CEntryExit: the doors of the maps with the yellow markers, script command 07FB
 constexpr uintptr_t kEntrancePool = 0x572b260;   // CPool*
@@ -364,6 +377,10 @@ constexpr uintptr_t kAudioFadingSounds = 0x3d0;  // CAESound*[7]
 constexpr int kAudioFadingSoundCount = 7;
 constexpr uintptr_t kAudioPlayerDriver = 0xf1;   // uint8
 constexpr uintptr_t kAudioEngineState = 0xf5;    // int8
+constexpr uintptr_t kSoundEntity = 0x8;    // CAESound: whose it is
+constexpr uintptr_t kSoundFlags = 0x66;    // uint16
+constexpr uint16_t kSoundAsksEntity = 4;   // its entity sets its volume every frame
+constexpr uintptr_t kSoundStop = 0x7c;     // uint16, 1 = end it
 constexpr uintptr_t kFnStopEngineSound = 0x1023820;  // (entity, int16 slot, bool fade)
 constexpr char kSigStopEngineSound[] = "48 89 5C 24 18 55 56 57 48 83 EC 20 48 8B D9 48 0F BF F2 48 8B 0D";
 
@@ -377,6 +394,21 @@ constexpr uintptr_t kFnAmbientNoise = 0x1009cc0;  // CAEGlobalWeaponAudioEntity:
 constexpr char kSigAmbientNoise[] = "40 55 56 41 54 48 8D 6C 24 F0 48 81 EC 10 01 00 00";
 constexpr uintptr_t kAmbientNoise = 0x572a468;   // int32: 0 = nothing, 1 = gunfire, 2..4 = a fog horn, 5 = the waterfall
 constexpr uintptr_t kWeatherRegion = 0x5303e14;  // int16: 1 = Los Santos
+
+// The clock and the weather (CClock, CWeather), and where the game's loop moves the clock on (0x1147bec to 0x1147d0e).
+constexpr uintptr_t kClockHours = 0x521c917;     // uint8
+constexpr uintptr_t kClockMinutes = 0x521c923;   // uint8
+constexpr uintptr_t kClockLastTick = 0x522bcf8;  // uint32, of kTimeMs
+constexpr uintptr_t kClockStep = 0x1147c13;
+constexpr char kSigClockStep[] = "41 3B C0 7F 09 45 84 C9 0F 84 DC 00 00 00 44 38 2D";
+constexpr uintptr_t kWeatherForced = 0x5301008;  // int16, -1: the game's own
+constexpr uintptr_t kWeatherOld = 0x5300ff0;     // int16
+constexpr uintptr_t kWeatherNew = 0x5300fec;     // int16
+// Writes money and clock on the screen: void(widget, int money, int hour, int minute, const FLinearColor* of the money).
+constexpr uintptr_t kFnHudPlayerInfo = 0xc3afe0;
+constexpr char kSigHudPlayerInfo[] = "48 89 5C 24 10 48 89 6C 24 18 57 41 56 41 57 48 81 EC 90 00 00 00 45 8B F1 45 8B F8";
+constexpr uintptr_t kHudClockFormat = 0x422ebc8;  // L"%.2d:%.2d", of the clock alone
+constexpr char kSigHudClockFormat[] = "25 00 2E 00 32 00 64 00 3A 00 25 00 2E 00 32 00 64 00 00 00";
 
 // Names of models (CBaseModelInfo): what a streamed model is looked up by.
 constexpr uintptr_t kModelKey = 0x8;             // uint32, kFnUppercaseKey of the name

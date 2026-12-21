@@ -25,6 +25,7 @@
 #include "log.h"
 #include "ui/assets.h"
 #include "ui/chat.h"
+#include "ui/classselect.h"
 #include "ui/dialog.h"
 #include "ui/palette.h"
 #include "ui/labels.h"
@@ -334,6 +335,7 @@ bool render(IDXGISwapChain* chain) {
     if (g_hud_visible) {
         labels::draw(f);
         textdraws::draw(f);
+        classselect::draw(f);
         chat::draw(f);
         netstats::draw(f);
         scoreboard::draw(f);

@@ -358,6 +358,18 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     return true;
 }
 
+bool removed_in_vain(int model, const ped::Vec3& at) {
+    constexpr float kSamePlace = 0.5f;
+    const auto it = g_by_model.find(model);
+    if (it == g_by_model.end()) return false;
+    for (const size_t i : it->second) {
+        const Removal& r = g_all[i];
+        const float dx = at.x - r.at.x, dy = at.y - r.at.y, dz = at.z - r.at.z;
+        if (std::sqrt(dx * dx + dy * dy + dz * dz) <= r.radius + kSamePlace && !mapactors::covers(i)) return true;
+    }
+    return false;
+}
+
 const std::vector<Gone>& gone() { return g_gone; }
 
 void update(const ped::Vec3* player) {

@@ -24,8 +24,10 @@
 #include "game/camera.h"
 #include "game/car.h"
 #include "game/commands.h"
+#include "game/crowd.h"
 #include "game/localplayer.h"
 #include "game/entrances.h"
+#include "game/firstperson.h"
 #include "game/grass.h"
 #include "game/native.h"
 #include "game/materials.h"
@@ -43,6 +45,7 @@
 #include "game/rotation.h"
 #include "game/sacamera.h"
 #include "game/skins.h"
+#include "game/sky.h"
 #include "game/tags.h"
 #include "game/vehicles.h"
 #include "game/walkstyle.h"
@@ -68,6 +71,7 @@
 #include "net/netlog.h"
 #include "net/samp.h"
 #include "ui/chat.h"
+#include "ui/classselect.h"
 #include "ui/dialog.h"
 #include "ui/loading.h"
 
@@ -623,7 +627,12 @@ void apply_world(uint8_t id, const net::BitStream& data) {
     }
     if (id == msg::WorldTime::kId) {
         msg::WorldTime m;
-        if (m.read(in)) queue(bridge::kCmdTime, m.hour, 0);
+        if (m.read(in)) sky::set_hour(m.hour);
+        return;
+    }
+    if (id == msg::Clock::kId) {
+        msg::Clock m;
+        if (m.read(in)) sky::let_run(m.show != 0);
         return;
     }
     if (id == net::msg::PlayerColour::kId) {
@@ -719,6 +728,7 @@ void apply(const net::GameEvent& e) {
         entrances::configure(e.server);
         buildings::configure(config().remove_buildings);
         objects::set_player_handles(&handle_of_player);
+        sky::begin();
         break;
     case K::World:
         apply_world(static_cast<uint8_t>(e.i[0]), e.data);
@@ -726,6 +736,7 @@ void apply(const net::GameEvent& e) {
     case K::Spawn: {
         // A (re)spawn resets the player: drop position commands meant for the old life.
         g_cmds.clear();
+        classselect::end();
         const net::SpawnInfo& s = e.spawn;
         queue(bridge::kCmdSpawn, bits_of(s.x), bits_of(s.y), bits_of(s.z), bits_of(s.rot), static_cast<int32_t>(s.skin));
         g_spawn = SpawnState::Queued;
@@ -739,22 +750,39 @@ void apply(const net::GameEvent& e) {
         if (in_world) {
             localplayer::get_out();
             queue(bridge::kCmdSetPos, bits_of(e.f[0]), bits_of(e.f[1]), bits_of(e.f[2]));
+        } else if (classselect::on()) {
+            orders::stand_at(e.f[0], e.f[1], e.f[2]);
         }
         break;
     case K::SetFacing:
         if (in_world) queue(bridge::kCmdHeading, bits_of(e.f[0]));
+        else if (classselect::on()) orders::turn_to(e.f[0]);
         break;
     case K::SpawnInfo:
         localplayer::set_spawn_info(e.spawn);
+        break;
+    case K::ChooseClass:
+        SLOG("online: the player chooses a class, there are %u", g_info.classes);
+        g_cmds.clear();
+        g_spawn = SpawnState::None;
+        classselect::begin(static_cast<int>(g_info.classes), g_been_in_world);
+        if (g_been_in_world) orders::hold_still();
+        break;
+    case K::Class:
+        classselect::answer(e.i[0] != 0);
+        if (e.i[0] && classselect::on()) orders::show_class(static_cast<int>(e.spawn.skin));
+        break;
+    case K::SpawnRefused:
+        classselect::refused();
         break;
     case K::GameText:
         textdraws::game_text(e.i[1], e.i[0], e.text);
         break;
     case K::SetTime:
-        queue(bridge::kCmdTime, e.i[0], e.i[1]);
+        sky::set_time(e.i[0], e.i[1]);
         break;
     case K::SetWeather:
-        queue(bridge::kCmdWeather, e.i[0]);
+        sky::set_weather(e.i[0]);
         break;
     case K::Dialog:
         DLOG("dialog text: %s", text::utf8_from_server(e.text.substr(0, 600)).c_str());
@@ -834,6 +862,7 @@ void apply(const net::GameEvent& e) {
         queue(bridge::kCmdView);
         g_spawn = SpawnState::None;
         g_been_in_world = false;
+        classselect::end();
         dialog::hide();
         textdraws::clear();
         for (auto& [id, r] : g_remotes) {
@@ -1053,13 +1082,23 @@ void script_tick() {
     skins::prepare();
     log_me();
     classic_view();
-    // While the player respawns, what is around stays.
-    const bool in_world = g_spawn == SpawnState::Done || (g_been_in_world && g_spawn != SpawnState::None);
+    firstperson::update();
+    sky::update();
+    // While the player respawns, what is around stays; before its first spawn a spectator sees the server's world, and
+    // who chooses a class.
+    const bool in_world = g_spawn == SpawnState::Done || (g_been_in_world && g_spawn != SpawnState::None) ||
+                          classselect::on() || camera::spectating();
     debuglog::count(debuglog::Counter::Scripts);
     g_script_at = GetTickCount64();
     using perf::Part;
     { perf::Scope t(Part::Vehicles); vehicles::update(in_world); }
-    { perf::Scope t(Part::Players); if (native_players()) update_native_remotes(in_world); }
+    {
+        perf::Scope t(Part::Players);
+        if (native_players()) {
+            update_native_remotes(in_world);
+            crowd::update(in_world);
+        }
+    }
     { perf::Scope t(Part::Objects); objects::update(in_world); }
     { perf::Scope t(Part::Actors); actors::update(in_world); }
     { perf::Scope t(Part::Worn); worn::update(g_session ? g_session->my_id() : -1, &handle_of_player); }
@@ -1081,6 +1120,18 @@ void script_tick() {
     { perf::Scope t(Part::Orders); orders::run(g_spawn == SpawnState::Done); }
     { perf::Scope t(Part::Local); if (g_session) localplayer::update(g_spawn == SpawnState::Done, *g_session); }
     report_hits();
+}
+
+// The class selection asks, the server answers with events.
+void choose_class() {
+    const classselect::Asks asks = classselect::update(dialog::is_open(), camera::spectating(), GetTickCount64());
+    if (asks.cls >= 0) g_session->request_class(asks.cls);
+    if (asks.spawn) g_session->request_spawn();
+    if (asks.sound) orders::play_sound(asks.sound);
+    if (classselect::take_ask_again() && g_spawn == SpawnState::Done) {
+        g_session->choose_class_after_death();
+        chat::add(0xA9C4E4, "Returning to class selection after next death");
+    }
 }
 
 // The local player, or its vehicle, still moves (more than 0.25 m/s).
@@ -1137,6 +1188,7 @@ void tick() {
         else g_session->send_dialog_response(a.id, a.button, a.list_item, a.text);
     }
     menu::tick();
+    choose_class();
     update_panels();
     std::vector<uint16_t> clicks;
     textdraws::take_clicks(clicks);

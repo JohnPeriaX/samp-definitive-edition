@@ -3,6 +3,17 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.64](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.64) - 2026-12-22
+
+- **You choose your character yourself,** as in SA-MP: "<<", ">>" and "Spawn", or the arrow keys and Shift; F4 brings the choice back after the next death. Before, the client asked for the first class and the spawn on its own, and servers with a login threw the player out for it.
+- **Time and weather stay as the server set them.** The game's clock ran on by itself and the sky jumped back every minute. The clock is on the screen only when the server shows it.
+- **An engine that is switched off is silent.** Its old sound could play on for good.
+- **The scope of a sniper rifle shows no body.** The player's own back filled it.
+- **You do not get stuck in other players.** If somebody blocks the way for a third of a second, or you were put into each other, you walk through; other players do not push each other around.
+- **Chat:** F6 opens and closes the line and keeps what was typed; its end shows the keyboard layout and whether Caps Lock is on.
+- Street lamps the server removed do not flash up again; stools at slot machines and tables go with them; no invisible chairs and bins in emptied rooms.
+- No flicker where a server lays its own copy of the ground exactly into the ground.
+
 ## [0.63](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.63) - 2026-12-22
 
 - **The camera is SA-MP's.** With mouse and keyboard the view behind a vehicle follows the old game's rules: it hangs behind, swings into turns, comes back after a second without the mouse, and widens with speed. The mouse also looks down, for the driver and for passengers. On foot the camera stands straight behind the player, at the old distances and angle, and only the mouse turns it.

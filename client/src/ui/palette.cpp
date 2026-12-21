@@ -195,19 +195,6 @@ void chip(ImDrawList* d, const ImVec2& c, float r, uint32_t rgb, bool chosen, bo
     d->AddCircle(c, r, theme::fade(theme::kWhite, alpha * 0.14f), 40, std::max(1.0f, s));  // dark ones on the dark window
 }
 
-// As the buttons of the dialogs. main: the one Enter presses. True: clicked.
-bool button(const overlay::Frame& f, const ImVec2& a, const ImVec2& b, const char* label, bool main, float alpha, bool live) {
-    const float size = f.font.text->FontSize, radius = 6 * f.ui;
-    const bool over = live && inside(ImGui::GetIO().MousePos, a, b);
-    const bool down = over && ImGui::IsMouseDown(ImGuiMouseButton_Left);
-    f.draw->AddRectFilled(a, b, theme::fade(main ? theme::accent() : theme::kWhite, main ? alpha : alpha * 0.10f), radius);
-    if (over) f.draw->AddRectFilled(a, b, theme::fade(theme::kWhite, alpha * (down ? 0.04f : 0.10f)), radius);
-    f.draw->AddText(f.font.text, size, ImVec2(std::round((a.x + b.x - theme::width(f.font.text, size, label)) / 2),
-                                              theme::top_of(f.font.text, size, (a.y + b.y) / 2)),
-                    theme::fade(main ? theme::on_accent() : theme::kWhite, alpha), label);
-    return over && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-}
-
 void draw_open(const overlay::Frame& f, float alpha, float lift, bool live) {
     const ImGuiIO& io = ImGui::GetIO();
     ImDrawList* d = f.draw;
@@ -337,8 +324,10 @@ void draw_open(const overlay::Frame& f, float alpha, float lift, bool live) {
         chip(d, ready_at(i), r, kReady[i].rgb, kReady[i].rgb == g_rgb, static_cast<int>(i) == hovered, alpha, s);
 
     const float w = std::floor((x1 - x0 - std::round(10 * s)) / 2), y = b.y - below - button_h;
-    if (button(f, ImVec2(x0, y), ImVec2(x0 + w, y + button_h), "Выбрать", true, alpha, live)) answer = 1;
-    if (button(f, ImVec2(x1 - w, y), ImVec2(x1, y + button_h), "Назад", false, alpha, live)) answer = 0;
+    theme::ButtonLook one{f.font.text, 6 * f.ui, alpha, true, live};
+    if (theme::button(d, ImVec2(x0, y), ImVec2(x0 + w, y + button_h), "Выбрать", one)) answer = 1;
+    one.main = false;
+    if (theme::button(d, ImVec2(x1 - w, y), ImVec2(x1, y + button_h), "Назад", one)) answer = 0;
     if (live && answer >= 0) respond(answer == 1, f.time);
 }
 

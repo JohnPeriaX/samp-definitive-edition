@@ -77,6 +77,7 @@ struct ServerInfo {
     bool cj_walk = false;             // UsePlayerPedAnims: every skin walks like CJ
     uint32_t player_markers = 1;      // ShowPlayerMarkers: 0 none, 1 everybody, 2 the players near us
     uint8_t vehicle_models[212] = {};  // the models 400..611 the server uses
+    uint32_t classes = 0;             // AddPlayerClass: how many there are to choose from
     bool stunt_bonus = false;
     bool interior_markers = true;     // the game's own yellow entrance markers
     bool manual_engine = false;       // the server switches engines and lights
@@ -90,6 +91,9 @@ struct GameEvent {
         Chat,          // colour = 0xRRGGBB, text
         Spawn,         // put the local player into the world: spawn
         SpawnInfo,     // where the next spawn will be: spawn
+        ChooseClass,   // the player has not spawned and may choose a class: after the join, or a death if the server asks
+        Class,         // the answer to request_class(): i[0] = it may be taken, spawn
+        SpawnRefused,  // the answer to request_spawn(), if it is not a Spawn
         SetPos,        // f[0..2]
         SetFacing,     // f[0] degrees
         CameraBehind,  //
@@ -180,7 +184,7 @@ struct SessionConfig {
     uint16_t port = 7777;
     std::string name = "Player";
     std::string password;
-    bool auto_spawn = true;  // no class selection screen yet: take the first class
+    bool auto_spawn = false;  // nobody is there to choose a class (tools): take the first one
 };
 
 // One SA-MP session on its own network thread. Events go to the game thread through
@@ -198,6 +202,9 @@ public:
 
     void poll(std::vector<GameEvent>& out);
     void notify_spawned();
+    void request_class(int index);  // the class selection asks for each one it shows
+    void request_spawn();           // and to spawn as the one it shows
+    void choose_class_after_death();  // F4: the selection comes again, as when the server asks for it
     void set_local_state(const LocalState& s);
     void send_chat(const std::string& text);
     // response: 1 = first button, 0 = second button or Esc; list_item -1 when there is no list
@@ -266,6 +273,7 @@ private:
     std::vector<PlayerRow> rows_;  // the network thread's list of players, copied for players()
     bool died_ = false;    // the game thread reported our death
     bool respawn_ = false;  // and that the game has put us back
+    bool force_class_ = false;  // choose_class_after_death()
 };
 
 // gpci-style client key: a hex number divisible by 1001, stable for this machine.

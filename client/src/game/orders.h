@@ -22,6 +22,14 @@ void run(bool in_world);
 int32_t drunk_level();      // SA-MP's, for the stats the server gets: it falls by one every frame
 uint8_t special_action();   // what the server set and still goes on, for our sync
 
+// While the player chooses its class it stands where the server puts it, as the one it would be.
+void hold_still();  // the game has just put it back after a death
+void stand_at(float x, float y, float z);
+void turn_to(float degrees);
+void show_class(int skin);
+
+void play_sound(int sound);  // one of SA's, where the player is
+
 // For any ped by its handle, also the ones of other players.
 void animate(int32_t ped, const net::msg::ActorAnimation& a);
 void stop_animation(int32_t ped);

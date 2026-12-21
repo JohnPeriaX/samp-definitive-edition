@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "game/car.h"
+#include "game/enginesound.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/offsets.h"
@@ -737,9 +738,9 @@ bool stop_engine_sounds(uintptr_t audio, int16_t keep) {
     if (!stop_engine_sound_known()) return false;
     __try {
         const auto stop = mem::fn<StopEngineSoundFn>(off::kFnStopEngineSound);
-        for (int round = 0; round < 2; ++round)  // the first moves a player's into the fading ones, the second ends them
-            for (int16_t slot = 0; slot < off::kAudioEngineSoundCount; ++slot)
-                if (slot != keep) stop(audio, slot, false);
+        for (int16_t slot = 0; slot < off::kAudioEngineSoundCount; ++slot)
+            if (slot != keep) stop(audio, slot, false);  // a player's go to the old ones
+        enginesound::end_old(audio);
         field<int8_t>(audio, off::kAudioEngineState) = 0;
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -771,9 +772,6 @@ void quiet_stopped_engine(uintptr_t audio, uintptr_t vehicle) {
     for (int i = 0; i < off::kAudioEngineSoundCount; ++i)
         if (i != keep && field<uintptr_t>(audio, off::kAudioEngineSounds + static_cast<uintptr_t>(i) * off::kAudioEngineSoundStep))
             alive += " " + std::to_string(i);
-    for (int i = 0; i < off::kAudioFadingSoundCount; ++i)
-        if (field<uintptr_t>(audio, off::kAudioFadingSounds + static_cast<uintptr_t>(i) * sizeof(uintptr_t)))
-            alive += " fading " + std::to_string(i);
     const bool tell = !g_quiet.told && g_quiet_told < 10;
     if (tell) {
         g_quiet.told = true;
@@ -805,7 +803,10 @@ void __fastcall hk_vehicle_audio(uintptr_t audio) {
     const uintptr_t driver = vehicle ? field<uintptr_t>(vehicle, off::kVehicleDriver) : 0;
     if (!driver || driver == ped::local() || field<uint32_t>(driver, off::kPedType) > 1) {
         o_vehicle_audio(audio);
-        if (driver && driver == ped::local()) quiet_stopped_engine(audio, vehicle);
+        if (driver && driver == ped::local()) {
+            if (!car::engine(vehicle)) enginesound::end_old(audio);
+            quiet_stopped_engine(audio, vehicle);
+        }
         return;
     }
     const uint32_t type = field<uint32_t>(driver, off::kPedType);
@@ -1055,6 +1056,12 @@ bool dead(const Player* p) { return p && p->dead; }
 bool broken(const Player* p) { return p && p->broken; }
 
 uintptr_t ped(const Player* p) { return p ? p->ped : 0; }
+
+void peds(std::vector<uintptr_t>& out) {
+    out.clear();
+    for (const Player* p : g_players)
+        if (alive(p) && !p->broken) out.push_back(p->ped);
+}
 
 void sync(Player* p, const net::FootSync& s, uint64_t received_us) {
     if (!p) return;

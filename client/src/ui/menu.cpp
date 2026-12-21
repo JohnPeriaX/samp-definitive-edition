@@ -8,6 +8,7 @@
 
 #include "settings.h"
 #include "ui/chat.h"
+#include "ui/classselect.h"
 #include "ui/loading.h"
 #include "ui/netstats.h"
 #include "ui/overlay.h"
@@ -37,11 +38,12 @@ struct HelpRow {
     int key;  // what the first button presses, 0 = nothing
 };
 constexpr HelpRow kHelp[] = {
-    {"T или F6", "написать в чат или ввести команду", 'T'},
+    {"T или F6", "написать в чат или ввести команду, F6 ещё раз - закрыть", 'T'},
     {"TAB", "список игроков (нажать и сразу отпустить)", VK_TAB},
     {"F1", "эта справка", 0},
     {"F2", "команды клиента", VK_F2},
     {"F3", "настройки клиента", VK_F3},
+    {"F4", "после следующей смерти снова выбрать персонажа", VK_F4},
     {"F5 (держать)", "пинг, потери пакетов и FPS вместо чата", VK_F5},
     {"F7", "сделать чат прозрачнее или скрыть", VK_F7},
     {"F8", "снимок экрана", VK_F8},
@@ -242,6 +244,7 @@ void press(int key) {
         settings::set(Key::ChatOpacity, next);
         break;
     }
+    case VK_F4: classselect::ask_again(); break;
     case VK_F8: screenshot::request(); break;
     case VK_TAB: scoreboard::open(); break;
     case 'T': chat::open(); break;
@@ -265,7 +268,7 @@ bool handle_message(const MSG& msg) {
     }
     if (msg.message != WM_KEYDOWN || !overlay::active() || !overlay::hud_visible() || !loading::finished() || chat::typing()) return false;
     const Page page = page_of(key);
-    if (page == Page::None && key != VK_F5 && key != VK_F7 && key != VK_F8) return false;
+    if (page == Page::None && key != VK_F4 && key != VK_F5 && key != VK_F7 && key != VK_F8) return false;
     g_swallowed.set(key);
     if (msg.lParam & 0x40000000) return true;  // held
     if (page != Page::None && palette::is_open()) {

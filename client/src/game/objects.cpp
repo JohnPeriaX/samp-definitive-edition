@@ -7,6 +7,7 @@
 #include <map>
 #include <vector>
 
+#include "game/buildings.h"
 #include "game/car.h"
 #include "game/materials.h"
 #include "game/memory.h"
@@ -110,8 +111,12 @@ void dress(int id, Object& o, uintptr_t object, uintptr_t actor, int& dressed) {
         return;
     }
     if (!o.own && o.original && !original) materials::take_off(o.mesh);  // SA's mesh no more
-    materials::Result result = original ? materials::apply_own(actor, o.model, o.materials, o.distance, o.mesh, facing_of(object))
-                                        : materials::apply(actor, o.model, o.materials);
+    const materials::Place place = o.own && buildings::removed_in_vain(o.model, {o.pos.x, o.pos.y, o.pos.z})
+                                       ? materials::Place::land
+                                       : materials::Place::object;
+    materials::Result result =
+        original ? materials::apply_own(actor, o.model, o.materials, o.distance, o.mesh, facing_of(object), place)
+                 : materials::apply(actor, o.model, o.materials);
     if (!o.own) {
         o.original = original;
         if (original && result == materials::Result::failed) {  // no SA mesh to show: this game's then

@@ -382,7 +382,7 @@ struct Job {
     float distance = 0;
     Own* own = nullptr;  // of SA-MP's own objects
     Facing facing;
-    bool pickup = false;
+    Place place = Place::object;
 };
 
 void apply_inner(Job& job) {
@@ -567,6 +567,24 @@ void push_texts(runmesh::Mesh& mesh, uint64_t sections, const Facing& facing) {
     }
 }
 
+// Of a piece of land lying on this game's own ground: what is not shown goes to one point, the rest comes up.
+constexpr float kLandUp = 1.5f, kLandRadius = 15.0f;  // centimetres; metres
+
+void lay_on_ground(runmesh::Mesh& mesh, uint64_t shown, const Facing& facing) {
+    for (size_t i = 0; i < mesh.sections.size() && i < 64; ++i) {
+        std::vector<runmesh::Vector>& all = mesh.sections[i].vertices;
+        if (!(shown >> i & 1)) {
+            if (!all.empty()) std::fill(all.begin(), all.end(), runmesh::Vector(all.front()));
+            continue;
+        }
+        for (runmesh::Vector& v : all) {
+            v.x += facing.x * kLandUp;
+            v.y -= facing.y * kLandUp;
+            v.z += facing.z * kLandUp;
+        }
+    }
+}
+
 // The component of the actor of that name and class, 0 = none.
 uintptr_t component_named(uintptr_t actor, uintptr_t cls, const char* name) {
     struct {
@@ -605,18 +623,22 @@ void apply_own_inner(Job& job) {
         return;
     }
     Own& own = *job.own;
-    uint64_t texts = 0;  // the sections with a text
+    const bool land = job.place == Place::land && mesh->radius >= kLandRadius;
+    uint64_t texts = 0, shown = land ? 0 : ~uint64_t{0};  // the sections with a text, and those to draw
     for (size_t i = 0; i < mesh->sections.size() && i < 64; ++i) {
         const auto it = job.materials->find(mesh->sections[i].material);
-        if (it != job.materials->end() && look_of(it->second).text) texts |= uint64_t{1} << i;
+        if (it == job.materials->end()) continue;
+        shown |= uint64_t{1} << i;
+        if (look_of(it->second).text) texts |= uint64_t{1} << i;
     }
     // A text where there was none: the mesh is made again, with that side out.
-    const bool fresh = !ue::same(own.actor, job.actor) || !ue::there(own.mesh) || (texts & ~own.pushed) != 0;
+    const bool fresh = !ue::same(own.actor, job.actor) || !ue::there(own.mesh) || (texts & ~own.pushed) != 0 ||
+                       (shown & ~own.shown) != 0;
     std::vector<std::pair<int, Look>> looks;  // by section
     for (size_t i = 0; i < mesh->sections.size(); ++i) {
         const runmesh::Section& s = mesh->sections[i];
         const auto it = job.materials->find(s.material);
-        if (it == job.materials->end() && !fresh) continue;
+        if (it == job.materials->end() && (!fresh || land)) continue;
         Look look{s.txd, s.texture, s.colour, nullptr};
         if (it != job.materials->end()) {
             const Look wanted = look_of(it->second);
@@ -630,15 +652,17 @@ void apply_own_inner(Job& job) {
     if (fresh) {
         take_off_inner(job);  // the object has another actor now
         if (!g_mesh_component) g_mesh_component = ue::find_class("StaticMeshComponent");
-        const uintptr_t turning = job.pickup ? component_named(job.actor, g_mesh_component, "PickupMesh") : 0;
-        if (texts) {
+        const uintptr_t turning = job.place == Place::pickup ? component_named(job.actor, g_mesh_component, "PickupMesh") : 0;
+        if (texts || land) {
             runmesh::Mesh moved = *mesh;
+            if (land) lay_on_ground(moved, shown, job.facing);
             push_texts(moved, texts, job.facing);
             own.mesh = ue::ref_to(add_mesh(job.actor, moved));
         } else {
             own.mesh = ue::ref_to(add_mesh(job.actor, *mesh));
         }
         own.pushed = texts;
+        own.shown = shown;
         own.actor = ue::ref_to(job.actor);
         if (!own.mesh.object) {
             job.result = Result::failed;
@@ -646,9 +670,9 @@ void apply_own_inner(Job& job) {
         }
         // The object is one of the game's, of a model it has: that one is not drawn, only what hangs on it.
         // A pickup's mesh turns: SA-MP's goes with it.
-        const uintptr_t shown = turning && attach_to(own.mesh.object, turning) ? turning : root;
-        own.root = ue::ref_to(shown);
-        hide(shown, true);
+        const uintptr_t drawn = turning && attach_to(own.mesh.object, turning) ? turning : root;
+        own.root = ue::ref_to(drawn);
+        hide(drawn, true);
         float far_cm = (job.distance > 0 ? job.distance : mesh->distance) * 100;
         if (far_cm > 0) ue::call(own.mesh.object, "SetCullDistance", &far_cm, sizeof(far_cm));
     }
@@ -806,8 +830,8 @@ Result apply(uintptr_t actor, int model, const std::map<int, msg::ObjectMaterial
 }
 
 Result apply_own(uintptr_t actor, int model, const std::map<int, msg::ObjectMaterial>& materials, float distance, Own& own,
-                 Facing facing, bool pickup) {
-    Job job{actor, model, &materials, Result::not_ready, distance, &own, facing, pickup};
+                 Facing facing, Place place) {
+    Job job{actor, model, &materials, Result::not_ready, distance, &own, facing, place};
     return run(job, &apply_own_inner);
 }
 

@@ -1,7 +1,9 @@
 #include "ui/router.h"
 
 #include "ui/chat.h"
+#include "ui/classselect.h"
 #include "ui/dialog.h"
+#include "ui/keyboard.h"
 #include "ui/menu.h"
 #include "ui/overlay.h"
 #include "ui/palette.h"
@@ -22,17 +24,20 @@ bool passenger_key(const MSG& msg) {
 }  // namespace
 
 bool handle_message(const MSG& msg) {
+    keyboard::note(msg);
     if (pointer::handle_message(msg) || menu::handle_message(msg) || palette::handle_message(msg) || dialog::handle_message(msg))
         return true;
     // The open player list takes what is typed, T too, unless the chat was opened first.
     const bool search = scoreboard::is_open() && !chat::typing();
     return (search ? scoreboard::handle_message(msg) || chat::handle_message(msg)
                    : chat::handle_message(msg) || scoreboard::handle_message(msg)) ||
-           textdraws::handle_message(msg) || passenger_key(msg);
+           classselect::handle_message(msg) || textdraws::handle_message(msg) || passenger_key(msg);
 }
 
 bool wants_pointer() {
-    return (dialog::wants_pointer() || palette::wants_pointer() || scoreboard::is_open() || textdraws::selecting()) && overlay::hud_visible();
+    return (dialog::wants_pointer() || palette::wants_pointer() || scoreboard::is_open() || textdraws::selecting() ||
+            classselect::wants_pointer()) &&
+           overlay::hud_visible();
 }
 
 }  // namespace sampde::router

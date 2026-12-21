@@ -19,6 +19,9 @@ struct Removal {
     int model = -1;
 };
 
+bool install();  // what is hidden here the game cannot show again
+bool kept_hidden(uintptr_t actor);
+
 void add(const Removal& removal);  // removals are only added; every actor is judged again
 
 // SA's models by name (lower case): an actor that goes by none of them is something only this game has.
