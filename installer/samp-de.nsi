@@ -535,6 +535,10 @@ Section "Uninstall"
   ${EndIf}
   Delete "$INSTDIR\samp-de.version"
   Delete "$INSTDIR\version.dll.new"
+  ; samp-de's mods: SA-MP's script and population (on or off), the pictures of SA-MP's objects
+  Delete "$INSTDIR\..\..\Content\Paks\~mods\zzz_sampde_world_P.pak"
+  Delete "$INSTDIR\..\..\Content\Paks\~mods\zzz_sampde_world_P.pak.off"
+  Delete "$INSTDIR\..\..\Content\Paks\~mods\zzz_sampde_textures_P.pak"
   Delete "$INSTDIR\${UNINSTALLER}"
   DeleteRegKey ${REG_ROOT} "${UNINST_KEY}"
   DeleteRegKey ${REG_ROOT} "${OWN_KEY}"
