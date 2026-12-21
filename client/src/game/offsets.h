@@ -333,6 +333,17 @@ constexpr char kSigSpawnPart[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 5
 constexpr uintptr_t kFnVehicleAudio = 0x101fe90;
 constexpr char kSigVehicleAudio[] = "40 53 48 83 EC 30 80 B9 F0 00 00 00 00 48 8B D9 0F 84";
 constexpr uintptr_t kVehicleAudioOwner = 0x8;  // CVehicle*
+// Its engine's sounds: 12, 0x18 apart, the sound first; for a player at the wheel 7 more it lets fade out. With the
+// engine off ProcessPlayerVehicleEngine (0x1020e60) stops them all through StopEngineSound and goes to state 0.
+constexpr uintptr_t kAudioEngineSounds = 0x138;
+constexpr uintptr_t kAudioEngineSoundStep = 0x18;
+constexpr int kAudioEngineSoundCount = 12;
+constexpr uintptr_t kAudioFadingSounds = 0x3d0;  // CAESound*[7]
+constexpr int kAudioFadingSoundCount = 7;
+constexpr uintptr_t kAudioPlayerDriver = 0xf1;   // uint8
+constexpr uintptr_t kAudioEngineState = 0xf5;    // int8
+constexpr uintptr_t kFnStopEngineSound = 0x1023820;  // (entity, int16 slot, bool fade)
+constexpr char kSigStopEngineSound[] = "48 89 5C 24 18 55 56 57 48 83 EC 20 48 8B D9 48 0F BF F2 48 8B 0D";
 
 // create_car puts a car on the road nearby before the car has its parts: a trailer has no suspension lines yet then
 // and the game crashes. The cars of missions skip it.

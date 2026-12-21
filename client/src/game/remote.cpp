@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <string>
 #include <cstring>
 #include <iterator>
 #include <utility>
@@ -689,6 +690,72 @@ uint64_t __fastcall hk_crouch_bones(uintptr_t anim, uintptr_t bones, float blend
     }
 }
 
+// The engine of the vehicle the player drives, stopped by the server: the game's own code stops its sounds (for a
+// player at the wheel ProcessPlayerVehicleEngine, 0x1020e60), as SA's did under SA-MP, which only cleared the flag;
+// but it returns at once while the engine's sound bank is not in its place. Sounds still there half a second on are
+// stopped as that code stops them, and the first times are told with what the game had.
+using StopEngineSoundFn = void(__fastcall*)(uintptr_t entity, int16_t slot, bool fade);
+
+bool stop_engine_sound_known() {
+    static const bool ok = hooks::check("CAEVehicleAudioEntity::StopEngineSound", &at<uint8_t>(off::kFnStopEngineSound),
+                                        off::kSigStopEngineSound);
+    return ok;
+}
+
+bool stop_engine_sounds(uintptr_t audio, int16_t keep) {
+    if (!stop_engine_sound_known()) return false;
+    __try {
+        const auto stop = mem::fn<StopEngineSoundFn>(off::kFnStopEngineSound);
+        for (int round = 0; round < 2; ++round)  // the first moves a player's into the fading ones, the second ends them
+            for (int16_t slot = 0; slot < off::kAudioEngineSoundCount; ++slot)
+                if (slot != keep) stop(audio, slot, false);
+        field<int8_t>(audio, off::kAudioEngineState) = 0;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+struct QuietEngine {
+    uintptr_t audio = 0;
+    uint64_t checked_us = 0;
+    bool told = false;
+};
+QuietEngine g_quiet;
+int g_quiet_told = 0;
+
+void quiet_stopped_engine(uintptr_t audio, uintptr_t vehicle) {
+    if (vehicles::engine_wish(vehicle) != 0 || car::engine(vehicle)) {
+        if (g_quiet.audio == audio) g_quiet = QuietEngine();
+        return;
+    }
+    const uint64_t now = net::now_us();
+    if (g_quiet.audio != audio) g_quiet = QuietEngine{audio, now, false};
+    if (now - g_quiet.checked_us < 500000) return;
+    g_quiet.checked_us = now;
+    // In state 0 the game's code leaves sound 9 to end by itself (0x1021d50).
+    const int8_t state = field<int8_t>(audio, off::kAudioEngineState);
+    const int16_t keep = state == 0 ? 9 : -1;
+    std::string alive;
+    for (int i = 0; i < off::kAudioEngineSoundCount; ++i)
+        if (i != keep && field<uintptr_t>(audio, off::kAudioEngineSounds + static_cast<uintptr_t>(i) * off::kAudioEngineSoundStep))
+            alive += " " + std::to_string(i);
+    for (int i = 0; i < off::kAudioFadingSoundCount; ++i)
+        if (field<uintptr_t>(audio, off::kAudioFadingSounds + static_cast<uintptr_t>(i) * sizeof(uintptr_t)))
+            alive += " fading " + std::to_string(i);
+    const bool tell = !g_quiet.told && g_quiet_told < 10;
+    if (tell) {
+        g_quiet.told = true;
+        ++g_quiet_told;
+        SLOG("remote: our vehicle %d, its engine off: its sound in state %d, a player at the wheel %d, engine sounds%s",
+             vehicles::id_of(vehicle), state, field<uint8_t>(audio, off::kAudioPlayerDriver),
+             alive.empty() ? " none" : alive.c_str());
+    }
+    if (alive.empty()) return;
+    const bool stopped = stop_engine_sounds(audio, keep);
+    if (tell) SLOG("remote: our vehicle's engine sounds %s", stopped ? "stopped" : "could not be stopped");
+}
+
 // The game takes every vehicle with a player at the wheel for the one its own player drives: the engine goes into the
 // only place for that and the radio comes on. A dozen of them throw each other out all the time, and the sound
 // stutters. With a passer-by at the wheel they sound like the traffic does.
@@ -705,6 +772,7 @@ void __fastcall hk_vehicle_audio(uintptr_t audio) {
     const uintptr_t driver = vehicle ? field<uintptr_t>(vehicle, off::kVehicleDriver) : 0;
     if (!driver || driver == ped::local() || field<uint32_t>(driver, off::kPedType) > 1) {
         o_vehicle_audio(audio);
+        if (driver && driver == ped::local()) quiet_stopped_engine(audio, vehicle);
         return;
     }
     const uint32_t type = field<uint32_t>(driver, off::kPedType);
