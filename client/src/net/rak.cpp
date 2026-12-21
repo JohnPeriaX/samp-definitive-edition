@@ -237,6 +237,7 @@ void RakClient::flush(uint64_t now) {
                 else
                     ranges.emplace_back(n, n);
             }
+            stats_.acks_out += acks_.size();
             acks_.clear();
             dg.write_bit(true);
             dg.write_compressed_u16(static_cast<uint16_t>(ranges.size()));
@@ -272,6 +273,7 @@ void RakClient::flush(uint64_t now) {
                 ++stats_.messages_out;
             } else {
                 ++stats_.resent;
+                stats_.bytes_resent += m.data.size();
             }
             uint64_t rto = srtt_ms_ ? srtt_ms_ * 2 + 100 : 500;
             rto = std::clamp<uint64_t>(rto, 150, 2000) * std::min(m.sends, 4);
@@ -287,6 +289,7 @@ void RakClient::flush(uint64_t now) {
 }
 
 void RakClient::on_ack(uint16_t number, uint64_t now) {
+    ++stats_.acks_in;
     for (auto it = out_.begin(); it != out_.end(); ++it) {
         if (it->number == number && it->sends > 0 && is_reliable(static_cast<uint8_t>(it->rel))) {
             if (it->sends == 1) {
@@ -299,6 +302,7 @@ void RakClient::on_ack(uint16_t number, uint64_t now) {
             return;
         }
     }
+    ++stats_.acks_in_twice;  // acked before: the server's first ack came late, or ours was sent again
 }
 
 // The server numbers every message it sends: a number skipped was lost on the way, unless it comes later.
@@ -323,7 +327,9 @@ RakClient::Stats RakClient::take_stats() {
     s.unacked = 0;
     for (const OutMsg& m : out_) {
         if (m.sends > 0 && is_reliable(static_cast<uint8_t>(m.rel))) ++s.unacked;
+        if (m.sends == 0) ++s.queued;
     }
+    s.acks_waiting = acks_.size();
     stats_.ack_min_ms = stats_.ack_max_ms = 0;
     return s;
 }

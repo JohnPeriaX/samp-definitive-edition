@@ -27,6 +27,7 @@ void update(bool in_world);
 
 uintptr_t find(int id);       // CVehicle*, 0 = it is not in the world now
 bool known(int id);           // the server has it here, even if it is still loading
+void counts(int& in_world, int& models);  // the server's vehicles in the world here, and how many models they have
 int id_of(uintptr_t vehicle);  // -1 = not one of the server's
 // What the server wants of the vehicle's engine: 1 running, 0 off, -1 the game's say. Cheap, any time.
 int engine_wish(uintptr_t vehicle);

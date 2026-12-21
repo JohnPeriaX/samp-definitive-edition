@@ -686,6 +686,20 @@ uintptr_t find(int id) {
 
 bool known(int id) { return get(id) != nullptr; }
 
+void counts(int& in_world, int& models) {
+    bool used[212] = {};
+    in_world = models = 0;
+    for (const auto& [id, v] : g_vehicles) {
+        if (v.handle < 0) continue;
+        ++in_world;
+        const int m = static_cast<int>(v.info.model) - 400;
+        if (m >= 0 && m < 212 && !used[m]) {
+            used[m] = true;
+            ++models;
+        }
+    }
+}
+
 int engine_wish(uintptr_t vehicle) {
     const int32_t handle = vehicle ? car::handle_of(vehicle) : -1;
     const int32_t slot = handle >> 8;

@@ -72,6 +72,7 @@ add_library(samp_client SHARED
   client/src/userfiles.cpp
   client/src/input.cpp
   client/src/game/boot.cpp
+  client/src/game/films.cpp
   client/src/game/bridge.cpp
   client/src/game/camera.cpp
   client/src/game/car.cpp

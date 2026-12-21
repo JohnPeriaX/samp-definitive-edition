@@ -12,6 +12,7 @@
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/offsets.h"
+#include "game/placement.h"
 #include "game/pool.h"
 #include "game/sampmodels.h"
 #include "game/vehicles.h"
@@ -160,7 +161,7 @@ double precise_ms() {
 bool step(Object& o) {
     const float t = o.seconds > 0 ? std::min(1.0f, static_cast<float>((precise_ms() - o.start) / 1000.0) / o.seconds) : 1.0f;
     o.pos = lerp(o.from, o.to, t);
-    if (o.turning) o.rot = lerp(o.rot_from, o.rot_to, t);
+    if (o.turning) o.rot = motion::turned(o.rot_from, o.rot_to, t);
     return t < 1.0f;
 }
 
@@ -279,9 +280,17 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         auto it = g_objects.find(m.id);
         if (it != g_objects.end()) {
             Object& o = it->second;
-            o.from = vec(m.from);
+            // As SA-MP: from where the object is here. It reads the server's idea of that and never uses it (a door
+            // closes "from" where the server opened it: no way to go, and it jumped). One still on its way gets there
+            // first.
+            if (o.moving) {
+                o.pos = o.to;
+                if (o.turning) o.rot = o.rot_to;
+                o.moving = false;
+            }
+            o.from = o.pos;
             o.to = vec(m.to);
-            o.pos = o.from;
+            o.placed = false;
             o.seconds = m.speed > 0 ? length(o.from, o.to) / m.speed : 0;
             o.turning = m.rot.x > kKeepRotation && m.rot.y > kKeepRotation && m.rot.z > kKeepRotation;
             o.rot_from = o.rot;
@@ -427,6 +436,12 @@ bool place(int id, Place& out) {
     if (it == g_objects.end()) return false;
     out.position = it->second.pos;
     return true;
+}
+
+int made() {
+    int n = 0;
+    for (const auto& [id, o] : g_objects) n += o.handle >= 0;
+    return n;
 }
 
 uintptr_t find(int id) {

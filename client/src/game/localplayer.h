@@ -13,6 +13,10 @@ void reset();
 
 bool on_rpc(uint8_t id, net::BitStream in);  // false: not one of ours
 void get_out();  // of the vehicle at once, the server moves the player somewhere else
+// A spawn begins, as SA-MP's CLocalPlayer::Spawn: out of the vehicle the last life sat in, straight onto the spawn
+// point, and what was still to be done for the last life is forgotten. The script that spawns puts the player where it
+// is and would take that vehicle along: the server got a driver of it at the spawn, a "teleport into a vehicle" (104).
+void spawning(const net::SpawnInfo& s);
 void set_spawn_info(const net::SpawnInfo& s);  // where the game puts us back after a death
 bool dead();
 void life_set_by_server();  // the health or armour the server sends is no hurt to report  // from our death until the game has put us back

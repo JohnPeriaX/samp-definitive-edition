@@ -13,8 +13,10 @@
 #include <cstdio>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "ui/overlay.h"
+#include "ui/text.h"
 #include "ui/theme.h"
 
 namespace sampde::netstats {
@@ -32,6 +34,7 @@ struct Machine {
     int threads = 0;
     double game_cpu = -1, all_cpu = -1;              // per cent of the whole processor
     double game_mb = -1, ram_used_gb = 0, ram_gb = 0;  // the game's own memory; the PC's in use and in all
+    double working_set_mb = -1;                        // of the game's memory, what is in RAM now
     double vram_mb = -1, vram_budget_mb = 0;          // the game's video memory, and what Windows lets it have
 };
 
@@ -103,8 +106,10 @@ void look_at_machine(Machine& m) {
         last_all = all;
     }
     PROCESS_MEMORY_COUNTERS_EX memory = {};
-    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory)))
+    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory))) {
         m.game_mb = static_cast<double>(memory.PrivateUsage) / 1048576.0;
+        m.working_set_mb = static_cast<double>(memory.WorkingSetSize) / 1048576.0;
+    }
     MEMORYSTATUSEX pc = {};
     pc.dwLength = sizeof(pc);
     if (GlobalMemoryStatusEx(&pc)) {
@@ -116,16 +121,6 @@ void look_at_machine(Machine& m) {
         m.vram_mb = static_cast<double>(video.CurrentUsage) / 1048576.0;
         m.vram_budget_mb = static_cast<double>(video.Budget) / 1048576.0;
     }
-}
-
-// A value too long for the panel ends with "...".
-std::string fit(ImFont* font, float size, std::string text, float room) {
-    if (theme::width(font, size, text) <= room) return text;
-    while (text.size() > 1 && theme::width(font, size, text + "...") > room) {
-        text.pop_back();
-        while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80) text.pop_back();  // whole letters
-    }
-    return text + "...";
 }
 
 }  // namespace
@@ -145,7 +140,7 @@ void publish(const Figures& figures) {
 }
 
 void draw(const overlay::Frame& f) {
-    static float alpha = 0, frames = 0, time = 0, fps = 0, slowest = 0, worst = 0, machine_age = 1;
+    static float frames = 0, time = 0, fps = 0, slowest = 0, worst = 0, machine_age = 1;
     frames += 1;
     time += f.dt;
     slowest = std::max(slowest, f.dt);
@@ -155,83 +150,75 @@ void draw(const overlay::Frame& f) {
         frames = time = slowest = 0;
     }
     if (g_held && !(GetAsyncKeyState(VK_F5) & 0x8000)) hold(false);  // let go while the game did not hear it
-    alpha = visible() ? 255.0f : 0.0f;  // at once, as SA-MP swaps it with the chat
-    if (alpha <= 0) return;
+    if (!visible()) return;
     machine_age += f.dt;
     if (machine_age >= 1.0f) {
         machine_age = 0;
         look_at_machine(g_machine);
     }
     const Machine& m = g_machine;
-
     Figures n;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         n = g_figures;
     }
-    constexpr int kNet = 7, kRows = 13;
-    struct Row {
-        const char* name;
-        std::string value;
-    } rows[kRows] = {{"FPS", ""},
-                     {"Самый долгий кадр", ""},
-                     {"Пинг", "-"},
-                     {"Приём", "-"},
-                     {"Отдача", "-"},
-                     {"Потеряно", "-"},
-                     {"Отправлено заново", "-"},
-                     {"Видеокарта", m.gpu},
-                     {"Видеопамять игры", "-"},
-                     {"Процессор", m.cpu},
-                     {"Загрузка процессора", "-"},
-                     {"Память игры", "-"},
-                     {"Память ПК", "-"}};
-    char text[96];
-    const auto put = [&](int row, const char* format, auto... values) {
-        snprintf(text, sizeof(text), format, values...);
-        rows[row].value = text;
-    };
-    const auto u = [](uint64_t v) { return static_cast<unsigned long long>(v); };
-    put(0, "%.0f", fps);
-    put(1, "%.0f мс", worst);
-    if (n.online) {
-        put(2, "%u мс", n.ping);
-        put(3, "%.1f КБ/с", n.in_kb);
-        put(4, "%.1f КБ/с", n.out_kb);
-        put(5, "%llu из %llu", u(n.lost), u(n.received + n.lost));
-        put(6, "%llu из %llu", u(n.resent), u(n.sent));
-    }
-    if (m.vram_mb >= 0) put(8, "%.0f из %.0f МБ", m.vram_mb, m.vram_budget_mb);
-    if (m.game_cpu >= 0 && m.all_cpu >= 0) put(10, "игра %.0f%%, всего %.0f%%", m.game_cpu, m.all_cpu);
-    if (m.game_mb >= 0) put(11, "%.0f МБ", m.game_mb);
-    if (m.ram_gb > 0) put(12, "%.1f из %.1f ГБ", m.ram_used_gb, m.ram_gb);
-    if (m.threads > 0 && m.cpu != "-") rows[9].value = m.cpu + " (" + std::to_string(m.threads) + ")";
 
-    const float s = f.ui, size = std::round(f.font.text->FontSize * 0.85f), step = std::round(26 * s), pad = std::round(16 * s);
-    const float gap = std::round(14 * s), split = std::round(10 * s);  // between a name and its value; the two parts
-    const float shown = alpha / 255;
-    float names = 0;
-    for (const Row& row : rows) names = std::max(names, theme::width(f.font.text, size, row.name));
-    const float width = std::round(std::max(310 * s, names + gap + 250 * s) + 2 * pad);
-    const float room = width - 2 * pad - names - gap;
-    const ImVec2 a(std::round(12 * s), std::round(10 * s));  // where the chat is
-    const ImVec2 b(a.x + width, a.y + step * kRows + split + pad);
-    theme::panel(f.draw, a, b, 8 * s, s, shown);
-    float y = a.y + pad / 2 + step / 2;
-    for (int i = 0; i < kRows; ++i) {
-        if (i == kNet) {  // the connection above, the PC below
-            const float line = std::round(y - step / 2 + split / 2);
-            f.draw->AddLine(ImVec2(a.x + pad, line), ImVec2(b.x - pad, line), theme::fade(IM_COL32(255, 255, 255, 40), shown),
-                            std::max(1.0f, std::round(s)));
-            y += split;
-        }
-        const Row& row = rows[i];
-        const std::string value = fit(f.font.text, size, row.value, room);
-        const float top = theme::top_of(f.font.text, size, y);
-        f.draw->AddText(f.font.text, size, ImVec2(a.x + pad, top), theme::fade(theme::kGrey, shown), row.name);
-        f.draw->AddText(f.font.text, size, ImVec2(std::round(b.x - pad - theme::width(f.font.text, size, value)), top),
-                        theme::fade(theme::kWhite, shown), value.c_str());
-        y += step;
+    // SA-MP's CNetStats::Draw: its lines in its order, then RakNet's StatisticsToString (level 4).
+    std::vector<text::Rich> lines;
+    char t[192];
+    const auto add = [&](uint32_t rgb, const char* format, auto... values) {
+        snprintf(t, sizeof(t), format, values...);
+        lines.push_back({{rgb, t}});
+    };
+    constexpr uint32_t kTitle = 0x8888EE, kLine = 0xFFFFFF, kOurs = 0xC8C8C8;
+    const auto u = [](uint64_t v) { return static_cast<unsigned long long>(v); };
+    add(kTitle, "Client Network Stats");
+    add(kLine, "Download Rate: %.2f KB/s", n.in_kb);
+    add(kLine, "Upload Rate: %.2f KB/s", n.out_kb);
+    add(kLine, "Vehicles: %d", n.vehicles);
+    add(kLine, "Vehicle Models: %d", n.vehicle_models);
+    add(kLine, "Vehicle Models Loaded: %d", n.models_loaded);
+    add(kLine, "RWObjects: %d", n.objects);
+    add(kLine, "PedSlotsUsed: %d", n.ped_slots);
+    add(kLine, "ObjectSlotsUsed: %d", n.object_slots);
+    add(kLine, "ShotCompMode: %u", n.shot_comp);
+    add(kLine, "FreeIDEs: %d", n.free_models);
+    add(kLine, n.in_car ? "InCar Send Rate: %u" : "OnFoot Send Rate: %u", n.send_rate);
+    // This game streams into video memory: what it uses of it, what Windows gives it, and the PC's memory.
+    add(kLine, "Streaming Mem: %.0fMB Total: %.0fMB System: %.0fMB", std::max(m.vram_mb, 0.0), m.vram_budget_mb,
+        m.ram_gb * 1024.0);
+    add(kLine, "Process Mem: %.0fKB Working Set: %.0fKB", std::max(m.game_mb, 0.0) * 1024.0,
+        std::max(m.working_set_mb, 0.0) * 1024.0);
+    add(kLine, "Messages in Send buffer: %llu", u(n.queued));
+    add(kLine, "Messages sent: %llu", u(n.sent));
+    add(kLine, "Bytes sent: %llu", u(n.bytes_out));
+    add(kLine, "Acks sent: %llu", u(n.acks_out));
+    add(kLine, "Acks in send buffer: %llu", u(n.acks_waiting));
+    add(kLine, "Messages waiting for ack: %llu", u(n.unacked));
+    add(kLine, "Messages resent: %llu", u(n.resent));
+    add(kLine, "Bytes resent: %llu", u(n.bytes_resent));
+    add(kLine, "Packetloss: %.1f%%", n.bytes_out ? 100.0 * static_cast<double>(n.bytes_resent) / static_cast<double>(n.bytes_out) : 0.0);
+    add(kLine, "Messages received: %llu", u(n.received));
+    add(kLine, "Bytes received: %llu", u(n.bytes_in));
+    add(kLine, "Acks received: %llu", u(n.acks_in));
+    add(kLine, "Duplicate acks received: %llu", u(n.acks_in_twice));
+    // Ours, after SA-MP's.
+    lines.push_back({});
+    if (n.online) add(kOurs, "Ping: %u ms, messages of the server lost: %llu", n.ping, u(n.lost));
+    add(kOurs, "FPS: %.0f, slowest frame %.0f ms", fps, worst);
+    add(kOurs, "GPU: %s", m.gpu.c_str());
+    if (m.threads > 0) add(kOurs, "CPU: %s (%d threads)", m.cpu.c_str(), m.threads);
+    if (m.game_cpu >= 0 && m.all_cpu >= 0) add(kOurs, "CPU load: game %.0f%%, all %.0f%%", m.game_cpu, m.all_cpu);
+    if (m.ram_gb > 0) add(kOurs, "RAM: %.1f of %.1f GB", m.ram_used_gb, m.ram_gb);
+
+    // As SA-MP draws them: plain lines over the game where the chat is, with the chat's letters.
+    ImFont* font = f.font.chat;
+    const float s = f.ui, size = font->FontSize, step = std::round(size * 1.12f);
+    const float left = std::round(12 * s), edge = std::max(1.0f, std::round(s));
+    float y = std::round(10 * s);
+    for (const text::Rich& line : lines) {
+        if (!line.empty()) text::draw(f.draw, font, size, ImVec2(left, y), line, {edge, 1.0f});
+        y += line.empty() ? std::round(step * 0.5f) : step;
     }
 }
 

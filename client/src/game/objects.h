@@ -27,6 +27,7 @@ struct Place {
 bool place(int id, Place& out);  // also for an object whose model is missing; false: the server has no such object
 uintptr_t find(int id);          // CObject*, 0 = it is not in the world
 int id_of(uintptr_t object);     // -1 = not one of the server's
+int made();                      // how many of them are in the world here
 bool waiting_near(const ped::Vec3& p, float radius);  // one of them there is not made yet, but will be
 
 }  // namespace sampde::objects

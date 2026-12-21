@@ -360,6 +360,15 @@ struct NetFigures {
         summary.lost = s.lost_in;
         summary.sent = s.messages_out;
         summary.resent = s.resent;
+        summary.bytes_in = s.bytes_in;
+        summary.bytes_out = s.bytes_out;
+        summary.bytes_resent = s.bytes_resent;
+        summary.acks_in = s.acks_in;
+        summary.acks_in_twice = s.acks_in_twice;
+        summary.acks_out = s.acks_out;
+        summary.queued = s.queued;
+        summary.acks_waiting = s.acks_waiting;
+        summary.unacked = s.unacked;
         if (!debuglog::enabled()) {
             last = s;
             std::fill(std::begin(in), std::end(in), 0u);
@@ -710,7 +719,8 @@ void Session::run() {
                       in.read_u32(info.player_markers) &&
                       in.read_u8(hour) && in.read_u8(weather) && in.read_float(f) && in.read_bit(b) &&
                       in.read_u32(u) && in.read_bit(b) && in.read_u32(info.foot_rate) && in.read_u32(info.car_rate) &&
-                      in.read_u32(info.weapon_rate) && in.read_u32(u) && in.read_u32(u) && in.read_str8(server_name);
+                      in.read_u32(info.weapon_rate) && in.read_u32(u) && in.read_u32(info.lag_comp) &&
+                      in.read_str8(server_name);
             info.interior_markers = !no_markers;
             info.name_tags_through_walls = !tags_need_sight;
             if (ok && !in.read_bytes(info.vehicle_models, sizeof(info.vehicle_models)))

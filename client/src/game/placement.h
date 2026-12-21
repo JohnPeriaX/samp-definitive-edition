@@ -62,4 +62,20 @@ inline bool advance(const Move& m, float seconds, Vec3& position, rot::Quat& rot
     return false;
 }
 
+// An angle in degrees in -180..180, as SA-MP keeps them.
+inline float wrap_degrees(float a) {
+    if (!(a == a) || a > 1e6f || a < -1e6f) return 0;  // no number
+    while (a > 180.0f) a -= 360.0f;
+    while (a < -180.0f) a += 360.0f;
+    return a;
+}
+
+// MoveObject's turn, as SA-MP's CObject::MoveTo: each angle the short way round, `t` of it (0..1); all of it gives the
+// server's angles as they are.
+inline Vec3 turned(const Vec3& from, const Vec3& to, float t) {
+    if (!(t < 1.0f)) return to;
+    const auto part = [t](float a, float b) { return a + wrap_degrees(wrap_degrees(b) - wrap_degrees(a)) * t; };
+    return {part(from.x, to.x), part(from.y, to.y), part(from.z, to.z)};
+}
+
 }  // namespace sampde::motion

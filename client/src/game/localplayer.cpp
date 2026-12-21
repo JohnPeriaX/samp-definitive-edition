@@ -411,6 +411,17 @@ void get_out() {
     g_put = Order();
 }
 
+void spawning(const net::SpawnInfo& s) {
+    g_put = Order();
+    g_leave = g_get_out = false;
+    g_put_in = g_trusted = 0;
+    const uintptr_t me = ped::local();
+    const uintptr_t c = me ? ped::vehicle(me) : 0;
+    if (!c) return;
+    car::take_out(me, {s.x, s.y, s.z});
+    SLOG("localplayer: out of vehicle %d for the spawn%s", vehicles::id_of(c), ped::vehicle(me) ? ", but still in it" : "");
+}
+
 void update(bool in_world, net::Session& server) {
     const uintptr_t me = ped::local();
     if (!in_world || !me) {

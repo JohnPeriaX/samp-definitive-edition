@@ -27,11 +27,14 @@
 #include "game/entrances.h"
 #include "game/native.h"
 #include "game/materials.h"
+#include "game/memory.h"
 #include "game/objects.h"
+#include "game/offsets.h"
 #include "game/pakindex.h"
 #include "game/orders.h"
 #include "game/ped.h"
 #include "game/pickups.h"
+#include "game/pool.h"
 #include "game/radar.h"
 #include "game/remote.h"
 #include "game/riders.h"
@@ -402,7 +405,7 @@ void update_panels() {
     for (int id : picked) g_session->send_click_player(id, 0);
     if (netstats::visible()) {
         const net::NetSummary s = g_session->net_summary();
-        netstats::Figures n;
+        static netstats::Figures n;
         n.online = s.online;
         n.ping = s.ping;
         n.in_kb = static_cast<float>(s.in_kb);
@@ -411,6 +414,38 @@ void update_panels() {
         n.lost = s.lost;
         n.sent = s.sent;
         n.resent = s.resent;
+        n.bytes_in = s.bytes_in;
+        n.bytes_out = s.bytes_out;
+        n.bytes_resent = s.bytes_resent;
+        n.acks_in = s.acks_in;
+        n.acks_in_twice = s.acks_in_twice;
+        n.acks_out = s.acks_out;
+        n.queued = s.queued;
+        n.acks_waiting = s.acks_waiting;
+        n.unacked = s.unacked;
+        // The game's counts, as SA-MP's F5 has them, twice a second.
+        static ULONGLONG counted_at = 0;
+        const ULONGLONG tick = GetTickCount64();
+        if (tick - counted_at >= 500) {
+            counted_at = tick;
+            vehicles::counts(n.vehicles, n.vehicle_models);
+            n.models_loaded = 0;
+            for (int model = 400; model < 612; ++model) n.models_loaded += native::model_loaded(model) ? 1 : 0;
+            n.objects = objects::made();
+            const auto used = [](uintptr_t rva) {
+                const pool::Pool* p = mem::at<pool::Pool*>(rva);
+                return p ? p->size - pool::free_slots(p) : 0;
+            };
+            n.ped_slots = used(off::kPedPool);
+            n.object_slots = used(off::kObjectPool);
+            n.free_models = 0;
+            const uintptr_t* infos = &mem::at<uintptr_t>(off::kModelInfos);
+            for (int model = 0; model < 20000; ++model) n.free_models += infos[model] ? 0 : 1;
+            n.shot_comp = g_info.lag_comp;
+            const uintptr_t me = ped::local();
+            n.in_car = me && ped::in_vehicle(me);
+            n.send_rate = n.in_car ? g_info.car_rate : g_info.foot_rate;
+        }
         netstats::publish(n);
     }
 }
@@ -909,6 +944,7 @@ void pump_commands() {
     const Cmd c = g_cmds.front();
     g_cmds.pop_front();
     if (c.code == bridge::kCmdSpawn) {
+        localplayer::spawning(g_spawn_info);
         bridge::set(bridge::kState, 0);  // the script sets "spawned" when it is done
         bridge::request_spawn(float_of(c.arg[0]), float_of(c.arg[1]), float_of(c.arg[2]), float_of(c.arg[3]),
                               c.arg[4]);

@@ -81,6 +81,7 @@ struct ServerInfo {
     bool interior_markers = true;     // the game's own yellow entrance markers
     bool manual_engine = false;       // the server switches engines and lights
     uint32_t foot_rate = 30, car_rate = 30, weapon_rate = 30;  // ms between syncs
+    uint32_t lag_comp = 1;  // the server's lagcompmode, SA-MP's ShotCompMode
 };
 
 // Something the server wants the game to show or do.
@@ -169,6 +170,9 @@ struct NetSummary {
     double in_kb = 0, out_kb = 0;    // per second
     uint64_t received = 0, lost = 0;  // messages of the server since we connected
     uint64_t sent = 0, resent = 0;    // our own
+    // RakNet's statistics as SA-MP's F5 shows them.
+    uint64_t bytes_in = 0, bytes_out = 0, bytes_resent = 0, acks_in = 0, acks_in_twice = 0, acks_out = 0;
+    uint64_t queued = 0, acks_waiting = 0, unacked = 0;
 };
 
 struct SessionConfig {

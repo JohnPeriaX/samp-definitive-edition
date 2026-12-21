@@ -7,6 +7,7 @@
 #include "audio.h"
 #include "config.h"
 #include "game/bridge.h"
+#include "game/films.h"
 #include "game/gamefiles.h"
 #include "game/limits.h"
 #include "game/memory.h"
@@ -69,6 +70,7 @@ struct State {
     int focused = -1;
     std::atomic<bool> new_game_started{false};
     std::atomic<bool> scripts_running{false};
+    ULONGLONG started_at = 0;  // when tick saw the new game started
 };
 State g;
 
@@ -298,6 +300,9 @@ void tick_body() {
         g.flag_consumed = true;
         vcall<void>(gt, off::kVtStartNewGameFromMenu);
     }
+
+    if (g.new_game_started && !g.started_at) g.started_at = now;
+    films::tick(now, g.started_at);
 
     // Our MAIN script: keep the chat colours in its globals.
     const bool bridge_ready = bridge::ready();
