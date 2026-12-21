@@ -8,6 +8,7 @@
 
 #include "game/native.h"
 #include "game/ped.h"
+#include "game/skins.h"
 #include "log.h"
 #include "net/messages.h"
 
@@ -109,6 +110,7 @@ bool on_rpc(uint8_t id, const net::BitStream& data) {
         if (old != g_actors.end()) drop(old->second);  // samp.dll deletes the old one first
         Actor a;
         a.skin = static_cast<int>(m.skin);
+        if (const int like = skins::shown(a.skin); like >= 0) a.skin = like;  // one this game can show
         a.pos = m.pos;
         a.angle = m.angle;
         a.health = m.health;

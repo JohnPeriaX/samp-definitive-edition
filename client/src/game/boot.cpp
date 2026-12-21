@@ -1,8 +1,12 @@
 #include "game/boot.h"
 
+#include <windows.h>
+
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "audio.h"
 #include "config.h"
@@ -11,6 +15,7 @@
 #include "game/gamefiles.h"
 #include "game/limits.h"
 #include "game/memory.h"
+#include "game/native.h"
 #include "game/offsets.h"
 #include "game/online.h"
 #include "game/remote.h"
@@ -23,6 +28,8 @@
 #include "ui/chat.h"
 #include "ui/loading.h"
 #include "ui/overlay.h"
+
+extern "C" IMAGE_DOS_HEADER __ImageBase;  // the client's own module
 
 namespace sampde::boot {
 namespace {
@@ -152,6 +159,37 @@ int g_seen_count = 0;
 // nothing of the server is left but the chat.
 constexpr int kFailuresAMinute = 30;
 
+DWORD g_failed_code = 0;
+uintptr_t g_failed_at = 0;
+
+int note_failure(const EXCEPTION_POINTERS* e) {
+    g_failed_code = e->ExceptionRecord->ExceptionCode;
+    g_failed_at = reinterpret_cast<uintptr_t>(e->ExceptionRecord->ExceptionAddress);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+// Where it failed, for the log: "exe+0x1221667 in command 09C7".
+std::string failure_place() {
+    char text[96];
+    const uintptr_t exe = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    HMODULE module = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(g_failed_at), &module);
+    const uintptr_t base = reinterpret_cast<uintptr_t>(module);
+    const char* where = base == exe ? "exe" : base && base == reinterpret_cast<uintptr_t>(&__ImageBase) ? "client" : "";
+    if (*where) {
+        snprintf(text, sizeof(text), "%s+%#llx", where, static_cast<unsigned long long>(g_failed_at - base));
+    } else {
+        snprintf(text, sizeof(text), "%#llx", static_cast<unsigned long long>(g_failed_at));
+    }
+    std::string place = text;
+    if (const uint16_t opcode = native::take_running()) {
+        snprintf(text, sizeof(text), " in command %04X", opcode);
+        place += text;
+    }
+    return place;
+}
+
 void script_failed(DWORD code) {
     const ULONGLONG now = GetTickCount64();
     if (now - g.first_failure_at > 60000) {
@@ -160,11 +198,16 @@ void script_failed(DWORD code) {
     }
     if (++g.failures >= kFailuresAMinute) {
         g.disabled = true;
-        SLOG("boot: exception %#lx among the scripts, %d in a minute: boot logic disabled", code, g.failures);
+        SLOG("boot: exception %#lx among the scripts (%s), %d in a minute: boot logic disabled", code,
+             failure_place().c_str(), g.failures);
         return;
     }
     g.scripts_resume_at = now + 1000;
-    if (g.failures < 5) SLOG("boot: exception %#lx among the scripts, they go on in a second", code);
+    if (g.failures < 5) {
+        SLOG("boot: exception %#lx among the scripts (%s), they go on in a second", code, failure_place().c_str());
+    } else {
+        native::take_running();
+    }
 }
 
 // Native script commands run here, in front of our MAIN script.
@@ -172,8 +215,8 @@ void script_tick() {
     if (g.disabled || !g.bridge_ready || GetTickCount64() < g.scripts_resume_at) return;
     __try {
         online::script_tick();
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        script_failed(GetExceptionCode());
+    } __except (note_failure(GetExceptionInformation())) {
+        script_failed(g_failed_code);
     }
 }
 

@@ -161,7 +161,8 @@ void slot_target(int s, float x, float y, float z, float heading) {
 void create_char(Remote& r, ULONGLONG now) {
     const int s = r.slot;
     const net::FootSync& f = r.sync;
-    slot_set(s, bridge::kSlotSkin, r.skin);
+    const int skin = skins::shown(r.skin);
+    slot_set(s, bridge::kSlotSkin, skin >= 0 ? skin : kFallbackSkin);
     slot_target(s, f.x, f.y, f.z, f.heading());
     slot_setf(s, bridge::kSlotPx, f.x);  // until the script reports the real position
     slot_setf(s, bridge::kSlotPy, f.y);
@@ -344,7 +345,8 @@ void update_native_remotes(bool in_world) {
         ++it;
         if (!in_world || (r.native && !r.skin_changed) || created) continue;
 
-        int model = native::is_ped_model(r.skin) ? r.skin : kFallbackSkin;
+        const int skin = skins::shown(r.skin);
+        int model = skin >= 0 ? skin : kFallbackSkin;
         if (r.model_asked >= 0 && now - r.create_time > kCreateTimeoutMs && model != kFallbackSkin) {
             if (r.model_asked != kFallbackSkin)
                 SLOG("online: skin %d of player %d does not load, using %d", r.skin, id, kFallbackSkin);
@@ -946,8 +948,9 @@ void pump_commands() {
     if (c.code == bridge::kCmdSpawn) {
         localplayer::spawning(g_spawn_info);
         bridge::set(bridge::kState, 0);  // the script sets "spawned" when it is done
+        const int skin = skins::shown(c.arg[4]);  // a skin without a body here would crash the game
         bridge::request_spawn(float_of(c.arg[0]), float_of(c.arg[1]), float_of(c.arg[2]), float_of(c.arg[3]),
-                              c.arg[4]);
+                              skin >= 0 ? skin : c.arg[4]);
         g_spawn = SpawnState::Issued;
         return;
     }

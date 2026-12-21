@@ -20,7 +20,7 @@ bool available();
 // These five only while the scripts run (online::script_tick).
 Player* create(int skin, float x, float y, float z, float heading);  // degrees; null = it did not work now
 void destroy(Player* p);
-void set_skin(Player* p, int skin);  // the model must be loaded
+bool set_skin(Player* p, int skin);  // the model must be loaded; false: the game failed on it, the ped is broken
 void set_area(Player* p, int area);  // interior id
 void kill(Player* p);                // its owner died: the game plays the death, create a new one for the respawn
 

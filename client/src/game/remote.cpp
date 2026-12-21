@@ -19,6 +19,7 @@
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/ped.h"
+#include "game/skins.h"
 #include "game/vehicles.h"
 #include "hooks.h"
 #include "log.h"
@@ -423,12 +424,29 @@ void read_local_input(uintptr_t ped) {
 
 uintptr_t g_controlled = 0;  // the player ped that was the last to be controlled, or is it now
 
+// The game's ProcessControl of a player ped that is not one of ours: the local player, or one the game was making when
+// it failed. False: the game's code failed on it, caught here so the game goes on (seen 2026-12-21: a new ped the game
+// had failed to give skin 288, without its picture, crashed CPed::PlayFootSteps).
+bool control_safely(uintptr_t ped) {
+    __try {
+        o_process_control(ped);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 void __fastcall hk_process_control(uintptr_t ped) {
     g_controlled = ped;
     Player* p = g_active ? nullptr : find(ped);
     if (!p) {
-        o_process_control(ped);
-        if (ped == ped::local()) read_local_input(ped);
+        if (control_safely(ped)) {
+            if (ped == ped::local()) read_local_input(ped);
+        } else {
+            static int told = 0;
+            if (told < 5 && ++told)
+                SLOG("remote: the game failed on %s player ped", ped == ped::local() ? "the local" : "a stray");
+        }
         return;
     }
     if (!p->have_sync || p->broken) return;
@@ -882,6 +900,10 @@ bool install() {
 
 bool available() { return g_installed; }
 
+namespace {
+bool remove_ped_safely(Player* p);
+}
+
 Player* create(int skin, float x, float y, float z, float heading) {
     uintptr_t& second = second_player();
     if (second || !ped::pool_has_room() || !ped::local()) return nullptr;
@@ -910,7 +932,16 @@ Player* create(int skin, float x, float y, float z, float heading) {
     state = old_state;
     restore_local_group();
     native::Command(0x02AB).i(handle).i(1).i(1).i(1).i(1).i(1).run();  // set_char_proofs: its health is synced
-    if (skin != 0) set_skin(p, skin);
+    if (skin != 0 && !set_skin(p, skin)) {
+        // Its model is half made: out of the world with it. Should even that fail, it stays, broken and unprocessed,
+        // until it is made again.
+        if (remove_ped_safely(p)) {
+            delete p;
+            return nullptr;
+        }
+        g_players.push_back(p);
+        return p;
+    }
     ped::set_position(ped, {x, y, z});
     ped::set_heading(ped, wrap(heading * kPi / 180.0f));
     g_players.push_back(p);
@@ -966,15 +997,38 @@ void destroy(Player* p) {
     delete p;
 }
 
-void set_skin(Player* p, int skin) {
-    if (!alive(p)) return;
+namespace {
+
+void run_set_player_model(int skin) { native::Command(0x09C7).i(1).i(skin).run(); }  // set_player_model
+
+// False: the game's code failed on it (an access violation, caught here so the game goes on).
+bool set_player_model_safely(int skin) {
+    __try {
+        run_set_player_model(skin);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+}  // namespace
+
+bool set_skin(Player* p, int skin) {
+    if (!alive(p)) return false;
     if (ped::in_vehicle(p->ped)) car::take_out(p->ped, ped::position(p->ped));  // it gets back in by itself
     uintptr_t& second = second_player();
     const uintptr_t old = second;
     second = p->ped;
-    native::Command(0x09C7).i(1).i(skin).run();  // set_player_model
+    const bool ok = set_player_model_safely(skin);
     second = old;
+    if (!ok) {
+        p->broken = true;  // made again, in another skin
+        skins::failed(skin);
+        SLOG("remote: the game failed to put skin %d on a player ped", skin);
+        return false;
+    }
     p->skin = skin;
+    return true;
 }
 
 void set_area(Player* p, int area) {

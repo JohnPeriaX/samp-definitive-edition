@@ -32,6 +32,10 @@ private:
     int32_t locals_[8] = {};
 };
 
+// The command that runs right now, 0 when none: one the game failed in keeps it, until taken.
+uint16_t running();
+uint16_t take_running();
+
 // Models of things the server creates.
 bool is_ped_model(int model);      // false: this game has no such ped
 bool is_vehicle_model(int model);

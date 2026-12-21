@@ -18,6 +18,7 @@
 #include "game/offsets.h"
 #include "game/ped.h"
 #include "game/singleplayer.h"
+#include "game/skins.h"
 #include "log.h"
 
 namespace sampde::orders {
@@ -279,7 +280,7 @@ bool on_event(const GameEvent& e) {
         return true;
     }
     case K::SetSkin: {
-        Model model{native::is_ped_model(e.i[0]) ? e.i[0] : -1};
+        Model model{skins::shown(e.i[0])};  // a skin without a body here would crash the game
         if (model.id < 0) {
             SLOG("orders: skin %d does not exist here", e.i[0]);
             return true;

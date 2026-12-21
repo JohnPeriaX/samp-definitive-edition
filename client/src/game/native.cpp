@@ -104,6 +104,18 @@ Command& Command::out() {
     return *this;
 }
 
+namespace {
+uint16_t g_running = 0;
+}
+
+uint16_t running() { return g_running; }
+
+uint16_t take_running() {
+    const uint16_t was = g_running;
+    g_running = 0;
+    return was;
+}
+
 bool Command::run() {
     uint16_t raw = 0;
     memcpy(&raw, code_, sizeof(raw));
@@ -125,7 +137,9 @@ bool Command::run() {
     int32_t saved[16];
     int32_t* params = &mem::at<int32_t>(off::kScriptParams);
     memcpy(saved, params, sizeof(saved));
+    g_running = opcode;
     handler(g_script, opcode);
+    g_running = 0;
     memcpy(params, saved, sizeof(saved));
 
     memcpy(locals_, g_script + off::kScriptLocals, sizeof(locals_));
