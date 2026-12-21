@@ -8,6 +8,7 @@
 !/docs/
 !/CMakeLists.txt
 !/build.bat
+!/installer/
 !/README.md
 
 __pycache__/

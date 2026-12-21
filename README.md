@@ -28,16 +28,32 @@
 the SA-MP 0.3.7 protocol, so it plays on the servers that already exist, and it aims to behave exactly like the
 original SA-MP client: the same chat, dialogs, text draws, sync and rules, with the art of the Definitive Edition.
 
-It is one file, `version.dll`, next to the game. No launcher, no patched executable.
+The client is one file, `version.dll`, next to the game; the executable is not patched. Servers are joined from the
+[open.mp launcher](https://github.com/PainFrenemy2/launcher), as SA-MP's were from its server browser; started by
+itself, the game stays the plain game.
 
 > [!NOTE]
 > Work in progress: new builds come often. [Features](#features) shows what is done and what is not yet.
 
 ## Install
 
-1. Download `version.dll` from the [latest release](https://github.com/PainFrenemy2/samp-definitive-edition/releases/latest).
-2. Put it in `GTA San Andreas - The Definitive Edition\Gameface\Binaries\Win64\`, next to `SanAndreas.exe`.
-3. Start the game once. It creates `samp-de.ini` in the same folder: write the server and your name there.
+1. Download `samp-de-<version>-setup.exe` from the [latest release](https://github.com/PainFrenemy2/samp-definitive-edition/releases/latest)
+   and run it. It finds the game (Steam finds it by itself), checks it, puts the client next to `SanAndreas.exe`
+   and installs the open.mp launcher with the Definitive Edition in it.
+2. Start the open.mp launcher, pick a server, join. If the launcher has the classic GTA San Andreas chosen:
+   *Settings → Game → GTA: San Andreas - The Definitive Edition*.
+
+The launcher installs new versions of the client by itself when you join. Started from Steam or its exe, the game
+is the plain game. To remove the client: *Apps & features → samp-de*; a `version.dll` of another mod that the setup
+found in its place comes back.
+
+<details>
+<summary>By hand, without the setup</summary>
+
+1. Put `version.dll` from the release in `GTA San Andreas - The Definitive Edition\Gameface\Binaries\Win64\`, next to
+   `SanAndreas.exe`.
+2. Join a server with the launcher (`omp-launcher.exe -h 127.0.0.1 -p 7777 -n Your_Name -g "<the game's folder>"`
+   works too), or write the server in `samp-de.ini` (made on the first start) and go online at every start:
 
    ```ini
    [server]
@@ -45,12 +61,14 @@ It is one file, `version.dll`, next to the game. No launcher, no patched executa
    port=7777
    name=Your_Name
    password=
+
+   [boot]
+   online=always
    ```
 
-4. Start the game again. It skips the intro and the menus and joins the server.
+To remove it, delete `version.dll`.
 
-To remove it, delete `version.dll`. The same settings can be given on the command line:
-`-samp-host=` `-samp-port=` `-samp-name=` `-samp-password=`.
+</details>
 
 ## Features
 
@@ -285,7 +303,8 @@ addresses the client uses; then wait for a new build.
 
 **A server kicks me.** Open an issue with what you did, the kick message and `samp-de.debug.log` from the game folder.
 
-**How do I go back to the normal game?** Delete `version.dll`.
+**How do I go back to the normal game?** Start it from Steam: without the launcher it is the normal game. To remove
+the client: *Apps & features → samp-de*, or delete `version.dll`.
 
 ## Building
 
@@ -297,7 +316,8 @@ cd samp-definitive-edition
 build.bat
 ```
 
-The result is `build\client\version.dll` with its `version.pdb`. By hand, from an *x64 Native Tools Command Prompt*:
+The result is `build\client\version.dll` with its `version.pdb`. The setup is built from it with NSIS 3:
+`powershell -File installer\build.ps1 -Launcher <the launcher's setup>`. By hand, from an *x64 Native Tools Command Prompt*:
 
 ```bat
 cmake -S . -B build\client -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
@@ -309,6 +329,7 @@ cmake --build build\client
 | `client/src/net` | The network: a RakNet-compatible transport and the SA-MP session (join, RPCs, sync) |
 | `client/src/game` | The game side: players, vehicles, objects, pickups and the world |
 | `client/src/ui` | Chat, dialogs, text draws, score board and name tags, drawn with Dear ImGui |
+| `installer` | The setup (NSIS): finds and checks the game, installs and checks the client, keeps another mod's `version.dll` |
 | `third_party` | MinHook (BSD 2-Clause), Dear ImGui (MIT), FreeType (FreeType License), stb_image (MIT) |
 
 ## Disclaimer
