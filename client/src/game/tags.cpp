@@ -7,6 +7,7 @@
 #include <memory>
 #include <set>
 
+#include "game/camera.h"
 #include "game/vehicles.h"
 #include "game/world.h"
 #include "log.h"
@@ -20,8 +21,6 @@ namespace {
 using labels::Lines;
 using ped::Vec3;
 
-constexpr float kHead = 0.7f, kHeadDucked = 0.25f;  // from the middle of the body
-constexpr float kTagLift = 0.2f, kTagLiftPerMetre = 0.0475f;  // SA-MP's: farther tags float higher
 constexpr size_t kBubbleWidth = 36;     // characters per line
 constexpr ULONGLONG kPausedAfterMs = 250;  // the game clock stands still for so long: its menu is open
 
@@ -85,30 +84,31 @@ const PlayerView* find(const std::vector<PlayerView>& players, uint16_t id) {
     return nullptr;
 }
 
-void add_players(std::vector<labels::Item>& items, const std::vector<PlayerView>& players, const Vec3& eye,
-                 ULONGLONG now) {
+void add_players(std::vector<labels::Item>& items, const std::vector<PlayerView>& players, const Vec3& eye) {
     for (const PlayerView& p : players) {
-        Vec3 head = p.position;
-        head.z += p.ducking ? kHeadDucked : kHead;
-        const float d = distance(eye, head);
+        const float d = distance(eye, p.head);
         const uint16_t id = static_cast<uint16_t>(p.id);
-        auto bubble = g_bubbles.find(id);
-        const bool show_bubble = bubble != g_bubbles.end() && d <= bubble->second.distance;
-        const bool show_tag = settings::get(settings::Key::NameTags) && g_server.name_tags && d <= g_server.name_tag_distance &&
-                              !g_hidden_tags.count(id);
-        if (!show_bubble && !show_tag) continue;
-
-        Vec3 above = head;
-        above.z += kTagLift + d * kTagLiftPerMetre;
         world::ScreenPoint at;
-        if (!world::to_screen(above, at)) continue;
-        if (!g_server.name_tags_through_walls && !world::in_sight(eye, head)) continue;
-
-        labels::Item item;
-        item.x = at.x;
-        item.y = at.y;
-        item.distance = d;
-        if (show_tag) {
+        if (const auto bubble = g_bubbles.find(id); bubble != g_bubbles.end() && d <= bubble->second.distance) {
+            const Vec3 over = {p.head.x, p.head.y,
+                               p.head.z + bubble_lift(d, static_cast<int>(bubble->second.lines->size()))};
+            if (world::to_screen(over, at)) {
+                labels::Item item;
+                item.x = at.x;
+                item.y = at.y;
+                item.distance = d;
+                item.lines = bubble->second.lines;
+                items.push_back(std::move(item));
+            }
+        }
+        if (settings::get(settings::Key::NameTags) && g_server.name_tags && d <= g_server.name_tag_distance &&
+            !g_hidden_tags.count(id) && world::to_screen({p.head.x, p.head.y, p.head.z + name_lift(d)}, at) &&
+            (g_server.name_tags_through_walls || world::in_sight(eye, p.head))) {
+            labels::Item item;
+            item.anchor = labels::Anchor::Tag;
+            item.x = at.x;
+            item.y = at.y;
+            item.distance = d;
             Name& n = g_names[p.id];
             if (!n.lines || n.name != p.name || n.rgb != p.rgb) {
                 n.name = p.name;
@@ -119,14 +119,7 @@ void add_players(std::vector<labels::Item>& items, const std::vector<PlayerView>
             item.health = p.health;
             item.armour = p.armour;
             item.paused = p.paused && settings::get(settings::Key::PausedSign);
-            items.push_back(item);
-            item.paused = false;
-        }
-        if (show_bubble && now < bubble->second.until) {
-            item.lines = bubble->second.lines;
-            item.anchor = labels::Anchor::Bottom;
-            item.health = -1;
-            items.push_back(item);
+            items.push_back(std::move(item));
         }
     }
 }
@@ -135,24 +128,26 @@ void add_labels(std::vector<labels::Item>& items, const std::vector<PlayerView>&
                 const Vec3& me) {
     for (const auto& [id, label] : g_labels) {
         const net::msg::LabelShow& l = label.info;
+        if (l.text.empty()) continue;
         Vec3 at = {l.pos.x, l.pos.y, l.pos.z};
+        Vec3 from = at;  // the distance counts to whom it is on, not to the text
         if (l.player != net::msg::kNobody) {
             const PlayerView* p = find(players, l.player);
             if (!p) continue;  // not streamed in, or it is us
-            at = {p->position.x + l.pos.x, p->position.y + l.pos.y, p->position.z + l.pos.z};
+            from = p->head;
+            at = {p->head.x + l.pos.x, p->head.y + l.pos.y, p->head.z + l.pos.z + label_lift(distance(eye, p->head))};
         } else if (l.vehicle != net::msg::kNobody) {
-            Vec3 vehicle;
-            if (!vehicles::place(l.vehicle, vehicle)) continue;
-            at = {vehicle.x + l.pos.x, vehicle.y + l.pos.y, vehicle.z + l.pos.z};
+            if (!vehicles::place(l.vehicle, from)) continue;
+            vehicles::point(l.vehicle, {l.pos.x, l.pos.y, l.pos.z}, at);  // turns with it
         }
-        if (distance(me, at) > l.distance) continue;
+        if (distance(me, from) > l.distance) continue;
         world::ScreenPoint point;
         if (!world::to_screen(at, point)) continue;
         if (l.test_los && !world::in_sight(eye, at)) continue;
         labels::Item item;
         item.x = point.x;
         item.y = point.y;
-        item.anchor = labels::Anchor::Centre;
+        item.alpha = static_cast<float>(l.colour & 0xFF) / 255.0f;
         item.distance = distance(eye, at);
         item.lines = label.lines;
         items.push_back(std::move(item));
@@ -218,7 +213,6 @@ void add_vehicles(std::vector<labels::Item>& items, const std::vector<VehicleNot
         labels::Item item;
         item.x = at.x;
         item.y = at.y;
-        item.anchor = labels::Anchor::Centre;  // SA-MP: on the middle of the vehicle
         item.distance = distance(eye, v.position);
         item.lines = n.lines;
         items.push_back(item);
@@ -242,8 +236,8 @@ void update(const std::vector<PlayerView>& players, const std::vector<VehicleNot
 
     const Vec3 eye = world::camera();
     std::vector<labels::Item> items;
-    add_players(items, players, eye, now);
-    add_labels(items, players, eye, ped::position(local));
+    add_players(items, players, eye);
+    add_labels(items, players, eye, camera::spectating() ? eye : ped::position(local));
     add_vehicles(items, vehicles, eye);
     g_shown = !items.empty();
     labels::publish(std::move(items));

@@ -26,6 +26,7 @@ bool wrecked(uintptr_t car);
 
 Vec3 position(uintptr_t car);
 rot::Quat rotation(uintptr_t car);
+Vec3 point(uintptr_t car, const Vec3& offset);  // a place on it: right, forward and up from its middle
 void set_position(uintptr_t car, const Vec3& p);  // moves it, the driving goes on
 void set_rotation(uintptr_t car, const rot::Quat& q);
 void teleport(uintptr_t car, const Vec3& p);      // far away: also stops it

@@ -727,6 +727,12 @@ bool place(int id, Vec3& where) {
     return c != 0;
 }
 
+bool point(int id, const Vec3& offset, Vec3& where) {
+    const uintptr_t c = find(id);
+    if (c) where = car::point(c, offset);
+    return c != 0;
+}
+
 uintptr_t nearest(const Vec3& to, float within) {
     uintptr_t best = 0;
     float least = within * within;

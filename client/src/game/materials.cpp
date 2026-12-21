@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "game/bones.h"
 #include "game/gamefiles.h"
 #include "game/memory.h"
 #include "game/offsets.h"
@@ -666,27 +667,6 @@ struct WearJob {
     Result result;
 };
 
-// A mesh with bones of the actor: a skeletal one, or a poseable one (both skinned meshes).
-uintptr_t skeleton_of(uintptr_t actor) {
-    static uintptr_t cls = 0;
-    if (!cls) cls = ue::find_class("SkinnedMeshComponent");
-    if (!cls) return 0;
-    const uintptr_t root = mem::field<uintptr_t>(actor, off::kUeRootComponent);
-    if (root && ue::is_a(root, cls)) return root;
-    struct {
-        uintptr_t cls, out;
-    } p{cls, 0};
-    if (ue::call(actor, "GetComponentByClass", &p, sizeof(p)) && p.out) return p.out;
-    static int told = 0;
-    if (told++ < 12) {
-        const auto named = [](uintptr_t o) {
-            return o ? ue::name_of(o) + " (" + ue::name_of(ue::class_of(o)) + ")" : std::string("none");
-        };
-        SLOG("materials: no mesh with bones on %s, root %s", named(actor).c_str(), named(root).c_str());
-    }
-    return 0;
-}
-
 void destroy(ue::Ref& component) {
     if (ue::there(component)) {
         uintptr_t itself = component.object;
@@ -698,7 +678,7 @@ void destroy(ue::Ref& component) {
 void wear_inner(WearJob& job) {
     job.result = Result::not_ready;
     const Wearing& w = *job.what;
-    const uintptr_t skeleton = skeleton_of(job.actor);
+    const uintptr_t skeleton = bones::skeleton_of(job.actor);
     if (!skeleton) return;
     ue::Name bone;
     if (!ue::make_name(w.bone, bone)) {

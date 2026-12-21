@@ -14,6 +14,7 @@ namespace sampde::text {
 struct Segment {
     uint32_t rgb;      // 0xRRGGBB
     std::string text;  // UTF-8
+    bool coded = false;  // its colour is of a {RRGGBB} in the text, not the one given with it
 };
 using Rich = std::vector<Segment>;
 
@@ -33,6 +34,7 @@ float width(ImFont* font, float size, const Rich& text);
 struct Paint {
     float edge = 0;         // pixels of black around the letters, for text straight over the game
     float alpha = 1;
+    float base_alpha = 1;   // of the letters before any {RRGGBB}: those after one are solid, as in SA-MP
 };
 float draw(ImDrawList* list, ImFont* font, float size, const ImVec2& pos, const Rich& text, const Paint& paint = {});
 

@@ -19,6 +19,7 @@
 #include "debuglog.h"
 #include "game/actors.h"
 #include "game/bridge.h"
+#include "game/bones.h"
 #include "game/buildings.h"
 #include "game/camera.h"
 #include "game/car.h"
@@ -467,6 +468,8 @@ void tell_crashlog(bool in_world) {
     crashlog::set_state(text);
 }
 
+constexpr float kHeadHeight = 0.65f, kHeadHeightDucked = 0.2f;  // over a ped's middle, while its bones are not there
+
 void update_tags(bool in_world) {
     if (!in_world) {
         tags::clear();
@@ -478,10 +481,13 @@ void update_tags(bool in_world) {
         if (!r.streamed) continue;
         tags::PlayerView v;
         v.id = id;
-        v.position = {r.sync.x, r.sync.y, r.sync.z};
+        v.head = {r.sync.x, r.sync.y, r.sync.z + kHeadHeight};
         if (r.native && remote::alive(r.native)) {
-            v.position = ped::position(remote::ped(r.native));
-            v.ducking = ped::ducking(remote::ped(r.native));
+            const uintptr_t p = remote::ped(r.native);
+            if (!bones::head(p, v.head)) {
+                v.head = ped::position(p);
+                v.head.z += ped::ducking(p) ? kHeadHeightDucked : kHeadHeight;
+            }
         }
         v.health = r.sync.health;
         v.armour = r.sync.armour;

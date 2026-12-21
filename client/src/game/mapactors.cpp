@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -26,26 +27,56 @@ constexpr float kSlack = 0.05f;  // the actors stand where the original map has 
 // ... but not all: the DE moved the pivots of some models up or down (bevtree1 0.9 m down, vgs_palm03 0.56 m up), not
 // sideways. An actor of the removal's model within this, straight up or down, is it.
 constexpr float kRepivotFlat = 0.05f, kRepivotUp = 3.0f;
-// A big piece of the map (a square, a block) may have its pivot far from SA's: an actor of the model this wide at
-// least whose bounds hold the removal's point is it (pershingsq2_lan: nothing within 3 m of SA's point).
-constexpr float kBigHalf = 8.0f, kBigReach = 64.0f, kBigUp = 10.0f;
+// Some it moved sideways too (veg_palmkb3 0.6 m, new_bushtest 2.8 m): an actor of the model this near is the
+// removal's if the game's own entity nearest to it is one that was removed; not knowing that, only within kMovedAlone.
+constexpr float kMovedFlat = 3.0f, kMovedUp = 4.0f, kMovedAlone = 1.0f;
+// 345 pieces of this map (Pershing Square, roads, hills) stand at 0, 0, 0 with their place in the mesh itself: a pivot
+// this far from the actor's bounds says nothing, the bounds that hold the removal's point do.
+constexpr float kBakedFar = 50.0f, kBakedSlack = 0.5f, kBakedUp = 10.0f;
+// What the DE alone has on its buildings (lamps, flowers, cameras, bits of roofs) goes with the building: within the
+// bounds of what a removal hides, give or take these; a carrier wider than kCarrierHalf is ground, not a building.
+constexpr float kOnFlat = 0.5f, kOnBelow = 1.0f, kOnAbove = 3.0f, kCarrierHalf = 100.0f, kStayRange = 150.0f;
+constexpr float kInterior = 600.0f;  // above this the interiors are: their lamps stay, they light the room
+constexpr int kSlices = 6;           // a look over Unreal's objects is spread over as many calls
+constexpr uint32_t kLaterMesh = 2, kLaterEntity = 20;  // looks to wait for a mesh, for an entity of the game
 
 // kPiece: a static mesh component, judged by its own mesh and place. Some of this game's map is not an actor per
-// entity: a piece of a bigger one (Pershing Square's pershingsq2_lan: no actor of its name within 80 m).
+// entity: a piece of a bigger one.
 // kCopies: an instanced static mesh component, one mesh drawn at many places: its copies a removal covers are hidden
 // one by one.
-enum Kind : uint8_t { kFree, kOther, kActor, kPiece, kCopies };
+// kRoot: a mesh component that is its actor's root or in no actor: judged with the actor, if at all.
+enum Kind : uint8_t { kFree, kOther, kRoot, kActor, kPiece, kCopies };
 
-// What a slot of Unreal's object array held at the last look.
+// What a slot of Unreal's object array held at the last look: all the look needs of most of them.
+struct Slot {
+    uintptr_t object = 0;
+    int32_t seen = -1;  // of an actor or a mesh component: where in g_store
+    Kind kind = kFree;
+};
+std::vector<Slot> g_slots;
+
+struct Box {  // in SA's metres
+    float c[3] = {}, h[3] = {};
+    float area() const { return h[0] * h[1]; }
+};
+
+// And more of actors and mesh components.
 struct Seen {
+    int32_t slot = -1;  // -1: free
     uintptr_t object = 0;
     uintptr_t cls = 0;
     float at[3] = {};
     uint32_t epoch = 0;    // of the removals it was judged against; 0: to judge
+    uint32_t again = 0;    // the look from which it is judged again though nothing of it changed; 0: no need
     int32_t removal = -1;  // the removal that covers it: hidden by us
-    Kind kind = kFree;
-    uint32_t mesh = 0;        // a piece's: the hash of its mesh's name (without SM_), 0 none (yet)
+    uint8_t asked = 0;     // looks at its bounds that found none yet
     uint8_t collision = 0xFF;  // a hidden piece's own collision before, 0xFF: not taken away
+    bool extra = false;        // an actor only the DE has: goes with what it stands on
+    bool gone = false;         // ... and did: hidden by us
+    bool carrier = false;      // a building or a part of one: things stand on it
+    uint32_t mesh = 0;         // the hash of its mesh's name (without SM_), 0 none (yet)
+    uintptr_t mesh_object = 0;  // whose name that is
+    uint32_t cls_name = 0, name = 0;  // an actor's: the hashes of its class's and its own name, without their prefixes
 };
 
 std::vector<Removal> g_removals;
@@ -54,8 +85,20 @@ std::unordered_set<uint32_t> g_names;  // the hashes of the removals' model name
 std::vector<int> g_hits;  // per removal: actors it covers
 std::unordered_map<uint64_t, std::vector<int>> g_grid;
 std::vector<int> g_big;
+std::vector<int> g_any;                                    // removals of any model
+std::unordered_map<uint32_t, std::vector<int>> g_by_name;  // removals by their model's name
+std::unordered_map<uint32_t, int> g_models;                // SA's models by the hash of their name
+Nearest g_nearest = nullptr;
 uint32_t g_epoch = 1;
-std::vector<Seen> g_seen;
+std::deque<Seen> g_store;
+std::vector<int32_t> g_store_free;
+std::unordered_map<int32_t, Box> g_boxes;  // the bounds of actors asked for, by slot
+std::unordered_set<int32_t> g_extras;      // the slots with Seen::extra
+std::unordered_set<int32_t> g_carriers;    // ... with Seen::carrier
+bool g_extras_dirty = false;               // what they stand on, or they themselves, changed
+int32_t g_next = 0;                        // where the next slice of the look starts
+bool g_whole = true;                       // the next look is a whole one: new removals
+Result g_pass;                             // of the look under way
 uintptr_t g_actor_class = 0, g_mesh_component_class = 0, g_instanced_class = 0;
 std::unordered_map<uintptr_t, bool> g_is_actor;      // by class
 std::unordered_map<uintptr_t, uint8_t> g_mesh_kind;  // by class: 0 other, 1 a static mesh component, 2 an instanced one
@@ -93,20 +136,10 @@ std::string without_prefix(std::string s) {
     return s;
 }
 
-// The names an actor may give its model by: its class (BP_<model>_C), itself (SM_<model>, Dyn_<model>), the mesh
-// of its root (SM_<model>). The first is the class's own name, lower case, without its _C.
-void names_of(uintptr_t actor, std::vector<std::string>& out) {
-    out.clear();
-    std::string cls = lower(ue::name_of(ue::class_of(actor)));
-    if (cls.size() > 2 && cls.compare(cls.size() - 2, 2, "_c") == 0) cls.resize(cls.size() - 2);
-    out.push_back(cls);
-    out.push_back(without_prefix(cls));
-    out.push_back(without_prefix(lower(ue::name_of(actor))));
-    const uintptr_t root = mem::field<uintptr_t>(actor, off::kUeRootComponent);
-    if (root && g_mesh_component_class && ue::is_a(root, g_mesh_component_class)) {
-        if (const uintptr_t mesh = mem::field<uintptr_t>(root, off::kUeStaticMesh))
-            out.push_back(without_prefix(lower(ue::name_of(mesh))));
-    }
+uint32_t hash_of(const std::string& text) {  // FNV-1a, never 0
+    uint32_t h = 2166136261u;
+    for (const char c : text) h = (h ^ static_cast<uint8_t>(c)) * 16777619u;
+    return h ? h : 1;
 }
 
 // For a removal of any model: the actors this game makes of its map, not those of vehicles, peds and the like.
@@ -119,11 +152,70 @@ bool part_of_map(const std::string& cls) {
     return true;
 }
 
-uint32_t hash_of(const std::string& text) {  // FNV-1a, never 0
-    uint32_t h = 2166136261u;
-    for (const char c : text) h = (h ^ static_cast<uint8_t>(c)) * 16777619u;
-    return h ? h : 1;
+// What may go with the building it stands on: what draws something there, not what makes the light, the air and the
+// sound of a whole place, or what the game's scripts use.
+bool goes_along(const std::string& cls) {
+    for (const char* is : {"gtastaticmeshactor", "staticmeshactor", "iplmapactor", "skeletalmeshactor", "gtaenveffect",
+                           "gtaroadsign", "decalactor"})
+        if (cls == is) return true;
+    if (cls.rfind("bp_", 0) != 0) return false;
+    for (const char* no : {"postprocess", "fog", "volume", "capture", "sky", "water", "grid", "audio", "sound", "pickup",
+                           "vehicle", "veh_", "ped", "player", "weapon", "projectile", "camera", "upgradepart",
+                           "spawnedbreakable"})
+        if (cls.find(no) != std::string::npos) return false;
+    return true;
 }
+
+// What its class says of an actor, read once a class.
+struct ClassInfo {
+    int32_t text = -1;      // its name in the name pool: another one means another class at that address
+    uint32_t name = 0;      // the hash of its name without BP_ and _C
+    bool of_map = false;    // goes with a removal of any model
+    bool goes = false;      // goes with the building it stands on, if only the DE has it
+    bool lamp = false;
+    bool carrier = false;   // buildings are made of these
+    bool by_hand = false;   // placed by the DE's makers, not made of SA's map
+};
+std::unordered_map<uintptr_t, ClassInfo> g_classes;
+
+const ClassInfo& info_of(uintptr_t cls) {
+    ClassInfo& c = g_classes[cls];
+    const int32_t index = mem::field<int32_t>(cls, off::kUeName);
+    if (c.name && c.text == index) return c;
+    std::string text = lower(ue::name_of(cls));
+    if (text.size() > 2 && text.compare(text.size() - 2, 2, "_c") == 0) text.resize(text.size() - 2);
+    c.text = index;
+    c.name = hash_of(without_prefix(text));
+    c.of_map = part_of_map(text);
+    c.goes = goes_along(text);
+    c.lamp = text.find("light") != std::string::npos;
+    c.by_hand = text == "gtastaticmeshactor";
+    c.carrier = c.by_hand || text == "iplmapactor";
+    return c;
+}
+
+// The name of a component's mesh; it may come after the component, and another may take its place.
+void read_mesh(Seen& s, uintptr_t component) {
+    const uintptr_t mesh = mem::field<uintptr_t>(component, off::kUeStaticMesh);
+    if (mesh == s.mesh_object) return;
+    s.mesh_object = mesh;
+    s.mesh = mesh ? hash_of(without_prefix(lower(ue::name_of(mesh)))) : 0;
+}
+
+// The names an actor may give its model by: its class (BP_<model>_C), itself (SM_<model>, Dyn_<model>), the mesh of
+// its root (SM_<model>). False: its root may still get its mesh.
+bool read_names(Seen& s, uintptr_t actor) {
+    if (!s.name) {
+        s.cls_name = info_of(s.cls).name;
+        s.name = hash_of(without_prefix(lower(ue::name_of(actor))));
+    }
+    const uintptr_t root = mem::field<uintptr_t>(actor, off::kUeRootComponent);
+    if (!root || !g_mesh_component_class || !ue::is_a(root, g_mesh_component_class)) return true;
+    read_mesh(s, root);
+    return s.mesh != 0;
+}
+
+bool goes_by(const Seen& s, uint32_t name) { return name && (s.name == name || s.cls_name == name || s.mesh == name); }
 
 // 1: a static mesh component, 2: an instanced one (one component draws many copies: hiding it would hide them all).
 uint8_t mesh_kind_of(uintptr_t cls) {
@@ -150,7 +242,9 @@ bool is_actor_class(uintptr_t cls) {
 
 // The actors that draw what scripts and the game made (the server's objects, vehicles, peds) stay: an object of
 // the map has kEntityFromMap.
-void collect_protected(std::unordered_set<uintptr_t>& out) {
+// Returns the world's main level: the one a ped's actor is in; 0: no ped yet.
+uintptr_t collect_protected(std::unordered_set<uintptr_t>& out) {
+    uintptr_t main_level = 0;
     struct Of {
         uintptr_t global, stride;
         bool objects;
@@ -168,8 +262,10 @@ void collect_protected(std::unordered_set<uintptr_t>& out) {
             if (!picture) continue;
             if (of.objects && (mem::field<uint32_t>(e, off::kEntityFlags2) & off::kEntityFromMap)) continue;
             out.insert(picture);
+            if (!main_level && of.global == off::kPedPool) main_level = ue::outer_of(picture);
         }
     }
+    return main_level;
 }
 
 int64_t cell(float v) { return static_cast<int64_t>(std::floor(v / kCell)); }
@@ -187,19 +283,28 @@ void set_hidden(uintptr_t actor, bool hidden) {
     ue::call(actor, "SetActorEnableCollision", &collision, 1);
 }
 
-// The actor's bounds in SA's metres (AActor::GetActorBounds): centre and half sizes.
-bool bounds_of(uintptr_t actor, float centre[3], float half[3]) {
-    const uint16_t size = ue::params_size(actor, "GetActorBounds");
-    if (size != 28 && size != 32) return false;  // bOnlyCollidingComponents, Origin, BoxExtent(, bIncludeFromChildActors)
-    alignas(4) uint8_t params[32] = {};
-    if (!ue::call(actor, "GetActorBounds", params, size)) return false;
-    const float* origin = reinterpret_cast<const float*>(params + 4);
-    const float* extent = reinterpret_cast<const float*>(params + 16);
-    centre[0] = origin[0] / 100.0f;
-    centre[1] = -origin[1] / 100.0f;
-    centre[2] = origin[2] / 100.0f;
-    for (int k = 0; k < 3; ++k) half[k] = std::fabs(extent[k]) / 100.0f;
-    return half[0] > 0 || half[1] > 0 || half[2] > 0;
+// The actor's bounds in SA's metres (AActor::GetActorBounds): false while nothing of it has any, its mesh not loaded.
+bool bounds_of(uintptr_t actor, Box& box) {
+    struct {
+        uint8_t colliding_only, pad[3];
+        float origin[3], extent[3];
+        uint8_t children, tail[3];
+    } p{};
+    static_assert(sizeof(p) == 32);
+    if (!ue::call(actor, "GetActorBounds", &p, sizeof(p))) return false;
+    box.c[0] = p.origin[0] / 100.0f;
+    box.c[1] = -p.origin[1] / 100.0f;
+    box.c[2] = p.origin[2] / 100.0f;
+    for (int k = 0; k < 3; ++k) box.h[k] = std::fabs(p.extent[k]) / 100.0f;
+    return box.h[0] > 0 || box.h[1] > 0 || box.h[2] > 0;
+}
+
+const Box* box_of(int32_t slot, uintptr_t actor) {
+    const auto it = g_boxes.find(slot);
+    if (it != g_boxes.end()) return &it->second;
+    Box box;
+    if (!bounds_of(actor, box)) return nullptr;
+    return &g_boxes.emplace(slot, box).first->second;
 }
 
 // How far a point is outside the bounds, sideways and up or down: 0 inside.
@@ -255,58 +360,79 @@ int covering_piece(uint32_t mesh, const float p[3]) {
     return -1;
 }
 
-// The removal that covers the actor at p, -1 = none.
-int covering(uintptr_t actor, const float p[3]) {
-    static std::vector<int> nearby;
-    static std::vector<std::string> names;
-    nearby.assign(g_big.begin(), g_big.end());
-    // Two cells around: a big piece's pivot may be kBigReach from the removal's point.
-    const int64_t cx = cell(p[0]), cy = cell(p[1]);
-    for (int64_t x = cx - 2; x <= cx + 2; ++x)
-        for (int64_t y = cy - 2; y <= cy + 2; ++y) {
-            const auto it = g_grid.find(key(x, y));
-            if (it != g_grid.end()) nearby.insert(nearby.end(), it->second.begin(), it->second.end());
+// The removal that covers the actor at p, -1 = none. *later: that may change without the actor moving (its mesh, or
+// the game's entity it draws, is not there yet): to be judged again in so many looks.
+int covering(int32_t slot, const Seen& s, uintptr_t actor, const float p[3], uint32_t* later) {
+    const bool named = g_names.count(s.name) || g_names.count(s.cls_name) || (s.mesh && g_names.count(s.mesh));
+    const bool of_map = !g_any.empty() && info_of(s.cls).of_map;
+    if (!named && !of_map) return -1;
+    const bool at_zero = p[0] == 0 && p[1] == 0 && p[2] == 0;  // not placed yet, or its place is in its mesh
+    if (!at_zero) {
+        static std::vector<int> nearby;
+        nearby.assign(g_big.begin(), g_big.end());
+        const int64_t cx = cell(p[0]), cy = cell(p[1]);
+        for (int64_t x = cx - 1; x <= cx + 1; ++x)
+            for (int64_t y = cy - 1; y <= cy + 1; ++y) {
+                const auto it = g_grid.find(key(x, y));
+                if (it != g_grid.end()) nearby.insert(nearby.end(), it->second.begin(), it->second.end());
+            }
+        int up = -1, moved = -1;
+        float moved_by = 0;
+        for (const int i : nearby) {
+            const Removal& r = g_removals[static_cast<size_t>(i)];
+            const float dx = p[0] - r.at.x, dy = p[1] - r.at.y, dz = std::fabs(p[2] - r.at.z);
+            const float flat = std::sqrt(dx * dx + dy * dy);
+            const bool close = std::sqrt(flat * flat + dz * dz) <= r.radius + kSlack;
+            if (r.name.empty()) {
+                if (close && of_map) return i;
+                continue;
+            }
+            if (!named || !goes_by(s, g_name_hashes[static_cast<size_t>(i)])) continue;
+            if (close) return i;
+            if (flat <= r.radius + kRepivotFlat && dz <= r.radius + kRepivotUp) {
+                up = i;
+            } else if (flat <= r.radius + kMovedFlat && dz <= r.radius + kMovedUp && (moved < 0 || flat - r.radius < moved_by)) {
+                moved = i;
+                moved_by = flat - r.radius;
+            }
         }
-    bool named = false, bounded = false, has_bounds = false;
-    float c[3] = {}, h[3] = {};
-    int by_bounds = -1;
-    for (const int i : nearby) {
-        const Removal& r = g_removals[i];
-        const float dx = p[0] - r.at.x, dy = p[1] - r.at.y, dz = p[2] - r.at.z;
-        const float flat = std::sqrt(dx * dx + dy * dy);
-        const bool close = std::sqrt(flat * flat + dz * dz) <= r.radius + kSlack;
-        const bool repivoted = !r.name.empty() && flat <= r.radius + kRepivotFlat && std::fabs(dz) <= r.radius + kRepivotUp;
-        const bool maybe_big = !r.name.empty() && flat <= r.radius + kBigReach;
-        if (!close && !repivoted && !maybe_big) continue;
-        if (!named) {
-            names_of(actor, names);
-            named = true;
+        if (up >= 0) return up;
+        if (moved >= 0) {
+            const int state = g_nearest ? g_nearest(g_removals[static_cast<size_t>(moved)].model, p, kMovedFlat, kMovedUp) : -1;
+            if (state > 0 || (state < 0 && moved_by <= kMovedAlone)) return moved;
+            if (state < 0) *later = kLaterEntity;
         }
-        if (r.name.empty()) {
-            if (close && part_of_map(names[0])) return i;
-            continue;
-        }
-        if (std::find(names.begin() + 1, names.end(), r.name) == names.end()) continue;
-        if (close || repivoted) return i;
-        if (by_bounds >= 0) continue;
-        if (!bounded) {
-            bounded = true;
-            has_bounds = bounds_of(actor, c, h) && std::max(h[0], h[1]) >= kBigHalf;
-        }
-        if (!has_bounds) continue;
-        float off_flat = 0, off_up = 0;
-        outside(r.at, c, h, &off_flat, &off_up);
-        if (off_flat <= r.radius + 0.5f && off_up <= r.radius + kBigUp) by_bounds = i;
     }
-    return by_bounds;
+    const Box* box = box_of(slot, actor);
+    if (!box) {
+        if (at_zero) *later = kLaterMesh;
+        return -1;
+    }
+    const float reach = std::max({box->h[0], box->h[1], box->h[2]});
+    const float dx = p[0] - box->c[0], dy = p[1] - box->c[1], dz = p[2] - box->c[2];
+    if (std::sqrt(dx * dx + dy * dy + dz * dz) <= 1.5f * reach + kBakedFar) return -1;
+    for (const uint32_t name : {s.name, s.mesh, s.cls_name}) {
+        const auto it = g_by_name.find(name);
+        if (it == g_by_name.end()) continue;
+        for (const int i : it->second) {
+            const Removal& r = g_removals[static_cast<size_t>(i)];
+            float flat = 0, up = 0;
+            outside(r.at, box->c, box->h, &flat, &up);
+            if (flat <= r.radius + kBakedSlack && up <= r.radius + kBakedUp) return i;
+        }
+    }
+    if (of_map)
+        for (const int i : g_any)
+            if (distance(box->c, g_removals[static_cast<size_t>(i)].at) <= g_removals[static_cast<size_t>(i)].radius) return i;
+    return -1;
 }
+
+Seen& seen_of(int32_t slot) { return g_store[static_cast<size_t>(g_slots[static_cast<size_t>(slot)].seen)]; }
 
 void release(Seen& s) {
-    if (s.removal >= 0) --g_hits[s.removal];
+    if (s.removal >= 0) --g_hits[static_cast<size_t>(s.removal)];
     s.removal = -1;
 }
-
-int32_t slot_of(const Seen& s) { return static_cast<int32_t>(&s - g_seen.data()); }
 
 // A component gone: its hidden copies went with it.
 void forget_copies(int32_t slot) {
@@ -316,27 +442,50 @@ void forget_copies(int32_t slot) {
     g_copies.erase(it);
 }
 
-void drop(Seen& s) {
-    release(s);
-    if (s.kind == kCopies) forget_copies(slot_of(s));
-    s = Seen{};
+void drop(int32_t slot) {
+    Slot& at = g_slots[static_cast<size_t>(slot)];
+    if (at.seen >= 0) {
+        Seen& s = seen_of(slot);
+        if (at.kind == kActor) {
+            if (s.removal >= 0 || s.extra || s.carrier) g_extras_dirty = true;
+            g_boxes.erase(slot);
+            if (s.extra) g_extras.erase(slot);
+            if (s.carrier) g_carriers.erase(slot);
+        }
+        if (at.kind == kCopies) forget_copies(slot);
+        release(s);
+        s = Seen{};
+        g_store_free.push_back(at.seen);
+    }
+    at = Slot{};
 }
 
-void take(Seen& s, uintptr_t object) {
-    drop(s);
-    s.object = object;
-    s.cls = ue::class_of(object);
+void take(int32_t slot, uintptr_t object) {
+    drop(slot);
+    Slot& at = g_slots[static_cast<size_t>(slot)];
+    const uintptr_t cls = ue::class_of(object);
     const bool live = !(mem::field<uint32_t>(object, off::kUeObjectFlags) & off::kUeObjectNotLive);
-    const uint8_t mesh = g_mesh_component_class ? mesh_kind_of(s.cls) : 0;
-    if (live && is_actor_class(s.cls)) {
-        s.kind = kActor;
-    } else if (live && mesh == 1) {
-        s.kind = kPiece;  // its mesh is read when judged: it may come after the component
-    } else if (live && mesh == 2) {
-        s.kind = kCopies;
+    const uint8_t mesh = g_mesh_component_class ? mesh_kind_of(cls) : 0;
+    at.object = object;
+    at.kind = !live ? kOther : is_actor_class(cls) ? kActor : mesh == 1 ? kPiece : mesh == 2 ? kCopies : kOther;
+    if (at.kind == kOther) return;
+    if (g_store_free.empty()) {
+        at.seen = static_cast<int32_t>(g_store.size());
+        g_store.emplace_back();
     } else {
-        s.kind = kOther;
+        at.seen = g_store_free.back();
+        g_store_free.pop_back();
     }
+    Seen& s = seen_of(slot);
+    s.slot = slot;
+    s.object = object;
+    s.cls = cls;  // a piece's mesh is read when it is judged: it may come after the component
+}
+
+// Another object where one was, at the same address: sorted out anew. False: it is not of that kind any more.
+bool still(int32_t slot, uintptr_t object, Kind kind) {
+    if (ue::class_of(object) != seen_of(slot).cls) take(slot, object);
+    return g_slots[static_cast<size_t>(slot)].kind == kind;
 }
 
 bool prepare() {
@@ -350,21 +499,15 @@ bool prepare() {
 }
 
 // A piece: judged when new, moved or after a new removal, only if a removal has its mesh's name at all.
-void judge_piece(Seen& s, uintptr_t object, const std::unordered_set<uintptr_t>& protect, Result& r) {
-    if (ue::class_of(object) != s.cls) {
-        take(s, object);
-        if (s.kind != kPiece) return;
-    }
-    if (!s.mesh) {
-        const uintptr_t mesh = mem::field<uintptr_t>(object, off::kUeStaticMesh);
-        if (!mesh) return;
-        s.mesh = hash_of(without_prefix(lower(ue::name_of(mesh))));
-    }
-    if (!g_names.count(s.mesh)) return;
+void judge_piece(int32_t slot, uintptr_t object, const std::unordered_set<uintptr_t>& protect, Result& r) {
+    if (!still(slot, object, kPiece)) return;
+    Seen& s = seen_of(slot);
+    if (!s.mesh) read_mesh(s, object);
+    if (!s.mesh || !g_names.count(s.mesh)) return;
     // Only a piece of a bigger actor: an actor's root is judged with the actor.
     const uintptr_t owner = ue::outer_of(object);
     if (!owner || !is_actor_class(ue::class_of(owner)) || mem::field<uintptr_t>(owner, off::kUeRootComponent) == object) {
-        s.kind = kOther;
+        g_slots[static_cast<size_t>(slot)].kind = kRoot;
         return;
     }
     const float* t = reinterpret_cast<const float*>(object + off::kUeComponentToWorld + off::kUeTranslation);
@@ -456,7 +599,7 @@ bool sphere_of(uintptr_t component, float centre[3], float* radius) {
     static int known = -1;
     if (known < 0) {
         library = ue::default_object("KismetSystemLibrary");
-        known = library && ue::params_size(library, "GetComponentBounds") == 40;
+        known = library && ue::takes(library, "GetComponentBounds", 40);
     }
     if (known != 1) return false;
     struct {
@@ -512,19 +655,11 @@ int hide_copies_near(uintptr_t component, int32_t removal, Result& r) {
 }
 
 // An instanced component: its copies against the removals of its mesh's model.
-void judge_copies(Seen& s, uintptr_t object, Result& r) {
-    if (ue::class_of(object) != s.cls) {
-        take(s, object);
-        if (s.kind != kCopies) return;
-    }
-    if (g_copies_broken) return;
-    if (!s.mesh) {
-        const uintptr_t mesh = mem::field<uintptr_t>(object, off::kUeStaticMesh);
-        if (!mesh) return;
-        s.mesh = hash_of(without_prefix(lower(ue::name_of(mesh))));
-    }
-    if (!g_names.count(s.mesh)) return;
-    const int32_t slot = slot_of(s);
+void judge_copies(int32_t slot, uintptr_t object, Result& r) {
+    if (!still(slot, object, kCopies) || g_copies_broken) return;
+    Seen& s = seen_of(slot);
+    if (!s.mesh) read_mesh(s, object);
+    if (!s.mesh || !g_names.count(s.mesh)) return;
     Copies& c = g_copies[slot];
     const bool fresh = c.judged < g_removals.size();
     for (size_t i = c.judged; i < g_removals.size(); ++i)  // a removal of any model: actors of the map only
@@ -549,122 +684,239 @@ void judge_copies(Seen& s, uintptr_t object, Result& r) {
     for (const auto& [removal, hidden] : c.removals) r.copies += hidden;
 }
 
-void scan_inner(Result& r) {
-    if (!prepare()) return;
+// An actor no removal covers: whether it is something only the DE has, that goes with what it stands on, or a
+// building others may stand on. The game's own actors (peds, objects, effects) are in the world's main level, those of
+// the map in the levels it loads around the player.
+void sort_out(int32_t slot, Seen& s, uintptr_t object, uintptr_t main_level) {
+    const ClassInfo& c = info_of(s.cls);
+    const uintptr_t level = ue::outer_of(object);
+    const bool of_level = level && main_level && level != main_level;
+    const bool at_zero = s.at[0] == 0 && s.at[1] == 0 && s.at[2] == 0;
+    const bool known = g_models.count(s.name) || g_models.count(s.cls_name) || (s.mesh && g_models.count(s.mesh));
+    const bool extra = of_level && !at_zero && c.goes && !g_models.empty() && (!known || c.by_hand);
+    const bool carrier = of_level && c.carrier && known;
+    if (extra != s.extra) {
+        if (extra) g_extras.insert(slot);
+        else g_extras.erase(slot);
+        s.extra = extra;
+        g_extras_dirty = true;
+    }
+    if (carrier != s.carrier) {
+        if (carrier) g_carriers.insert(slot);
+        else g_carriers.erase(slot);
+        s.carrier = carrier;
+    }
+}
+
+void judge_actor(int32_t slot, uintptr_t object, const std::unordered_set<uintptr_t>& protect, uintptr_t main_level, Result& r) {
+    if (!still(slot, object, kActor)) return;
+    Seen& s = seen_of(slot);
+    float p[3];
+    const bool ours = !ue::actor_position(object, p) || protect.count(object);  // no place, or the server's or the game's own
+    if (ours) {
+        if (s.removal >= 0 || s.gone) {
+            if (s.removal >= 0) g_extras_dirty = true;
+            release(s);
+            s.gone = false;
+            set_hidden(object, false);
+            ++r.shown_again;
+        }
+        if (s.extra) g_extras.erase(slot);
+        if (s.carrier) g_carriers.erase(slot);
+        s.extra = s.carrier = false;
+        s.epoch = 0;
+        return;
+    }
+    const bool moved = p[0] != s.at[0] || p[1] != s.at[1] || p[2] != s.at[2];
+    if (s.epoch != g_epoch || moved || (s.again && g_scans >= s.again)) {
+        if (moved) g_boxes.erase(slot);
+        std::memcpy(s.at, p, sizeof(p));
+        uint32_t later = read_names(s, object) ? 0 : kLaterMesh;
+        const int k = covering(slot, s, object, p, &later);
+        s.epoch = g_epoch;
+        s.again = later && k < 0 ? g_scans + later : 0;
+        if (k < 0 && s.removal >= 0) {
+            release(s);
+            set_hidden(object, false);
+            ++r.shown_again;
+            g_extras_dirty = true;
+        }
+        if (k >= 0) {
+            if (s.removal < 0) {
+                ++r.new_ones;
+                g_extras_dirty = true;
+            }
+            if (s.removal != k) {
+                release(s);
+                s.removal = k;
+                ++g_hits[static_cast<size_t>(k)];
+            }
+        }
+        sort_out(slot, s, object, main_level);
+        if (k >= 0 && s.extra) {
+            g_extras.erase(slot);
+            s.extra = s.gone = false;
+        }
+    }
+    if (s.removal < 0) return;
+    set_hidden(object, true);  // nothing to do for Unreal when it is hidden already
+    ++r.hidden;
+}
+
+bool holds(const Box& b, const float p[3], float above) {
+    return std::fabs(p[0] - b.c[0]) <= b.h[0] + kOnFlat && std::fabs(p[1] - b.c[1]) <= b.h[1] + kOnFlat &&
+           p[2] >= b.c[2] - b.h[2] - kOnBelow && p[2] <= b.c[2] + b.h[2] + above;
+}
+
+// A smaller building that stays holds p too: what is there is that one's.
+bool on_what_stays(const float p[3], float area) {
+    for (const int32_t slot : g_carriers) {
+        const Seen& s = seen_of(slot);
+        if (s.removal >= 0 || std::fabs(s.at[0] - p[0]) > kStayRange || std::fabs(s.at[1] - p[1]) > kStayRange ||
+            !ue::alive(s.object, slot))
+            continue;
+        const Box* box = box_of(slot, s.object);
+        if (box && box->area() < area && holds(*box, p, kOnBelow)) return true;
+    }
+    return false;
+}
+
+bool goes_with(int32_t slot, const Seen& s, const std::vector<const Box*>& gone) {
+    const Box* on = nullptr;
+    for (const Box* b : gone)
+        if ((!on || b->area() < on->area()) && holds(*b, s.at, kOnAbove)) on = b;
+    if (!on) return false;
+    if (s.at[2] > kInterior && info_of(s.cls).lamp) return false;
+    const Box* own = box_of(slot, s.object);  // none: a light alone
+    if (own && own->area() > on->area()) return false;
+    for (const uint32_t name : {s.mesh, s.name, s.cls_name}) {  // one of SA's models: not if it draws an entity of SA's map
+        const auto it = g_models.find(name);
+        if (it == g_models.end()) continue;
+        if (!g_nearest || g_nearest(it->second, s.at, kMovedFlat, kMovedUp) >= 0) return false;
+        break;
+    }
+    return !on_what_stays(s.at, on->area());
+}
+
+// What only the DE has on the buildings the removals hide: hidden with them, back with them.
+void judge_extras(Result& r) {
+    if (g_extras_dirty) {
+        g_extras_dirty = false;
+        std::vector<const Box*> gone;
+        for (const int32_t slot : g_carriers) {
+            Seen& s = seen_of(slot);
+            if (s.removal < 0 || !ue::alive(s.object, slot)) continue;
+            const Box* box = box_of(slot, s.object);
+            if (!box) g_extras_dirty = g_extras_dirty || ++s.asked < 100;  // its mesh is not there yet
+            else if (std::max(box->h[0], box->h[1]) <= kCarrierHalf) gone.push_back(box);
+        }
+        for (const int32_t slot : g_extras) {
+            Seen& s = seen_of(slot);
+            if (!ue::alive(s.object, slot)) continue;
+            const bool goes = goes_with(slot, s, gone);
+            if (goes == s.gone) continue;
+            s.gone = goes;
+            if (goes) ++r.new_extras;
+            else set_hidden(s.object, false), ++r.extras_back;
+        }
+    }
+    for (const int32_t slot : g_extras) {
+        const Seen& s = seen_of(slot);
+        if (!s.gone || !ue::alive(s.object, slot)) continue;
+        set_hidden(s.object, true);
+        ++r.extras;
+    }
+}
+
+// A slice of a look over Unreal's objects, or a whole look; true when a look is done, its result in g_pass.
+bool scan_inner(bool whole) {
+    if (!prepare()) return false;
     const uintptr_t chunks = mem::at<uintptr_t>(off::kUeObjects);
     const int32_t count = mem::at<int32_t>(off::kUeObjectCount);
-    if (!chunks || count <= 0) return;
-    r.ran = true;
-    if (g_seen.size() < static_cast<size_t>(count)) g_seen.resize(count);
-    ++g_scans;
+    if (!chunks || count <= 0) return false;
+    if (whole || g_next <= 0 || g_next >= count) {
+        g_next = 0;
+        g_pass = Result{};
+        g_pass.ran = true;
+        ++g_scans;
+    }
+    if (g_slots.size() < static_cast<size_t>(count)) g_slots.resize(static_cast<size_t>(count));
     std::unordered_set<uintptr_t> protect;
-    collect_protected(protect);
-    for (int32_t i = 0; i < count; ++i) {
-        Seen& s = g_seen[i];
+    const uintptr_t main_level = collect_protected(protect);
+    const int32_t to = whole ? count : std::min(count, g_next + count / kSlices + 1);
+    for (int32_t i = g_next; i < to; ++i) {
+        const Slot& slot = g_slots[static_cast<size_t>(i)];
         const uintptr_t chunk = reinterpret_cast<const uintptr_t*>(chunks)[i >> 16];
         uintptr_t object = 0;
         if (chunk) {
             const uintptr_t item = chunk + static_cast<uintptr_t>(i & 0xffff) * off::kUeObjectItemSize;
-            if (!(mem::field<uint32_t>(item, off::kUeItemFlags) & off::kUeItemDying)) object = mem::field<uintptr_t>(item, 0);
+            object = mem::field<uintptr_t>(item, 0);
+            if (object == slot.object && slot.kind <= kRoot) continue;  // most of them
+            if (object && (mem::field<uint32_t>(item, off::kUeItemFlags) & off::kUeItemDying)) object = 0;
         }
         if (!object) {
-            if (s.kind != kFree) drop(s);
+            if (slot.kind != kFree) drop(i);
             continue;
         }
-        if (s.object != object) take(s, object);
-        if (s.kind == kPiece) {
-            judge_piece(s, object, protect, r);
-            continue;
+        if (slot.object != object) take(i, object);
+        switch (slot.kind) {
+            case kActor: judge_actor(i, object, protect, main_level, g_pass); break;
+            case kPiece: judge_piece(i, object, protect, g_pass); break;
+            case kCopies: judge_copies(i, object, g_pass); break;
+            default: break;
         }
-        if (s.kind == kCopies) {
-            judge_copies(s, object, r);
-            continue;
-        }
-        if (s.kind != kActor) continue;
-        if (ue::class_of(object) != s.cls) take(s, object);  // another object where one was
-        if (s.kind != kActor) continue;
-        float p[3];
-        const bool placed = ue::actor_position(object, p) && (p[0] != 0 || p[1] != 0 || p[2] != 0);
-        if (!placed || protect.count(object)) {
-            if (s.removal >= 0) {
-                release(s);
-                set_hidden(object, false);
-                ++r.shown_again;
-            }
-            s.epoch = 0;
-            continue;
-        }
-        if (s.epoch != g_epoch || p[0] != s.at[0] || p[1] != s.at[1] || p[2] != s.at[2]) {
-            const int k = covering(object, p);
-            std::memcpy(s.at, p, sizeof(p));
-            s.epoch = g_epoch;
-            if (k < 0) {
-                if (s.removal >= 0) {
-                    release(s);
-                    set_hidden(object, false);
-                    ++r.shown_again;
-                }
-                continue;
-            }
-            if (s.removal < 0) ++r.new_ones;
-            if (s.removal != k) {
-                release(s);
-                s.removal = k;
-                ++g_hits[k];
-            }
-        }
-        if (s.removal < 0) continue;
-        set_hidden(object, true);  // nothing to do for Unreal when it is hidden already
-        ++r.hidden;
     }
+    g_next = to;
+    if (to < count) return false;
+    g_next = 0;
+    judge_extras(g_pass);
+    return true;
 }
 
-bool guarded_scan(Result* r) {
+bool guarded_scan(bool whole, bool* done) {
     __try {
-        scan_inner(*r);
+        *done = scan_inner(whole);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
 
+std::string mesh_text(const Seen& s) { return s.mesh_object ? ue::name_of(s.mesh_object) : std::string("-"); }
+
 void describe_inner(size_t removal, float range) {
     const Removal& m = g_removals[removal];
     int told = 0;
-    std::vector<std::string> names;
-    for (const Seen& s : g_seen) {
-        if (s.kind != kActor || !s.epoch || told >= 6) continue;
+    for (const Seen& s : g_store) {
+        if (s.slot < 0 || !s.name || told >= 6 || !ue::alive(s.object, s.slot)) continue;
         const float d = distance(s.at, m.at);
         if (d > range) continue;
-        names_of(s.object, names);
-        SLOG("buildings:   %.2f m from it: %s '%s'%s%s at %.2f %.2f %.2f", d, ue::name_of(s.cls).c_str(),
-             ue::name_of(s.object).c_str(), names.size() > 3 ? ", mesh " : "", names.size() > 3 ? names[3].c_str() : "",
-             s.at[0], s.at[1], s.at[2]);
+        SLOG("buildings:   %.2f m from it: %s '%s', mesh %s at %.2f %.2f %.2f", d, ue::name_of(s.cls).c_str(),
+             ue::name_of(s.object).c_str(), mesh_text(s).c_str(), s.at[0], s.at[1], s.at[2]);
         ++told;
     }
     if (!told) SLOG("buildings:   no actor within %.0f m of it", range);
     if (m.name.empty() || m.name == "#missing") return;
-    // Where this game keeps that model: the actors of its name within 80 m, sideways.
+    // Where this game keeps that model: the actors of its name within 80 m, sideways, or with their place in the mesh.
+    const uint32_t mesh = hash_of(m.name);
     int named = 0;
-    for (const Seen& s : g_seen) {
-        if (s.kind != kActor || !s.epoch || named >= 3) continue;
+    for (const Seen& s : g_store) {
+        if (s.slot < 0 || !s.name || !goes_by(s, mesh) || named >= 3 || !ue::alive(s.object, s.slot)) continue;
         const float dx = s.at[0] - m.at.x, dy = s.at[1] - m.at.y;
-        if (dx * dx + dy * dy > 80.0f * 80.0f) continue;
-        names_of(s.object, names);
-        if (std::find(names.begin() + 1, names.end(), m.name) == names.end()) continue;
-        float c[3] = {}, h[3] = {};
-        const bool b = bounds_of(s.object, c, h);
+        const bool at_zero = s.at[0] == 0 && s.at[1] == 0 && s.at[2] == 0;
+        if (!at_zero && dx * dx + dy * dy > 80.0f * 80.0f) continue;
+        Box b;
+        const bool bounded = bounds_of(s.object, b);
         SLOG("buildings:   one of its name %.2f m away: %s '%s' at %.2f %.2f %.2f, bounds %s%.1f %.1f %.1f +- %.1f %.1f %.1f",
              distance(s.at, m.at), ue::name_of(s.cls).c_str(), ue::name_of(s.object).c_str(), s.at[0], s.at[1], s.at[2],
-             b ? "" : "(none) ", c[0], c[1], c[2], h[0], h[1], h[2]);
+             bounded ? "" : "(none) ", b.c[0], b.c[1], b.c[2], b.h[0], b.h[1], b.h[2]);
         ++named;
     }
     if (!named) SLOG("buildings:   none of its name within 80 m");
     // Pieces of bigger actors with its mesh, within 200 m.
-    const uint32_t mesh = hash_of(m.name);
     int pieces = 0;
-    for (const Seen& s : g_seen) {
-        if (s.kind != kPiece || s.mesh != mesh || !s.epoch || pieces >= 3) continue;
+    for (const Seen& s : g_store) {
+        if (s.slot < 0 || s.name || s.mesh != mesh || !s.epoch || pieces >= 3 || !ue::alive(s.object, s.slot)) continue;
         const float dx = s.at[0] - m.at.x, dy = s.at[1] - m.at.y;
         if (dx * dx + dy * dy > 200.0f * 200.0f) continue;
         const uintptr_t owner = ue::outer_of(s.object);
@@ -678,10 +930,8 @@ void describe_inner(size_t removal, float range) {
     // place, as an actor's root, or not in an actor at all).
     if (!pieces) {
         int elsewhere = 0;
-        for (const Seen& s : g_seen) {
-            if ((s.kind != kOther && s.kind != kPiece && s.kind != kCopies) || s.mesh != mesh || elsewhere >= 3 ||
-                ue::class_of(s.object) != s.cls)
-                continue;
+        for (const Seen& s : g_store) {
+            if (s.slot < 0 || s.name || s.mesh != mesh || elsewhere >= 3 || !ue::alive(s.object, s.slot)) continue;
             const float* t = reinterpret_cast<const float*>(s.object + off::kUeComponentToWorld + off::kUeTranslation);
             const float at[3] = {t[0] / 100.0f, -t[1] / 100.0f, t[2] / 100.0f};
             const uintptr_t owner = ue::outer_of(s.object);
@@ -692,7 +942,7 @@ void describe_inner(size_t removal, float range) {
             SLOG("buildings:   one with its mesh %.0f m away: %s '%s' at %.2f %.2f %.2f%s, bounds %s%.1f %.1f %.1f r %.1f; "
                  "of %s '%s'%s",
                  distance(at, m.at), ue::name_of(s.cls).c_str(), ue::name_of(s.object).c_str(), at[0], at[1], at[2],
-                 s.kind == kCopies ? " (instanced)" : "", bounded ? "" : "(none) ", c[0], c[1], c[2], radius,
+                 g_slots[static_cast<size_t>(s.slot)].kind == kCopies ? " (instanced)" : "", bounded ? "" : "(none) ", c[0], c[1], c[2], radius,
                  owner ? ue::name_of(ue::class_of(owner)).c_str() : "-", owner ? ue::name_of(owner).c_str() : "-",
                  root ? ", its root" : actor ? "" : ", not an actor");
             ++elsewhere;
@@ -701,8 +951,10 @@ void describe_inner(size_t removal, float range) {
     }
     // Instanced meshes with copies there, whatever their mesh: what this game draws in that place.
     int told_copies = 0, asked = 0;
-    for (const Seen& s : g_seen) {
-        if (s.kind != kCopies || told_copies >= 4 || asked >= 4000 || g_copies_broken || !copies_known(s.object)) continue;
+    for (const Seen& s : g_store) {
+        if (s.slot < 0 || g_slots[static_cast<size_t>(s.slot)].kind != kCopies || told_copies >= 4 || asked >= 4000 ||
+            g_copies_broken || !ue::alive(s.object, s.slot) || !copies_known(s.object))
+            continue;
         ++asked;
         NearCall q;
         q.centre[0] = m.at.x * 100.0f;
@@ -735,27 +987,41 @@ bool guarded_describe(size_t removal, float range) {
 
 }  // namespace
 
+void know_model(const std::string& name, int model) {
+    if (!name.empty()) g_models.emplace(hash_of(name), model);
+}
+
+void set_nearest(Nearest nearest) { g_nearest = nearest; }
+
 void add(const Removal& removal) {
     const int i = static_cast<int>(g_removals.size());
     g_removals.push_back(removal);
     const uint32_t name = removal.name.empty() || removal.name == "#missing" ? 0 : hash_of(removal.name);
     g_name_hashes.push_back(name);
-    if (name) g_names.insert(name);
+    if (name) {
+        g_names.insert(name);
+        g_by_name[name].push_back(i);
+    } else if (removal.name.empty()) {
+        g_any.push_back(i);
+    }
     g_hits.push_back(0);
     if (removal.radius + kSlack > kCell) g_big.push_back(i);
     else g_grid[key(cell(removal.at.x), cell(removal.at.y))].push_back(i);
     ++g_epoch;
+    g_whole = true;
 }
 
-Result scan() {
-    Result r;
-    if (g_broken || g_removals.empty()) return r;
-    if (!guarded_scan(&r)) {
+Result scan(bool whole) {
+    if (g_broken || g_removals.empty()) return Result{};
+    whole = whole || g_whole;
+    g_whole = false;
+    bool done = false;
+    if (!guarded_scan(whole, &done)) {
         g_broken = true;
         SLOG("buildings: reading Unreal's objects failed: the map's actors are left as they are from now on");
         return Result{};
     }
-    return r;
+    return done ? g_pass : Result{};
 }
 
 int covers(size_t removal) { return removal < g_hits.size() ? g_hits[removal] : 0; }

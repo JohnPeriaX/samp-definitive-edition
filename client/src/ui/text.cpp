@@ -52,8 +52,9 @@ std::vector<Rich> parse_lines(const std::string& server_text, uint32_t base_rgb)
     std::vector<Rich> out(1);
     std::string run;
     uint32_t colour = base_rgb & 0xFFFFFF;
+    bool coded = false;
     auto flush = [&] {
-        if (!run.empty()) out.back().push_back({colour, utf8_from_server(run)});
+        if (!run.empty()) out.back().push_back({colour, utf8_from_server(run), coded});
         run.clear();
     };
     for (const char* p = server_text.c_str(); *p; ++p) {
@@ -61,6 +62,7 @@ std::vector<Rich> parse_lines(const std::string& server_text, uint32_t base_rgb)
         if (colour_code(p, next)) {
             flush();
             colour = next;
+            coded = true;
             p += 7;
         } else if (*p == '\n') {
             flush();
@@ -135,7 +137,8 @@ float draw(ImDrawList* list, ImFont* font, float size, const ImVec2& pos, const 
     for (const Segment& s : text) {  // after the edges of all of them, which reach into their neighbours
         const char* begin = s.text.c_str();
         const char* end = begin + s.text.size();
-        list->AddText(font, size, ImVec2(x, y), theme::fade(rgba(s.rgb), paint.alpha), begin, end);
+        const float alpha = s.coded ? paint.alpha : paint.alpha * paint.base_alpha;
+        list->AddText(font, size, ImVec2(x, y), theme::fade(rgba(s.rgb), alpha), begin, end);
         x += font->CalcTextSizeA(size, FLT_MAX, 0.0f, begin, end).x;
     }
     return x - pos.x;

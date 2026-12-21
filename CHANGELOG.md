@@ -3,6 +3,13 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.62](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.62) - 2026-12-21
+
+- **Buildings the server removed are no longer drawn.** Large parts of the map (Pershing Square, roads, hills) and some moved trees lost their collision but stayed visible.
+- **What the Definitive Edition adds to a building goes with it:** lamps, flowers, chairs, cameras and roof parts no longer hang in the air where the server removed the building.
+- **Text on a player is under the nick,** as in SA-MP. Nicks, health bars, chat bubbles and 3D texts follow the head and keep SA-MP's distances.
+- The search for removed objects is spread over several frames: one hitch less.
+
 ## [0.61](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.61) - 2026-12-21
 
 - **No slow motion** while you choose a weapon or a radio station: online the time runs for everybody.

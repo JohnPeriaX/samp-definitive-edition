@@ -14,8 +14,7 @@ namespace sampde::tags {
 
 struct PlayerView {
     int id = 0;
-    ped::Vec3 position;  // the middle of the body
-    bool ducking = false;
+    ped::Vec3 head;  // SA's bone 8, where SA-MP hangs everything on
     float health = 0, armour = 0;
     uint32_t rgb = 0xFFFFFF;
     std::string name;
@@ -28,6 +27,14 @@ struct VehicleNote {
     ped::Vec3 position;  // where the text stands
     std::string text;    // CP1251
 };
+
+// How far over that bone samp.dll puts a text, by the distance to the camera: farther ones float higher.
+constexpr float name_lift(float metres) { return 0.2f + 0.0475f * metres; }
+constexpr float label_lift(float metres) { return 0.05f * metres; }  // a 3D text on a player, over its own offset
+constexpr float bubble_lift(float metres, int lines) {
+    const float more = static_cast<float>(lines - 1);
+    return 0.2f + 0.02f * more + metres * (0.065f + 0.0125f * more);
+}
 
 void configure(const net::ServerInfo& server);
 void reset();  // the session is over

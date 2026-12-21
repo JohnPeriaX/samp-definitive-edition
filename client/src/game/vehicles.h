@@ -32,6 +32,7 @@ int id_of(uintptr_t vehicle);  // -1 = not one of the server's
 // What the server wants of the vehicle's engine: 1 running, 0 off, -1 the game's say. Cheap, any time.
 int engine_wish(uintptr_t vehicle);
 bool place(int id, ped::Vec3& where);
+bool point(int id, const ped::Vec3& offset, ped::Vec3& where);  // a place on it, `offset` from its middle
 uintptr_t nearest(const ped::Vec3& to, float within);  // 0 = none
 
 // /dl: the server's vehicles near a place, with what SA-MP writes over them.

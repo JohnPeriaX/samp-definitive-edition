@@ -115,6 +115,17 @@ rot::Quat rotation(uintptr_t car) {
     return rot::from_basis({field<Vec3>(m, 0x00), field<Vec3>(m, 0x10), field<Vec3>(m, 0x20)});
 }
 
+Vec3 point(uintptr_t car, const Vec3& o) {
+    Vec3 at = position(car);
+    const uintptr_t m = matrix(car);
+    if (!m) return {at.x + o.x, at.y + o.y, at.z + o.z};
+    const Vec3 r = field<Vec3>(m, 0x00), f = field<Vec3>(m, 0x10), u = field<Vec3>(m, 0x20);
+    at.x += r.x * o.x + f.x * o.y + u.x * o.z;
+    at.y += r.y * o.x + f.y * o.y + u.y * o.z;
+    at.z += r.z * o.x + f.z * o.y + u.z * o.z;
+    return at;
+}
+
 void set_position(uintptr_t car, const Vec3& p) {
     const uintptr_t m = matrix(car);
     (m ? field<Vec3>(m, 0x30) : field<Vec3>(car, off::kEntityPosition)) = p;

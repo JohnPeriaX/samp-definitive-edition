@@ -348,8 +348,8 @@ void draw(const overlay::Frame& f) {
     }
     f.draw->PopClipRect();
     if (most > 0) {
-        const float at = view0.y + (view - grip) * scroll / most, thick = dragging || on_bar ? 7 * s : 5 * s;
-        f.draw->AddRectFilled(ImVec2(b.x - 4 * s - thick, at), ImVec2(b.x - 4 * s, at + grip),
+        const float at = view0.y + (view - grip) * scroll / most, wide = dragging || on_bar ? 7 * s : 5 * s;
+        f.draw->AddRectFilled(ImVec2(b.x - 4 * s - wide, at), ImVec2(b.x - 4 * s, at + grip),
                               tint(theme::kWhite, dragging ? 0.55f : on_bar ? 0.42f : 0.28f), 3 * s);
     }
 }
