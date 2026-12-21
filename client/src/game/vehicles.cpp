@@ -75,6 +75,22 @@ constexpr uint32_t kScannedColour = 0x89A4C440;
 constexpr uint32_t kObjectiveColour = 0xE2C063FF;
 std::vector<int32_t> g_doomed_blips;
 
+// SA draws an empty vehicle's square faint (alpha 0x40): a black one of size 2 around one of size 1 in its colour, so
+// on the radar one sees a small dot. The DE's sprites ignore alpha, so here only that dot is drawn, opaque: 0.16 of the
+// DE's square, 7 to 8 px on its 240 px radar at 1080p, as SA's 6 px on its 183 px one. 0.33 (the size patch) was twice.
+constexpr float kScannedSquare = 0.16f;
+using RadarSpriteFn = void(__fastcall*)(void*, const void*, const float*, const uint8_t*, float, float, uint8_t, uint8_t,
+                                        const void*, const void*);
+RadarSpriteFn o_radar_sprite = nullptr;
+
+void __fastcall hk_radar_sprite(void* radar, const void* sprite, const float* at, const uint8_t* bgra, float turn,
+                                float size, uint8_t a7, uint8_t a8, const void* a9, const void* a10) {
+    if (bgra && bgra[0] == ((kScannedColour >> 8) & 0xFF) && bgra[1] == ((kScannedColour >> 16) & 0xFF) &&
+        bgra[2] == (kScannedColour >> 24))
+        size = kScannedSquare;
+    o_radar_sprite(radar, sprite, at, bgra, turn, size, a7, a8, a9, a10);
+}
+
 net::ServerInfo g_server;
 std::map<int, Vehicle> g_vehicles;
 std::vector<int32_t> g_doomed;  // handles the server does not know any more
@@ -598,6 +614,8 @@ void install() {
     const bool faint = hooks::patch("radar: the squares' alpha", &mem::at<uint8_t>(off::kRadarTraceAlpha),
                                     off::kSigRadarTraceAlpha, off::kRadarTraceAlphaOwn, 5);
     SLOG("vehicles: radar squares by SA's size %s, with their alpha %s", small ? "yes" : "no", faint ? "yes" : "no");
+    hooks::attach("radar: sprites", &mem::at<uint8_t>(off::kFnRadarSprite), off::kSigRadarSprite,
+                  reinterpret_cast<void*>(&hk_radar_sprite), reinterpret_cast<void**>(&o_radar_sprite));
     hooks::attach("CAutomobile::PlaceOnRoadProperly", &mem::at<uint8_t>(off::kFnPlaceOnRoad), off::kSigPlaceOnRoad,
                   reinterpret_cast<void*>(&hk_place_on_road), reinterpret_cast<void**>(&o_place_on_road));
 }

@@ -498,6 +498,10 @@ constexpr char kSigRadarTraceSize[] = "F3 44 0F 59 1D 94 58 A0 03 F3 44 0F 58 1D
 // mulss xmm11, [1/3 at 0x3f6ccc0]; a 9-byte nop: size / 3, a ped's 3 stays 1, a vehicle's 1 is a third, as SA-MP's
 // tiny squares (SA: a square of size + 1 around one of size)
 constexpr char kRadarTraceSizeOwn[] = "\xF3\x44\x0F\x59\x1D\x44\xA3\xDA\x02\x66\x0F\x1F\x84\x00\x00\x00\x00\x00";
+// The radar's sprites (UUI_Radar in rcx): a blip's square or triangle, an icon. r8 the place, r9 the colour (FColor,
+// BGRA), the 6th argument the size (above: 0x11c2acf). It keeps 50 of them at most, the farthest go.
+constexpr uintptr_t kFnRadarSprite = 0xb84ad0;
+constexpr char kSigRadarSprite[] = "40 57 41 54 41 57 48 81 EC C0 00 00 00";
 
 constexpr uintptr_t kAnimGroupsRocket = 0x1251c18;
 constexpr char kSigAnimGroupsRocket[] = "48 85 C0 74 37";  // test rax, rax; je +0x37
