@@ -51,8 +51,8 @@ const Config& config();
 // The game is joining the server of its launch ticket: the ticket is used up. Nothing without a ticket.
 void forget_launch_ticket();
 
-// The world mod (Content\Paks\~mods\zzz_sampde_world_P.pak: SA-MP's script instead of the story's, SA-MP's
-// population) is on only for a game started for a server: off, it is renamed to .pak.off, which the engine does not
+// The world mod (Content\Paks\~mods\zzz_sampde_world_P.pak, see worldmod.h: SA-MP's script instead of the story's,
+// SA-MP's population) is on only for a game started for a server: off, it is renamed to .pak.off, which the engine does not
 // mount. Call before the engine mounts its paks (DllMain). win64: the folder of SanAndreas.exe.
 void switch_world_mod(const std::wstring& win64, bool online);
 

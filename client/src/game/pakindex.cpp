@@ -10,12 +10,15 @@
 #include <unordered_map>
 
 #include "log.h"
+#include "pakformat.h"
 
 namespace sampde::pakindex {
 namespace {
 
-constexpr uint32_t kMagic = 0x5A6F12E1;
-constexpr size_t kFooter = 16 + 1 + 4 + 4 + 8 + 8 + 20 + 5 * 32;  // FPakInfo of version 8 and later
+using pakformat::kFooter;
+using pakformat::kMagic;
+using pakformat::Reader;
+
 constexpr char kContent[] = "Gameface/Content/";
 constexpr char kOurs[] = "SampDe/";
 constexpr int kNever = 9;
@@ -28,47 +31,6 @@ std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
-
-struct Reader {
-    const uint8_t* p;
-    const uint8_t* end;
-    bool ok = true;
-
-    bool has(size_t n) {
-        if (ok && static_cast<size_t>(end - p) >= n) return true;
-        ok = false;
-        return false;
-    }
-    template <typename T>
-    T get() {
-        T v{};
-        if (!has(sizeof(T))) return v;
-        std::memcpy(&v, p, sizeof(T));
-        p += sizeof(T);
-        return v;
-    }
-    void skip(size_t n) {
-        if (has(n)) p += n;
-    }
-    // FString: a length with its terminating zero, negative for UTF-16.
-    std::string text() {
-        const int32_t n = get<int32_t>();
-        std::string s;
-        if (n > 0 && n < (1 << 20) && has(static_cast<size_t>(n))) {
-            s.assign(reinterpret_cast<const char*>(p), static_cast<size_t>(n) - 1);
-            p += n;
-        } else if (n < 0 && n > -(1 << 20) && has(static_cast<size_t>(-n) * 2)) {
-            for (int32_t i = 0; i < -n - 1; ++i) {
-                const uint16_t c = static_cast<uint16_t>(p[2 * i] | p[2 * i + 1] << 8);
-                s.push_back(c < 0x80 ? static_cast<char>(c) : '?');
-            }
-            p += static_cast<size_t>(-n) * 2;
-        } else if (n != 0) {
-            ok = false;
-        }
-        return s;
-    }
-};
 
 struct Footer {
     uint64_t index_offset = 0, index_size = 0;

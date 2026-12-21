@@ -132,7 +132,7 @@ void switch_world_mod(const std::wstring& win64, bool online) {
     const bool has_on = GetFileAttributesW(on.c_str()) != INVALID_FILE_ATTRIBUTES;
     const bool has_off = GetFileAttributesW(off.c_str()) != INVALID_FILE_ATTRIBUTES;
     if (!has_on && !has_off) {
-        SLOG("mods: no world mod in ~mods%s", online ? ": the game runs its own script, SA-MP's view will not come" : "");
+        SLOG("mods: no world mod in ~mods");
         return;
     }
     if (online) {

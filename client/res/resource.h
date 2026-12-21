@@ -6,3 +6,4 @@
 #define IDR_OPENMP 104
 #define IDR_LICENSE 105  // the project's license, in every copy of the client
 #define IDR_NOTICES 106  // THIRD_PARTY_NOTICES.md
+#define IDR_WORLD_MAIN 107  // the commands of SA-MP's world script, made by client/scm/build_scm.py

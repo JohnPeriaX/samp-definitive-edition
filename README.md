@@ -73,7 +73,8 @@ game with its story.
 4. **Open the open.mp launcher**, pick a server and press it. In the join window choose
    **SA-MP Version → Definitive Edition**, type your nickname and join. To play every server this way, choose
    *Settings → Default game → GTA: San Andreas - The Definitive Edition*.
-5. **The game starts through Steam and connects** to the server.
+5. **The game starts through Steam and connects** to the server. The first time, the client makes SA-MP's world (its
+   script instead of the story, empty streets) from your own game's files; it takes a moment.
 
 To play the story, start the game from Steam as usual: without the launcher it is the plain game.
 
@@ -397,7 +398,8 @@ With NSIS 3: `powershell -File installer\build.ps1 -Launcher <the launcher's set
 | `client/src/net` | The network: a RakNet-compatible transport and the SA-MP session (join, RPCs, sync) |
 | `client/src/game` | The game side: players, vehicles, objects, pickups and the world |
 | `client/src/ui` | Chat, dialogs, text draws, score board and name tags, drawn with Dear ImGui |
-| `client/res` | The logos of the loading screen and the license texts built into the client |
+| `client/res` | What is built into the client: the logos of the loading screen, the license texts, the world script |
+| `client/scm` | The generator of the script SA-MP's world runs on (`build_scm.py client/res/world_main.bin`) |
 | `launcher` | The open.mp launcher with the Definitive Edition in it (its own license: MPL 2.0, open.mp's branding kept) |
 | `installer` | The setup (NSIS): finds and checks the game, installs and checks the client, keeps another mod's `version.dll` |
 | `third_party` | MinHook (BSD 2-Clause), Dear ImGui (MIT), FreeType (FreeType License), stb_image (MIT) |

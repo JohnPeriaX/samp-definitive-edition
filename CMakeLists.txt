@@ -45,6 +45,7 @@ target_compile_definitions(imgui PUBLIC
 add_library(samp_net STATIC
   client/src/debuglog.cpp
   client/src/net/auth.cpp
+  client/src/net/sha1.cpp
   client/src/net/bitstream.cpp
   client/src/net/netlog.cpp
   client/src/net/rak.cpp
@@ -70,6 +71,7 @@ add_library(samp_client SHARED
   client/src/audio.cpp
   client/src/settings.cpp
   client/src/userfiles.cpp
+  client/src/worldmod.cpp
   client/src/input.cpp
   client/src/game/boot.cpp
   client/src/game/films.cpp
@@ -141,7 +143,7 @@ target_include_directories(samp_client PRIVATE client/src)
 target_include_directories(samp_client SYSTEM PRIVATE third_party/stb)
 # The .rc file embeds these; CMake does not scan it for them.
 set_source_files_properties(client/res/samp_de.rc PROPERTIES OBJECT_DEPENDS
-  "${CMAKE_SOURCE_DIR}/client/res/nullcode.png;${CMAKE_SOURCE_DIR}/client/res/nvidia.png;${CMAKE_SOURCE_DIR}/client/res/unreal.png;${CMAKE_SOURCE_DIR}/client/res/openmp.png;${CMAKE_SOURCE_DIR}/LICENSE;${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md")
+  "${CMAKE_SOURCE_DIR}/client/res/nullcode.png;${CMAKE_SOURCE_DIR}/client/res/nvidia.png;${CMAKE_SOURCE_DIR}/client/res/unreal.png;${CMAKE_SOURCE_DIR}/client/res/openmp.png;${CMAKE_SOURCE_DIR}/LICENSE;${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md;${CMAKE_SOURCE_DIR}/client/res/world_main.bin")
 target_compile_definitions(samp_client PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_compile_options(samp_client PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /EHsc>)
 target_link_libraries(samp_client PRIVATE minhook imgui samp_net user32 ole32 shell32 windowscodecs)

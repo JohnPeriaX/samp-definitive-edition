@@ -13,6 +13,7 @@
 #include "log.h"
 #include "proxy_version.h"
 #include "version.h"
+#include "worldmod.h"
 #include "ui/pointer.h"
 #include "ui/router.h"
 
@@ -106,6 +107,7 @@ void on_attach(HMODULE self) {
     }
 
     sampde::crashlog::install(g_exe, self, dir);
+    sampde::worldmod::prepare(g_exe, self, dir);
     if (sampde::config().autostart && sampde::config().loading_screen) sampde::audio::install();  // before any sound
     g_main_thread = GetCurrentThreadId();
     if (sampde::hooks::patch_iat(g_exe, "USER32.dll", "PeekMessageW", reinterpret_cast<void*>(&hk_peek_message),

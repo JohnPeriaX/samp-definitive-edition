@@ -3,6 +3,17 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.59](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.59) - 2026-12-21
+
+- **The client makes SA-MP's world by itself.** SA-MP's script and empty streets come in a small mod (`zzz_sampde_world_P.pak`). Until now it had to be put into the game by hand, and without it the story started instead of the server. Now the client makes it from your own game's files at the first start for a server, in a fraction of a second, and again when the game or the client changes. No game files are shipped.
+- If it cannot be made, the game says why and closes instead of starting the story.
+
+## [0.58](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.58) - 2026-12-21
+
+- One repository: the open.mp launcher with the Definitive Edition is now in `launcher/`, and it updates itself from these releases, the way it already updates the client. The setup brings launcher 1.7.0-de.3.
+- The project is under the [SA-MP: Definitive Edition License](LICENSE); the client carries it and the [third-party notices](THIRD_PARTY_NOTICES.md).
+- New README in English and Russian.
+
 ## [0.57](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.57) - 2026-12-21
 
 - **Fixed a crash** when a player or actor uses a skin that has no model in the Definitive Edition. Skin 288 (the desert sheriff) crashed the game when it was put on another player.
