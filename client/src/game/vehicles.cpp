@@ -76,9 +76,10 @@ constexpr uint32_t kObjectiveColour = 0xE2C063FF;
 std::vector<int32_t> g_doomed_blips;
 
 // SA draws an empty vehicle's square faint (alpha 0x40): a black one of size 2 around one of size 1 in its colour, so
-// on the radar one sees a small dot. The DE's sprites ignore alpha, so here only that dot is drawn, opaque: 0.16 of the
-// DE's square, 7 to 8 px on its 240 px radar at 1080p, as SA's 6 px on its 183 px one. 0.33 (the size patch) was twice.
-constexpr float kScannedSquare = 0.16f;
+// on the radar one sees a small dot. The DE's sprites ignore alpha, so here only that dot is drawn, opaque: a quarter
+// of the DE's square, 11 px on its 240 px radar at 1080p. 0.33 (the size patch, 15 px) looked big to the user, 0.16
+// (7 px) was not seen at all.
+constexpr float kScannedSquare = 0.25f;
 using RadarSpriteFn = void(__fastcall*)(void*, const void*, const float*, const uint8_t*, float, float, uint8_t, uint8_t,
                                         const void*, const void*);
 RadarSpriteFn o_radar_sprite = nullptr;

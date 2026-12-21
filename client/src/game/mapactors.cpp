@@ -21,6 +21,12 @@ namespace {
 
 constexpr float kCell = 32.0f;   // the grid of the small removals; bigger ones are tried against every actor
 constexpr float kSlack = 0.05f;  // the actors stand where the original map has its entities, give or take this
+// ... but not all: the DE moved the pivots of some models up or down (bevtree1 0.9 m down, vgs_palm03 0.56 m up), not
+// sideways. An actor of the removal's model within this, straight up or down, is it.
+constexpr float kRepivotFlat = 0.05f, kRepivotUp = 3.0f;
+// A big piece of the map (a square, a block) may have its pivot far from SA's: an actor of the model this wide at
+// least whose bounds hold the removal's point is it (pershingsq2_lan: nothing within 3 m of SA's point).
+constexpr float kBigHalf = 8.0f, kBigReach = 64.0f, kBigUp = 10.0f;
 
 enum Kind : uint8_t { kFree, kOther, kActor };
 
@@ -133,29 +139,73 @@ void set_hidden(uintptr_t actor, bool hidden) {
     ue::call(actor, "SetActorEnableCollision", &collision, 1);
 }
 
+// The actor's bounds in SA's metres (AActor::GetActorBounds): centre and half sizes.
+bool bounds_of(uintptr_t actor, float centre[3], float half[3]) {
+    const uint16_t size = ue::params_size(actor, "GetActorBounds");
+    if (size != 28 && size != 32) return false;  // bOnlyCollidingComponents, Origin, BoxExtent(, bIncludeFromChildActors)
+    alignas(4) uint8_t params[32] = {};
+    if (!ue::call(actor, "GetActorBounds", params, size)) return false;
+    const float* origin = reinterpret_cast<const float*>(params + 4);
+    const float* extent = reinterpret_cast<const float*>(params + 16);
+    centre[0] = origin[0] / 100.0f;
+    centre[1] = -origin[1] / 100.0f;
+    centre[2] = origin[2] / 100.0f;
+    for (int k = 0; k < 3; ++k) half[k] = std::fabs(extent[k]) / 100.0f;
+    return half[0] > 0 || half[1] > 0 || half[2] > 0;
+}
+
+// How far a point is outside the bounds, sideways and up or down: 0 inside.
+void outside(const ped::Vec3& q, const float c[3], const float h[3], float* flat, float* up) {
+    const float dx = std::max(0.0f, std::fabs(q.x - c[0]) - h[0]);
+    const float dy = std::max(0.0f, std::fabs(q.y - c[1]) - h[1]);
+    *flat = std::sqrt(dx * dx + dy * dy);
+    *up = std::max(0.0f, std::fabs(q.z - c[2]) - h[2]);
+}
+
 // The removal that covers the actor at p, -1 = none.
 int covering(uintptr_t actor, const float p[3]) {
     static std::vector<int> nearby;
     static std::vector<std::string> names;
     nearby.assign(g_big.begin(), g_big.end());
+    // Two cells around: a big piece's pivot may be kBigReach from the removal's point.
     const int64_t cx = cell(p[0]), cy = cell(p[1]);
-    for (int64_t x = cx - 1; x <= cx + 1; ++x)
-        for (int64_t y = cy - 1; y <= cy + 1; ++y) {
+    for (int64_t x = cx - 2; x <= cx + 2; ++x)
+        for (int64_t y = cy - 2; y <= cy + 2; ++y) {
             const auto it = g_grid.find(key(x, y));
             if (it != g_grid.end()) nearby.insert(nearby.end(), it->second.begin(), it->second.end());
         }
-    bool named = false;
+    bool named = false, bounded = false, has_bounds = false;
+    float c[3] = {}, h[3] = {};
+    int by_bounds = -1;
     for (const int i : nearby) {
         const Removal& r = g_removals[i];
-        if (distance(p, r.at) > r.radius + kSlack) continue;
+        const float dx = p[0] - r.at.x, dy = p[1] - r.at.y, dz = p[2] - r.at.z;
+        const float flat = std::sqrt(dx * dx + dy * dy);
+        const bool close = std::sqrt(flat * flat + dz * dz) <= r.radius + kSlack;
+        const bool repivoted = !r.name.empty() && flat <= r.radius + kRepivotFlat && std::fabs(dz) <= r.radius + kRepivotUp;
+        const bool maybe_big = !r.name.empty() && flat <= r.radius + kBigReach;
+        if (!close && !repivoted && !maybe_big) continue;
         if (!named) {
             names_of(actor, names);
             named = true;
         }
-        if (r.name.empty() ? part_of_map(names[0]) : std::find(names.begin() + 1, names.end(), r.name) != names.end())
-            return i;
+        if (r.name.empty()) {
+            if (close && part_of_map(names[0])) return i;
+            continue;
+        }
+        if (std::find(names.begin() + 1, names.end(), r.name) == names.end()) continue;
+        if (close || repivoted) return i;
+        if (by_bounds >= 0) continue;
+        if (!bounded) {
+            bounded = true;
+            has_bounds = bounds_of(actor, c, h) && std::max(h[0], h[1]) >= kBigHalf;
+        }
+        if (!has_bounds) continue;
+        float off_flat = 0, off_up = 0;
+        outside(r.at, c, h, &off_flat, &off_up);
+        if (off_flat <= r.radius + 0.5f && off_up <= r.radius + kBigUp) by_bounds = i;
     }
-    return -1;
+    return by_bounds;
 }
 
 void release(Seen& s) {
@@ -267,6 +317,23 @@ void describe_inner(size_t removal, float range) {
         ++told;
     }
     if (!told) SLOG("buildings:   no actor within %.0f m of it", range);
+    if (m.name.empty() || m.name == "#missing") return;
+    // Where this game keeps that model: the actors of its name within 80 m, sideways.
+    int named = 0;
+    for (const Seen& s : g_seen) {
+        if (s.kind != kActor || !s.epoch || named >= 3) continue;
+        const float dx = s.at[0] - m.at.x, dy = s.at[1] - m.at.y;
+        if (dx * dx + dy * dy > 80.0f * 80.0f) continue;
+        names_of(s.object, names);
+        if (std::find(names.begin() + 1, names.end(), m.name) == names.end()) continue;
+        float c[3] = {}, h[3] = {};
+        const bool b = bounds_of(s.object, c, h);
+        SLOG("buildings:   one of its name %.2f m away: %s '%s' at %.2f %.2f %.2f, bounds %s%.1f %.1f %.1f +- %.1f %.1f %.1f",
+             distance(s.at, m.at), ue::name_of(s.cls).c_str(), ue::name_of(s.object).c_str(), s.at[0], s.at[1], s.at[2],
+             b ? "" : "(none) ", c[0], c[1], c[2], h[0], h[1], h[2]);
+        ++named;
+    }
+    if (!named) SLOG("buildings:   none of its name within 80 m");
 }
 
 bool guarded_describe(size_t removal, float range) {

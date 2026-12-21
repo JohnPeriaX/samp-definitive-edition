@@ -97,10 +97,17 @@ bool within(const Removal& r, const Vec3& p) {
     return std::sqrt(dx * dx + dy * dy + dz * dz) <= r.radius;
 }
 
-Removal* removal_for(const std::vector<size_t>* list, size_t from, const Vec3& p) {
+// Of the removal's own model also straight above or below its point: the DE moved some models' pivots (see
+// mapactors.cpp), not sideways.
+bool within_repivoted(const Removal& r, const Vec3& p) {
+    const float dx = p.x - r.at.x, dy = p.y - r.at.y, dz = p.z - r.at.z;
+    return within(r, p) || (std::sqrt(dx * dx + dy * dy) <= r.radius + 0.05f && std::fabs(dz) <= r.radius + 3.0f);
+}
+
+Removal* removal_for(const std::vector<size_t>* list, size_t from, const Vec3& p, bool same_model) {
     if (!list) return nullptr;
     for (const size_t i : *list)
-        if (i >= from && within(g_all[i], p)) return &g_all[i];
+        if (i >= from && (same_model ? within_repivoted(g_all[i], p) : within(g_all[i], p))) return &g_all[i];
     return nullptr;
 }
 
@@ -152,8 +159,8 @@ Count run(size_t from) {
             if (at.z < kAway) continue;
             const int model = mem::field<int16_t>(e, off::kEntityModel);
             const auto it = g_by_model.find(model);
-            Removal* r = removal_for(it != g_by_model.end() ? &it->second : nullptr, from, at);
-            if (!r) r = removal_for(&g_any_model, from, at);
+            Removal* r = removal_for(it != g_by_model.end() ? &it->second : nullptr, from, at, true);
+            if (!r) r = removal_for(&g_any_model, from, at, false);
             if (!r) continue;
             if (info.global == off::kObjectPool && objects::id_of(e) >= 0) continue;  // the server's own
             ++r->found;
