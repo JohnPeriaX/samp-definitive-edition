@@ -501,6 +501,14 @@ constexpr char kRadarTraceSizeOwn[] = "\xF3\x44\x0F\x59\x1D\x44\xA3\xDA\x02\x66\
 // The radar's sprites (UUI_Radar in rcx): a blip's square or triangle, an icon. r8 the place, r9 the colour (FColor,
 // BGRA), the 6th argument the size (above: 0x11c2acf). It keeps 50 of them at most, the farthest go.
 constexpr uintptr_t kFnRadarSprite = 0xb84ad0;
+// CRadar::DrawMap (0x11c1790): with CGame::currArea or the player's area not 0 the radar goes to its state 1, which
+// takes the pieces of its map away, and with them the whole radar (UUI_Radar's IsActive is "has pieces", 0xb81430). SA
+// only leaves the map out in an interior (0x586d1a), the radar and its blips stay. Both jumps to state 1 nopped: the
+// radar stays, with the map under the interior.
+constexpr uintptr_t kRadarInteriorArea = 0x11c1a87;  // jne 0x11c1ad1, after cmp CGame::currArea, 0
+constexpr char kSigRadarInteriorArea[] = "75 48";
+constexpr uintptr_t kRadarInteriorPed = 0x11c1a9c;  // jne 0x11c1ad1, after cmp [player ped + 0x57], 0
+constexpr char kSigRadarInteriorPed[] = "75 33";
 constexpr char kSigRadarSprite[] = "40 57 41 54 41 57 48 81 EC C0 00 00 00";
 
 constexpr uintptr_t kAnimGroupsRocket = 0x1251c18;

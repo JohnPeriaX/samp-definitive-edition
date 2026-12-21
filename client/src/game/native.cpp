@@ -130,7 +130,8 @@ bool Command::run() {
 
     memcpy(locals_, g_script + off::kScriptLocals, sizeof(locals_));
     const bool answer = mem::field<uint8_t>(script, off::kScriptCondResult) != 0;
-    if (debuglog::enabled()) {
+    // 0214 (has_pickup_been_collected) asks of every pickup every frame: millions of lines, nothing in them.
+    if (debuglog::enabled() && opcode != 0x0214) {
         std::string outs;
         for (int n = 0; n < outs_ && n < 8; ++n) outs += " " + std::to_string(locals_[n]);
         DLOG("call %04X%s%s%s", opcode, describe_params(code_, size_).c_str(), outs.empty() ? "" : " =", outs.c_str());

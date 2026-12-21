@@ -616,6 +616,11 @@ void install() {
     SLOG("vehicles: radar squares by SA's size %s, with their alpha %s", small ? "yes" : "no", faint ? "yes" : "no");
     hooks::attach("radar: sprites", &mem::at<uint8_t>(off::kFnRadarSprite), off::kSigRadarSprite,
                   reinterpret_cast<void*>(&hk_radar_sprite), reinterpret_cast<void**>(&o_radar_sprite));
+    const bool inside = hooks::patch("radar: in interiors (area)", &mem::at<uint8_t>(off::kRadarInteriorArea),
+                                     off::kSigRadarInteriorArea, "\x66\x90", 2) &&
+                        hooks::patch("radar: in interiors (ped)", &mem::at<uint8_t>(off::kRadarInteriorPed),
+                                     off::kSigRadarInteriorPed, "\x66\x90", 2);
+    SLOG("vehicles: the radar stays in interiors %s", inside ? "yes" : "no");
     hooks::attach("CAutomobile::PlaceOnRoadProperly", &mem::at<uint8_t>(off::kFnPlaceOnRoad), off::kSigPlaceOnRoad,
                   reinterpret_cast<void*>(&hk_place_on_road), reinterpret_cast<void**>(&o_place_on_road));
 }
