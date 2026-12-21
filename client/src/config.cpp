@@ -89,7 +89,9 @@ std::wstring command_line_value(const wchar_t* key) {
     return line.substr(begin, end == std::wstring::npos ? std::wstring::npos : end - begin);
 }
 
-constexpr long long kTicketSeconds = 300;  // the game may start through Steam and its launcher first
+// The game may start through Steam and the Rockstar Games Launcher first, which may ask to sign in.
+constexpr long long kTicketSeconds = 600;
+std::wstring g_ticket;  // the launch ticket of this start, deleted once the game joins its server
 
 std::wstring ticket_path() {
     wchar_t local[MAX_PATH] = {};
@@ -98,7 +100,7 @@ std::wstring ticket_path() {
     return std::wstring(local) + L"\\samp-de\\launch.ini";
 }
 
-// The launcher's ticket, read and deleted. False: none, or too old.
+// The launcher's ticket. False: none, or too old (then it is deleted).
 bool take_ticket(Config& c) {
     const std::wstring path = ticket_path();
     if (path.empty() || GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
@@ -111,18 +113,25 @@ bool take_ticket(Config& c) {
     got.port = read_int(p, L"launch", L"port", 7777);
     got.name = read_string(p, L"launch", L"name", c.name);
     got.password = read_string(p, L"launch", L"password", "");
-    DeleteFileW(p);  // once: the next start of the game by itself is the plain game
     const long long age = static_cast<long long>(std::time(nullptr)) - time;
     if (host.empty() || age < -60 || age > kTicketSeconds) {
+        DeleteFileW(p);  // the next start of the game by itself is the plain game
         SLOG("config: a launch ticket %lld s old%s, not taken", age, host.empty() ? " without a server" : "");
         return false;
     }
+    g_ticket = path;
     got.host = host;
     c = got;
     return true;
 }
 
 }  // namespace
+
+void forget_launch_ticket() {
+    if (g_ticket.empty()) return;
+    DeleteFileW(g_ticket.c_str());
+    g_ticket.clear();
+}
 
 void load_config(const std::wstring& dir, int instance) {
     const std::wstring path = dir + L"\\samp-de.ini";

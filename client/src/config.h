@@ -41,10 +41,15 @@ struct Config {
 // server settings: -samp-name=, -samp-host=, -samp-port=, -samp-password=. Without -samp-name= the second copy
 // of the game on this PC (instance 2) plays as <name>_2, and so on.
 // A launcher's ticket (%LOCALAPPDATA%\samp-de\launch.ini, [launch] time= host= port= name= password=, at most
-// kTicketSeconds old) puts the game online with its server; it is read once and deleted, so the next start of the
-// game by itself is the plain game again. [boot] online=always in the ini: online whatever started it.
+// kTicketSeconds old) puts the game online with its server. It stays until the game joins (forget_launch_ticket):
+// the Steam copy started by its exe first starts itself again through Steam, and that second process needs it too.
+// Then it is deleted, so the next start of the game by itself is the plain game again. [boot] online=always in the
+// ini: online whatever started it.
 void load_config(const std::wstring& dir, int instance = 1);
 const Config& config();
+
+// The game is joining the server of its launch ticket: the ticket is used up. Nothing without a ticket.
+void forget_launch_ticket();
 
 // The folder of the client with its settings and logs, empty before load_config.
 const std::wstring& data_dir();

@@ -1100,6 +1100,7 @@ void tick() {
         sc.password = cfg.password;
         g_session = new net::Session();
         g_session->start(sc);
+        forget_launch_ticket();  // the next start of the game by itself is the plain game
         SLOG("online: session started for %s:%d as %s", cfg.host.c_str(), cfg.port, cfg.name.c_str());
     }
 
