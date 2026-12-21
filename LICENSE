@@ -1,0 +1,114 @@
+SA-MP: Definitive Edition License
+Version 1.0
+
+Copyright (c) 2026 PainFrenemy (null/code). All rights reserved, except as granted below.
+
+This license covers everything in this repository and in its releases (source code, the compiled client
+version.dll, the setup, images and documentation), except the parts named in section 6, which keep their own
+licenses.
+
+
+1. Definitions
+
+"Software" means the material this license covers, in whole or in part, in source or compiled form.
+
+"Licensor" means PainFrenemy (null/code), the copyright holder.
+
+"You" means the person or organization using the Software under this license.
+
+"Modified Version" means any work that contains the Software, a part of it, or code or material derived from it,
+changed or not, including a translation into another programming language and a work that links to the Software or
+loads it.
+
+"Commercial Use" means any use of the Software intended for, or directed toward, commercial advantage or money or
+other compensation. It includes, among other things:
+  (a) selling, renting, leasing or licensing the Software or a Modified Version;
+  (b) charging any fee, or asking for any payment, subscription, paid account, "donation" or other compensation, for
+      downloading, installing, unlocking, accessing or using the Software or a Modified Version;
+  (c) including the Software or a Modified Version in a product or service that is sold, or that is offered only to
+      those who pay;
+  (d) offering the Software or a Modified Version for download through paid or pay-per-download services, or
+      behind advertising or link shorteners that earn money.
+Running a game server that players join with the Software, and accepting voluntary donations for that server, is not
+Commercial Use, as long as the Software itself is offered to everyone free of charge and without conditions.
+
+
+2. Permission
+
+Subject to the conditions of this license, the Licensor grants You a worldwide, free of charge, non-exclusive
+license, for non-commercial purposes only, to:
+  (a) use the Software;
+  (b) copy it;
+  (c) change it and make Modified Versions;
+  (d) share copies of the Software and of Modified Versions with others.
+
+
+3. Conditions
+
+3.1 Non-commercial only. You may not make Commercial Use of the Software or of a Modified Version, unless You have a
+    separate written license from the Licensor.
+
+3.2 Keep the notices. Every copy and every Modified Version You share must include this license in full, the
+    copyright notice above and the file THIRD_PARTY_NOTICES.md, unchanged.
+
+3.3 Keep the null/code logo. The null/code logo and the credits that the Software shows (among them the null/code
+    logo on the loading screen of the game client) must stay in every copy and every Modified Version You share,
+    shown at least as long, as large and as visibly as in the Software, and not covered, cropped, changed or made
+    harder to see.
+
+3.4 Give credit. Wherever You share a Modified Version (a download page, a repository, a forum post, a video
+    description), You must state that it is based on "SA-MP: Definitive Edition by PainFrenemy (null/code)" with a
+    link to https://github.com/PainFrenemy2/samp-definitive-edition.
+
+3.5 Mark Your changes. A Modified Version must say clearly that it is modified and by whom. It must not be
+    presented as the original, or as made, approved or endorsed by the Licensor.
+
+3.6 Share alike, with the source. If You share a Modified Version in any form, including only as a compiled file,
+    You must (a) license it under this same license and (b) make its complete source code available to everyone
+    who receives it, free of charge, for as long as You share it.
+
+3.7 No extra restrictions. You may not apply terms or technical measures that take away or limit the rights this
+    license gives to others.
+
+
+4. Names and logos
+
+This license does not grant any right to use the names "SA-MP: Definitive Edition", "SA-MP DE", "samp-de" or
+"null/code", or the null/code logo, except to keep them as section 3 requires and to state truthfully where Your work
+comes from. "SA-MP" and "open.mp" are named only to describe compatibility; this project is not affiliated with or
+endorsed by the SA-MP team, open.mp, Rockstar Games or Take-Two Interactive.
+
+
+5. Termination
+
+If You break any condition of this license, Your rights under it end automatically. If You stop the violation and
+fix it within 30 days after You first learn of it, Your rights come back, unless You had broken this license before.
+
+
+6. Other licenses
+
+Parts of this repository are by others and keep their own licenses, listed in THIRD_PARTY_NOTICES.md: among them the
+open.mp launcher in the folder launcher/ (Mozilla Public License 2.0 with open.mp's trademark supplement, see
+launcher/LICENSE), FreeType, Dear ImGui, MinHook and stb. Logos of others shown by the Software (open.mp, Unreal
+Engine, NVIDIA) belong to their owners. Nothing in this license changes or limits those licenses.
+
+
+7. Contributions
+
+Unless You state otherwise in writing, anything You send to this project (a pull request, a patch, an issue with
+code) is licensed to the Licensor under this license, and You also allow the Licensor to use, change and license it
+under any other terms.
+
+
+8. No warranty, no liability
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE LICENSOR
+OR ANY CONTRIBUTOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+9. Other permissions
+
+For any use this license does not allow, Commercial Use included, ask the Licensor for written permission:
+https://github.com/PainFrenemy2/samp-definitive-edition/issues

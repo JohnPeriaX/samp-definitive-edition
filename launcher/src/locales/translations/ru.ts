@@ -157,4 +157,7 @@ export default {
   definitive_error_io: "Ошибка файла: {{ error }}",
   definitive_error_other: "Что-то пошло не так: {{ error }}",
   samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Обновление лаунчера",
+  launcher_update_progress:
+    "Скачиваю лаунчер {{version}}. Он сам установится и запустится заново.",
 };

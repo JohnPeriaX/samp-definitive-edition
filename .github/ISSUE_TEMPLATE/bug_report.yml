@@ -1,0 +1,40 @@
+name: Bug report
+description: Something does not work, or works differently from SA-MP.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Take passwords, IP addresses and anything private out of what you paste.
+  - type: checkboxes
+    id: steam
+    attributes:
+      label: Your game
+      options:
+        - label: I play GTA San Andreas - The Definitive Edition bought on Steam, updated to the latest version.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: Client version
+      description: "`samp-de.version` in the game's `Gameface\\Binaries\\Win64` folder, or the release you installed."
+      placeholder: v0.57
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead. How SA-MP behaves there helps too.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`samp-de.log` and `samp-de.debug.log` from `Gameface\\Binaries\\Win64`, and the crash report if there is one. You can drag the files here."
+  - type: textarea
+    id: screens
+    attributes:
+      label: Screenshots or video
+      description: F8 in the game saves a screenshot to `Documents\GTA San Andreas User Files\SAMP\screens`.

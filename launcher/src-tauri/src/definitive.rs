@@ -194,6 +194,44 @@ pub fn install_definitive_client(path: String, file: String, tag: String) -> Res
     Ok(())
 }
 
+/// Runs the launcher's own update, a setup the frontend downloaded and checked: omp-launcher-<version>-setup.exe in a
+/// "samp-de" folder. Passive (/P: no questions; it closes this launcher itself) and /R, so that it starts the new
+/// launcher when it is done, as Tauri's own updater does. Through ShellExecute, which asks for the rights the setup
+/// needs where a plain CreateProcess would fail.
+#[tauri::command]
+pub async fn run_launcher_update(file: String) -> Result<(), String> {
+    let setup = PathBuf::from(&file);
+    let name = setup.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_ascii_lowercase();
+    let in_ours = setup
+        .parent()
+        .and_then(|d| d.file_name())
+        .map_or(false, |d| d.eq_ignore_ascii_case("samp-de"));
+    if !name.starts_with("omp-launcher-") || !name.ends_with("-setup.exe") || !in_ours || !setup.is_file() {
+        return Err("not_found".to_string());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
+        let verb = wide(std::ffi::OsStr::new("open"));
+        let path = wide(setup.as_os_str());
+        let params = wide(std::ffi::OsStr::new("/P /R"));
+        // Above 32: it started. Refused rights come back as an error, and the frontend offers the download instead.
+        let started = unsafe {
+            ShellExecuteW(0, verb.as_ptr(), path.as_ptr(), params.as_ptr(), std::ptr::null(), SW_SHOWNORMAL)
+        };
+        if started > 32 {
+            Ok(())
+        } else {
+            Err(format!("io:ShellExecute {}", started))
+        }
+    }
+    #[cfg(not(windows))]
+    Err("other".to_string())
+}
+
 fn access_or_io(e: std::io::Error) -> String {
     if e.kind() == std::io::ErrorKind::PermissionDenied {
         "need_admin".to_string()

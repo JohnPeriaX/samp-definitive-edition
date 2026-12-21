@@ -1,0 +1,136 @@
+# Changelog
+
+What changed in each release. The launcher installs new releases by itself; the files are on the
+[releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
+
+## [0.57](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.57) - 2026-12-21
+
+- **Fixed a crash** when a player or actor uses a skin that has no model in the Definitive Edition. Skin 288 (the desert sheriff) crashed the game when it was put on another player.
+- Skins the game cannot show are replaced with the nearest skin it has:
+  - 288 is shown as 283 (the country sheriff);
+  - the 0.3.7 police skins 300–311 are shown as the game's police skins (before, players got a plain skin and actors were not shown at all).
+- If the game fails to change a skin, the client catches it, removes the broken character and creates it again.
+- The log now names the game command and the code address of an error in the scripts.
+
+## [0.56](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.56) - 2026-12-21
+
+- The world mod (`Gameface\Content\Paks\~mods\zzz_sampde_world_P.pak`: SA-MP's script in place of the story's, SA-MP's population) is mounted only when the game is started for a server; started by itself, the client renames it to `.pak.off` before the engine reads its paks, so the plain game keeps its story mode.
+
+## [0.55](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.55) - 2026-12-21
+
+- Joining from the launcher works with the Steam copy: started by its exe, the game first starts itself again through Steam (and the Rockstar Games Launcher); the launch ticket now stays until the game really joins the server, then it is deleted.
+- A launch ticket is good for 10 minutes (was 5), for the sign-in of the Rockstar Games Launcher.
+
+## [0.54](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.54) - 2026-12-21
+
+- Loading screen: the open.mp logo in the row of logos, null/code smaller beside it.
+- The open.mp launcher (with Definitive Edition support) recognises the client and keeps it up to date from these releases.
+
+## [0.53](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.53) - 2026-12-21
+
+- Started as in SA-MP: the game goes online only when a launcher starts it for a server (a one-time launch ticket in `%LOCALAPPDATA%\samp-de\launch.ini`, or `-samp-host=` on the command line). Started by itself (its exe, Steam) it is the plain game and the client does nothing. `[boot] online=always` in samp-de.ini restores the old behaviour.
+- Object models are read as the game reads them: an object's one atomic that is not its damaged version, not moved or turned by the frames in its file. Barriers such as bar_barrier16 no longer lie on their side with their broken copy across them.
+- Log: a remote helicopter's rotor is also logged 3 s and 10 s after it is first seen.
+
+## [0.52](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.52) - 2026-12-21
+
+- Removed buildings: map props that the game draws as copies of one instanced mesh are now hidden one by one where the removal is (scale 0, no collision) instead of being left in place. Copies the game shows again are hidden again within 2 seconds.
+- Log: material failures are always written (they were lost once 200 successful ones had been logged), and removals that find nothing now tell what the game draws in that place.
+
+## [0.51](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.51) - 2026-12-21
+
+- Engine sound after the server turns off the engine of your vehicle: if the game has not stopped the engine's sounds
+  half a second later, the client stops them the way the game does, and the log tells what was still playing.
+
+## [0.50](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.50) - 2026-12-21
+
+- Texts on objects are seen from their front only, as in SA: a plate with a face for each side (as the ones lying on
+  the ground at a car market) no longer shows its lower face's text through the upper one, a second text a little off.
+- 0.49's closing of the logo film no longer floods the log: only a film that plays is closed, a few times at most.
+- Helicopters of other players: the game no longer stops their engine and rotor between the syncs.
+- Parked helicopters and planes are no longer started every frame against the game.
+
+## [0.49](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.49) - 2026-12-21
+
+- MoveObject as in SA-MP: a move starts where the object is, not where the server says it was, so a door slides back
+  instead of jumping; a move still under way finishes first, and angles turn the short way.
+- F5 as in SA-MP: "Client Network Stats" with its lines in its order (rates, vehicles, models, objects, slots,
+  ShotCompMode, send rate, memory and RakNet's statistics), plain text in the chat's place while the key is held;
+  ping, FPS, GPU, CPU and RAM follow in grey.
+- The spray can of the Rockstar logo film is no longer heard after the spawn: the game's films are closed once the
+  game starts.
+- A respawn after lying in a vehicle no longer takes the vehicle along to the spawn (an anticheat took it for a
+  teleport into a vehicle): the player leaves the vehicle first, as in SA-MP.
+
+## [0.48](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.48) - 2026-12-21
+
+- Radar in interiors, as in SA-MP: the HUD no longer hides it there.
+- Removed buildings the game keeps as a piece of a bigger object are hidden too, with their collision.
+- F5: the network figures show only while the key is held, in the chat's place.
+
+## [0.47](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.47) - 2026-12-21
+
+- Empty vehicles' dots on the radar bigger, easier to see.
+
+## [0.46](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.46) - 2026-12-21
+
+- RemoveBuildingForPlayer finds more of the DE's map: models whose pivot the DE moved up or down (trees, palms) and big pieces whose pivot is far from the original one (squares, blocks).
+- Empty vehicles' dots on the radar a bit bigger again (0.45's were too small to see).
+
+## [0.45](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.45) - 2026-12-21
+
+- The radar no longer disappears in interiors (the DE hid the whole radar there; SA keeps it).
+- The debug log no longer fills with millions of pickup checks.
+- Includes 0.44: silent loading, SA-MP sized vehicle dots on the radar.
+
+## [0.44](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.44) - 2026-12-21
+
+- Loading is silent for real now: every sound buffer the game hands to Windows is marked silent until you are in the world (the old per-app mute let the spray can of the game's loading through).
+- Empty vehicles on the radar are small dots the size of SA-MP's (half of 0.43's squares), in SA-MP's colour.
+
+## [0.43](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.43) - 2026-12-21
+
+- No more red cylinders at houses and doors: map icons are created the way SA-MP creates them for each style.
+- Vehicle squares on the radar are smaller (a third of a player's marker).
+- Model preview text draws no longer show a faint square around the model.
+- Text lying on the ground is no longer doubled.
+- A car whose engine the server has turned off is silent.
+- The game stays silent while loading until the player is in the world.
+- F5 also shows the graphics card, video memory, processor, CPU load and memory use.
+
+## [0.42](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.42) - 2026-12-20
+
+- Radar: squares are sized as in SA (size + 1); empty vehicles are small and faint (their colour's alpha), players stay as they were.
+- The bands of headlights the Definitive Edition draws on far roads are off.
+- Text draws: an outline of 255 is -1 as in SA (a thin outline, letters a bit narrower), not letters spread over the screen.
+- Text on objects: a plate with the text on both faces shows each face from its own side only, no second copy.
+- Red lights next to pickups are put out, whatever made them.
+- The game stays silent while it loads on every sound session it opens.
+
+## [0.41](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.41) - 2026-12-20
+
+- Empty vehicles show on the radar as small squares, as in SA-MP; objective vehicles stay large.
+- Vehicles the game makes by itself (distant traffic) are removed: in SA-MP every vehicle is the server's. Train wagons and the player's own vehicle stay.
+- The red glow of some pickups is gone.
+- Menu-font text draws: Н and М written with SA's menu-font codes are drawn right.
+
+## [0.40](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.40) - 2026-12-20
+
+- No more "teleport on foot" kicks when the server moves you through an interior door.
+- Skins walk and run their own way, as in SA-MP; CJ's walk only when the server asks for it (UsePlayerPedAnims).
+- Vehicles on the radar like SA-MP: empty ones within 200 m as faint blue squares, the server's objective in yellow with an arrow.
+- MoveObject moves smoothly (precise timer).
+
+Install: put version.dll into `Gameface\Binaries\Win64` of the game.
+
+## [0.39](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.39) - 2026-12-20
+
+Download `version.dll` and put it in `GTA San Andreas - The Definitive Edition\Gameface\Binaries\Win64\`, next to `SanAndreas.exe`. Start the game once, then set the server and your name in `samp-de.ini`.
+
+Changes:
+- When the game window is in the background, the client keeps sending sync while you or your vehicle still move, so the server sees no jump when you come back.
+- Pickups have the size they have in the original game.
+
+## Before 0.39
+
+Builds before 0.39 were not published.

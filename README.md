@@ -9,17 +9,23 @@
 
 <p align="center">
   <a href="https://github.com/PainFrenemy2/samp-definitive-edition/releases/latest"><img src="https://img.shields.io/github/v/release/PainFrenemy2/samp-definitive-edition?label=download&color=f0a830" alt="Download"></a>
+  <a href="https://github.com/PainFrenemy2/samp-definitive-edition/releases"><img src="https://img.shields.io/github/downloads/PainFrenemy2/samp-definitive-edition/total?color=4d5f75" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/SA--MP-0.3.7--R2-a9c4e4" alt="SA-MP 0.3.7-R2">
   <img src="https://img.shields.io/badge/open.mp-compatible-2f5a26" alt="open.mp compatible">
-  <img src="https://img.shields.io/badge/Windows-x64-4d5f75" alt="Windows x64">
+  <img src="https://img.shields.io/badge/game-Steam%20only-1b2838" alt="Steam only">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-non--commercial-c0392b" alt="License: non-commercial"></a>
+  <a href="https://www.youtube.com/@null-code"><img src="https://img.shields.io/badge/YouTube-null%20code-ff0000?logo=youtube&logoColor=white" alt="YouTube: null code"></a>
 </p>
 
 <p align="center">
+  <a href="#requirements">Requirements</a> ·
   <a href="#install">Install</a> ·
   <a href="#features">Features</a> ·
   <a href="#keys-and-commands">Keys and commands</a> ·
   <a href="#faq">FAQ</a> ·
-  <a href="#building">Building</a>
+  <a href="#building">Building</a> ·
+  <a href="#license">License</a> ·
+  <a href="README.ru.md">Русский</a>
 </p>
 
 ---
@@ -28,24 +34,54 @@
 the SA-MP 0.3.7 protocol, so it plays on the servers that already exist, and it aims to behave exactly like the
 original SA-MP client: the same chat, dialogs, text draws, sync and rules, with the art of the Definitive Edition.
 
-The client is one file, `version.dll`, next to the game; the executable is not patched. Servers are joined from the
-[open.mp launcher](https://github.com/PainFrenemy2/launcher), as SA-MP's were from its server browser; started by
-itself, the game stays the plain game.
+The client is one file, `version.dll`, next to the game; the game itself is not changed. Servers are joined from the
+[open.mp launcher](launcher/), as SA-MP's were from its server browser; started by itself, the game stays the plain
+game with its story.
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=RdYp5cEgyu8"><img src="docs/screens/sunset.jpg" alt="SA-MP DE on a server at sunset: watch the video" width="100%"></a>
+  <br><a href="https://www.youtube.com/watch?v=RdYp5cEgyu8"><b>▶ Watch it on YouTube</b></a> · channel <a href="https://www.youtube.com/@null-code">null code</a>
+</p>
+
+<p align="center">
+  <img src="docs/screens/players.jpg" alt="Players with their name tags in a police station" width="49%">
+  <img src="docs/screens/stats.jpg" alt="A server's dialog" width="49%">
+  <img src="docs/screens/street.jpg" alt="On foot in Los Santos" width="49%">
+  <img src="docs/screens/pershing.jpg" alt="Pershing Square" width="49%">
+</p>
 
 > [!NOTE]
 > Work in progress: new builds come often. [Features](#features) shows what is done and what is not yet.
 
+## Requirements
+
+- **GTA San Andreas: The Definitive Edition, bought on [Steam](https://store.steampowered.com/app/1547000/)** and up
+  to date. The client is made for the Steam release only: it checks the game it is in. **Pirated copies are not
+  supported and do not work**, and there is no help for them. Copies from other stores are not tested.
+- Windows 10 or 11, 64-bit.
+- An internet connection (servers, and the launcher's updates).
+
 ## Install
 
-1. Download `samp-de-<version>-setup.exe` from the [latest release](https://github.com/PainFrenemy2/samp-definitive-edition/releases/latest)
-   and run it. It finds the game (Steam finds it by itself), checks it, puts the client next to `SanAndreas.exe`
-   and installs the open.mp launcher with the Definitive Edition in it.
-2. Start the open.mp launcher, pick a server, join. If the launcher has the classic GTA San Andreas chosen:
-   *Settings → Game → GTA: San Andreas - The Definitive Edition*.
+1. **Get the game.** Install the Definitive Edition from Steam. Start it once from Steam, sign in to the Rockstar
+   Games Launcher it opens, and quit the game.
+2. **Download** `samp-de-<version>-setup.exe` from the
+   [latest release](https://github.com/PainFrenemy2/samp-definitive-edition/releases/latest).
+3. **Run the setup.** If Windows shows *"Windows protected your PC"*, choose *More info → Run anyway*: the setup is not
+   code-signed yet. The setup finds the game by itself, checks that it is the Steam release, puts the client next to
+   `SanAndreas.exe` and installs the open.mp launcher with the Definitive Edition in it.
+4. **Open the open.mp launcher**, pick a server and press it. In the join window choose
+   **SA-MP Version → Definitive Edition**, type your nickname and join. To play every server this way, choose
+   *Settings → Default game → GTA: San Andreas - The Definitive Edition*.
+5. **The game starts through Steam and connects** to the server.
 
-The launcher installs new versions of the client by itself when you join. Started from Steam or its exe, the game
-is the plain game. To remove the client: *Apps & features → samp-de*; a `version.dll` of another mod that the setup
-found in its place comes back.
+To play the story, start the game from Steam as usual: without the launcher it is the plain game.
+
+**Updates are automatic.** The launcher installs a new client when one comes out (at its start, and again before
+you join), and updates itself the same way.
+
+**To remove it:** *Settings → Apps → samp-de* removes the client (a `version.dll` of another mod that the setup
+found in its place comes back); the open.mp launcher is removed on its own the same way.
 
 <details>
 <summary>By hand, without the setup</summary>
@@ -295,18 +331,33 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 
 **Which servers can I join?** Any SA-MP 0.3.7 or open.mp server. The client reports itself as 0.3.7-R2.
 
-**Do I need the original GTA San Andreas?** No. If it is installed, set its folder as `original_game` in
+**Why only the Steam version?** The client works with the game's own code, which differs from build to build; it is
+made and checked for the current Steam release. A pirated copy is another, changed build: it is not supported.
+
+**The story starts instead of the server.** Join from the open.mp launcher with *Definitive Edition* chosen: started
+from Steam, the game is the plain game. If it still happens, open an issue with `samp-de.log` from the game's
+`Gameface\Binaries\Win64` folder.
+
+**Windows says "Windows protected your PC".** The setup is not code-signed yet: *More info → Run anyway*.
+
+**My antivirus removes `version.dll`.** The client loads the way many game mods do, as a `version.dll` next to the
+game, and some antiviruses flag that. All of its source is here; allow the game's folder, or build it yourself.
+
+**Do I need the original GTA San Andreas (2004)?** No. If it is installed, set its folder as `original_game` in
 `samp-de.ini` and the client uses its pictures for text draws the Definitive Edition does not have.
 
-**Which version of the game?** The current PC release of the Definitive Edition. A game update can move the
-addresses the client uses; then wait for a new build.
+**A game update came out.** It can move the addresses the client uses; then a new build follows, and the launcher
+installs it by itself.
 
-**A server kicks me.** Open an issue with what you did, the kick message and `samp-de.debug.log` from the game folder.
+**A server kicks me.** Open an issue with what you did, the kick message and `samp-de.debug.log` from the game folder
+(take passwords and anything private out first).
 
 **How do I go back to the normal game?** Start it from Steam: without the launcher it is the normal game. To remove
-the client: *Apps & features → samp-de*, or delete `version.dll`.
+the client: *Settings → Apps → samp-de*, or delete `version.dll`.
 
 ## Building
+
+### The client
 
 You need Windows and Visual Studio 2022 or newer with *Desktop development with C++* (it brings CMake and Ninja).
 
@@ -316,23 +367,71 @@ cd samp-definitive-edition
 build.bat
 ```
 
-The result is `build\client\version.dll` with its `version.pdb`. The setup is built from it with NSIS 3:
-`powershell -File installer\build.ps1 -Launcher <the launcher's setup>`. By hand, from an *x64 Native Tools Command Prompt*:
+The result is `build\client\version.dll` with its `version.pdb`. By hand, from an *x64 Native Tools Command Prompt*:
 
 ```bat
 cmake -S . -B build\client -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build\client
 ```
 
+### The launcher
+
+`launcher/` is a Tauri 1 app. You need Node.js 18 or newer with Yarn (Corepack), and Rust `nightly-2024-01-01` with
+the `i686-pc-windows-msvc` target, as the open.mp launcher's own builds use:
+
+```bat
+cd launcher
+yarn install
+yarn release
+```
+
+The setup comes out as `launcher\src-tauri\target\i686-pc-windows-msvc\release\bundle\nsis\omp-launcher_<version>_x86-setup.exe`.
+
+### The setup
+
+With NSIS 3: `powershell -File installer\build.ps1 -Launcher <the launcher's setup>` makes
+`build\installer\samp-de-<version>-setup.exe`.
+
 | Folder | What is there |
 | --- | --- |
 | `client/src/net` | The network: a RakNet-compatible transport and the SA-MP session (join, RPCs, sync) |
 | `client/src/game` | The game side: players, vehicles, objects, pickups and the world |
 | `client/src/ui` | Chat, dialogs, text draws, score board and name tags, drawn with Dear ImGui |
+| `client/res` | The logos of the loading screen and the license texts built into the client |
+| `launcher` | The open.mp launcher with the Definitive Edition in it (its own license: MPL 2.0, open.mp's branding kept) |
 | `installer` | The setup (NSIS): finds and checks the game, installs and checks the client, keeps another mod's `version.dll` |
 | `third_party` | MinHook (BSD 2-Clause), Dear ImGui (MIT), FreeType (FreeType License), stb_image (MIT) |
+| `docs` | The logo and the screenshots |
+
+## License
+
+**The client, the setup and the rest of this project** are under the
+[SA-MP: Definitive Edition License](LICENSE): source-available and non-commercial. In short (the license itself is
+what counts):
+
+- Free to use, study, change and share, **for non-commercial purposes only**: no selling, no paid access, no paid or
+  ad-gated downloads, no use in paid products.
+- Every copy and every modified version keeps the license, the credits and the **null/code logo** on the loading
+  screen, unchanged and as visible as here.
+- A modified version says it is modified, credits *SA-MP: Definitive Edition by PainFrenemy (null/code)* with a link
+  to this repository, and is shared under the same license, with its complete source code.
+- Anything else, commercial use included, needs written permission: open an issue.
+
+**The launcher** in `launcher/` is the open.mp launcher, modified. It stays under its own license,
+[MPL 2.0 with open.mp's trademark supplement](launcher/LICENSE), and keeps open.mp's name, icons and branding
+unchanged, as that license requires; its source is the folder `launcher/`.
+
+Code and logos of others keep their licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Credits
+
+- Made by **PainFrenemy · null/code** ([YouTube](https://www.youtube.com/@null-code)).
+- The [open.mp](https://open.mp) team, for the launcher.
+- The SA-MP team, whose client and protocol this one follows.
+- [FreeType](https://freetype.org), [Dear ImGui](https://github.com/ocornut/imgui),
+  [MinHook](https://github.com/TsudaKageyu/minhook) and [stb](https://github.com/nothings/stb).
 
 ## Disclaimer
 
 A fan project. Not affiliated with or endorsed by Rockstar Games, Take-Two Interactive, the SA-MP team or open.mp.
-You need your own copy of the game; no game files are in this repository.
+You need your own copy of the game from Steam; no game files are in this repository or in its releases.

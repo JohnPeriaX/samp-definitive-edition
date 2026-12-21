@@ -1,0 +1,16 @@
+name: Feature request
+description: Something SA-MP has that the client does not have yet, or an idea.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you would like
+      description: For a SA-MP feature, name it (for example the scripting function a server uses) and what it does in SA-MP.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Where it matters
+      description: The kind of server or the situation where you need it.

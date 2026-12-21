@@ -30,7 +30,10 @@ import {
   fetchUpdateInfo,
   generateLanguageFilters,
 } from "./utils/helpers";
-import { pickGameByWhatIsInstalled } from "./utils/definitive";
+import {
+  keepClientUpdated,
+  pickGameByWhatIsInstalled,
+} from "./utils/definitive";
 import PerformanceMonitor from "./utils/performance";
 import { PING_TIMEOUT_VALUE } from "./utils/query";
 import { sc } from "./utils/sizeScaler";
@@ -136,7 +139,12 @@ const App = memo(() => {
         // Start these operations without waiting
         fetchServers(),
         generateLanguageFilters(),
-        ...(IN_GAME ? [] : [fetchUpdateInfo(), pickGameByWhatIsInstalled()]),
+        ...(IN_GAME
+          ? []
+          : [
+              fetchUpdateInfo(),
+              pickGameByWhatIsInstalled().then(keepClientUpdated),
+            ]),
       ]);
     } finally {
       endTimer();

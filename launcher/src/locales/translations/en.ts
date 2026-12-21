@@ -159,4 +159,7 @@ export default {
   definitive_error_io: "A file error: {{ error }}",
   definitive_error_other: "Something went wrong: {{ error }}",
   samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Launcher update",
+  launcher_update_progress:
+    "Downloading the launcher {{version}}. It installs and starts again by itself.",
 };

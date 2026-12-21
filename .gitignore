@@ -9,7 +9,14 @@
 !/CMakeLists.txt
 !/build.bat
 !/installer/
+!/launcher/
 !/README.md
+!/README.ru.md
+!/LICENSE
+!/THIRD_PARTY_NOTICES.md
+!/CONTRIBUTING.md
+!/SECURITY.md
+!/CHANGELOG.md
 
 __pycache__/
 *.pyc

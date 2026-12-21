@@ -253,6 +253,7 @@ async fn run_tauri_app() -> Result<()> {
             definitive::definitive_client_version,
             definitive::install_definitive_client,
             definitive::run_definitive,
+            definitive::run_launcher_update,
             query::query_server,
             ipc::send_message_to_game
         ])

@@ -1,5 +1,15 @@
 # open.mp launcher
 
+> [!NOTE]
+> This is the open.mp launcher by the open.mp team, **modified** so that it also starts GTA San Andreas: The
+> Definitive Edition with the [SA-MP: Definitive Edition](https://github.com/PainFrenemy2/samp-definitive-edition)
+> client: the join window's *SA-MP Version* list has *Definitive Edition*, *Settings* has the default game, and the
+> launcher keeps that client and itself up to date from that repository's releases. The changes are by PainFrenemy.
+> The application stays the open.mp launcher, with its name, branding, icons, logos and identifiers unchanged, under
+> the Mozilla Public License 2.0 with open.mp's trademark supplement ([LICENSE](LICENSE)). It is not an official
+> open.mp release: report problems with this modified version in
+> [that repository's issues](https://github.com/PainFrenemy2/samp-definitive-edition/issues), not to open.mp.
+
 Made with Tauri + React-Native ❤️
 
 # Usage:

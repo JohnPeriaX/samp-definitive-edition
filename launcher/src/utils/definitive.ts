@@ -141,6 +141,16 @@ export const updateDefinitiveClient = async (
   }
 };
 
+// At the launcher's start: the client is installed, or updated, for a Definitive Edition that is set, without waiting
+// for the first server. Quiet: what fails now is tried again before a server is joined.
+export const keepClientUpdated = async () => {
+  const { dePath } = useSettings.getState();
+  if (!dePath || !(await isDefinitivePath(dePath))) return;
+  const result = await updateDefinitiveClient(dePath);
+  if (result)
+    Log.info(`samp-de client not installed or updated now: ${result}`);
+};
+
 export const definitiveErrorText = (code: string) => {
   if (code.startsWith("io:"))
     return t("definitive_error_io", { error: code.slice(3) });
