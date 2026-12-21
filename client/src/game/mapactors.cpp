@@ -28,7 +28,9 @@ constexpr float kRepivotFlat = 0.05f, kRepivotUp = 3.0f;
 // least whose bounds hold the removal's point is it (pershingsq2_lan: nothing within 3 m of SA's point).
 constexpr float kBigHalf = 8.0f, kBigReach = 64.0f, kBigUp = 10.0f;
 
-enum Kind : uint8_t { kFree, kOther, kActor };
+// kPiece: a static mesh component, judged by its own mesh and place. Some of this game's map is not an actor per
+// entity: a piece of a bigger one (Pershing Square's pershingsq2_lan: no actor of its name within 80 m).
+enum Kind : uint8_t { kFree, kOther, kActor, kPiece };
 
 // What a slot of Unreal's object array held at the last look.
 struct Seen {
@@ -38,16 +40,21 @@ struct Seen {
     uint32_t epoch = 0;    // of the removals it was judged against; 0: to judge
     int32_t removal = -1;  // the removal that covers it: hidden by us
     Kind kind = kFree;
+    uint32_t mesh = 0;        // a piece's: the hash of its mesh's name (without SM_), 0 none (yet)
+    uint8_t collision = 0xFF;  // a hidden piece's own collision before, 0xFF: not taken away
 };
 
 std::vector<Removal> g_removals;
+std::vector<uint32_t> g_name_hashes;  // per removal: of its model's name, 0 any
+std::unordered_set<uint32_t> g_names;  // the hashes of the removals' model names
 std::vector<int> g_hits;  // per removal: actors it covers
 std::unordered_map<uint64_t, std::vector<int>> g_grid;
 std::vector<int> g_big;
 uint32_t g_epoch = 1;
 std::vector<Seen> g_seen;
-uintptr_t g_actor_class = 0, g_mesh_component_class = 0;
+uintptr_t g_actor_class = 0, g_mesh_component_class = 0, g_instanced_class = 0;
 std::unordered_map<uintptr_t, bool> g_is_actor;  // by class
+std::unordered_map<uintptr_t, bool> g_is_piece;  // by class
 bool g_broken = false;
 
 std::string lower(std::string s) {
@@ -89,6 +96,25 @@ bool part_of_map(const std::string& cls) {
                                 "upgradepart", "spawnedbreakable"})
         if (cls.compare(3, std::strlen(not_map), not_map) == 0) return false;
     return true;
+}
+
+uint32_t hash_of(const std::string& text) {  // FNV-1a, never 0
+    uint32_t h = 2166136261u;
+    for (const char c : text) h = (h ^ static_cast<uint8_t>(c)) * 16777619u;
+    return h ? h : 1;
+}
+
+bool is_piece_class(uintptr_t cls) {
+    const auto it = g_is_piece.find(cls);
+    if (it != g_is_piece.end()) return it->second;
+    bool yes = false, instanced = false;
+    for (uintptr_t c = cls; c; c = mem::field<uintptr_t>(c, off::kUeSuper)) {
+        yes = yes || c == g_mesh_component_class;
+        instanced = instanced || (g_instanced_class && c == g_instanced_class);
+    }
+    yes = yes && !instanced;  // one component draws many copies there: hiding it would hide them all
+    g_is_piece.emplace(cls, yes);
+    return yes;
 }
 
 bool is_actor_class(uintptr_t cls) {
@@ -162,6 +188,51 @@ void outside(const ped::Vec3& q, const float c[3], const float h[3], float* flat
     *up = std::max(0.0f, std::fabs(q.z - c[2]) - h[2]);
 }
 
+// A piece hidden in the game (USceneComponent::SetHiddenInGame) and without its own collision, or back as it was.
+void set_piece_hidden(Seen& s, uintptr_t piece, bool hidden) {
+    static uint16_t size = 0;
+    if (!size) size = ue::params_size(piece, "SetHiddenInGame");
+    if (size != 2) return;  // NewHidden, bPropagateToChildren
+    uint8_t params[2] = {static_cast<uint8_t>(hidden), 0};
+    ue::call(piece, "SetHiddenInGame", params, size);
+    if (hidden && s.collision == 0xFF) {
+        uint8_t was = 0xFF;
+        if (ue::call(piece, "GetCollisionEnabled", &was, 1) && was != 0xFF) {
+            uint8_t none = 0;  // ECollisionEnabled::NoCollision
+            if (ue::call(piece, "SetCollisionEnabled", &none, 1)) s.collision = was;
+        }
+    } else if (!hidden && s.collision != 0xFF) {
+        uint8_t was = s.collision;
+        ue::call(piece, "SetCollisionEnabled", &was, 1);
+        s.collision = 0xFF;
+    }
+}
+
+// The removal that covers a piece with that mesh at p, -1 = none: its place, or straight above or below it.
+int covering_piece(uint32_t mesh, const float p[3]) {
+    const int64_t cx = cell(p[0]), cy = cell(p[1]);
+    for (int64_t x = cx - 1; x <= cx + 1; ++x)
+        for (int64_t y = cy - 1; y <= cy + 1; ++y) {
+            const auto it = g_grid.find(key(x, y));
+            if (it == g_grid.end()) continue;
+            for (const int i : it->second) {
+                if (g_name_hashes[i] != mesh) continue;
+                const Removal& r = g_removals[i];
+                const float dx = p[0] - r.at.x, dy = p[1] - r.at.y, dz = p[2] - r.at.z;
+                const float flat = std::sqrt(dx * dx + dy * dy);
+                if (std::sqrt(flat * flat + dz * dz) <= r.radius + kSlack ||
+                    (flat <= r.radius + kRepivotFlat && std::fabs(dz) <= r.radius + kRepivotUp))
+                    return i;
+            }
+        }
+    for (const int i : g_big) {
+        if (g_name_hashes[i] != mesh) continue;
+        const Removal& r = g_removals[i];
+        if (distance(p, r.at) <= r.radius + kSlack) return i;
+    }
+    return -1;
+}
+
 // The removal that covers the actor at p, -1 = none.
 int covering(uintptr_t actor, const float p[3]) {
     static std::vector<int> nearby;
@@ -219,14 +290,77 @@ void take(Seen& s, uintptr_t object) {
     s.object = object;
     s.cls = ue::class_of(object);
     const bool live = !(mem::field<uint32_t>(object, off::kUeObjectFlags) & off::kUeObjectNotLive);
-    s.kind = live && is_actor_class(s.cls) ? kActor : kOther;
+    if (live && is_actor_class(s.cls)) {
+        s.kind = kActor;
+    } else if (live && g_mesh_component_class && is_piece_class(s.cls)) {
+        s.kind = kPiece;  // its mesh is read when judged: it may come after the component
+    } else {
+        s.kind = kOther;
+    }
 }
 
 bool prepare() {
     if (!ue::ready()) return false;
     if (!g_actor_class) g_actor_class = ue::find_class("Actor");
-    if (!g_mesh_component_class) g_mesh_component_class = ue::find_class("StaticMeshComponent");
+    if (!g_mesh_component_class) {
+        g_mesh_component_class = ue::find_class("StaticMeshComponent");
+        g_instanced_class = ue::find_class("InstancedStaticMeshComponent");
+    }
     return g_actor_class != 0;
+}
+
+// A piece: judged when new, moved or after a new removal, only if a removal has its mesh's name at all.
+void judge_piece(Seen& s, uintptr_t object, const std::unordered_set<uintptr_t>& protect, Result& r) {
+    if (ue::class_of(object) != s.cls) {
+        take(s, object);
+        if (s.kind != kPiece) return;
+    }
+    if (!s.mesh) {
+        const uintptr_t mesh = mem::field<uintptr_t>(object, off::kUeStaticMesh);
+        if (!mesh) return;
+        s.mesh = hash_of(without_prefix(lower(ue::name_of(mesh))));
+    }
+    if (!g_names.count(s.mesh)) return;
+    // Only a piece of a bigger actor: an actor's root is judged with the actor.
+    const uintptr_t owner = ue::outer_of(object);
+    if (!owner || !is_actor_class(ue::class_of(owner)) || mem::field<uintptr_t>(owner, off::kUeRootComponent) == object) {
+        s.kind = kOther;
+        return;
+    }
+    const float* t = reinterpret_cast<const float*>(object + off::kUeComponentToWorld + off::kUeTranslation);
+    const float p[3] = {t[0] / 100.0f, -t[1] / 100.0f, t[2] / 100.0f};
+    const bool placed = p[0] != 0 || p[1] != 0 || p[2] != 0;
+    if (!placed || protect.count(ue::outer_of(object))) {
+        if (s.removal >= 0) {
+            release(s);
+            set_piece_hidden(s, object, false);
+            ++r.pieces_back;
+        }
+        s.epoch = 0;
+        return;
+    }
+    if (s.epoch != g_epoch || p[0] != s.at[0] || p[1] != s.at[1] || p[2] != s.at[2]) {
+        const int k = covering_piece(s.mesh, p);
+        std::memcpy(s.at, p, sizeof(p));
+        s.epoch = g_epoch;
+        if (k < 0) {
+            if (s.removal >= 0) {
+                release(s);
+                set_piece_hidden(s, object, false);
+                ++r.pieces_back;
+            }
+            return;
+        }
+        if (s.removal < 0) ++r.new_pieces;
+        if (s.removal != k) {
+            release(s);
+            s.removal = k;
+            ++g_hits[k];
+        }
+    }
+    if (s.removal < 0) return;
+    set_piece_hidden(s, object, true);
+    ++r.pieces;
 }
 
 void scan_inner(Result& r) {
@@ -254,6 +388,10 @@ void scan_inner(Result& r) {
             continue;
         }
         if (s.object != object) take(s, object);
+        if (s.kind == kPiece) {
+            judge_piece(s, object, protect, r);
+            continue;
+        }
         if (s.kind != kActor) continue;
         if (ue::class_of(object) != s.cls) take(s, object);  // another object where one was
         if (s.kind != kActor) continue;
@@ -334,6 +472,20 @@ void describe_inner(size_t removal, float range) {
         ++named;
     }
     if (!named) SLOG("buildings:   none of its name within 80 m");
+    // Pieces of bigger actors with its mesh, within 200 m.
+    const uint32_t mesh = hash_of(m.name);
+    int pieces = 0;
+    for (const Seen& s : g_seen) {
+        if (s.kind != kPiece || s.mesh != mesh || !s.epoch || pieces >= 3) continue;
+        const float dx = s.at[0] - m.at.x, dy = s.at[1] - m.at.y;
+        if (dx * dx + dy * dy > 200.0f * 200.0f) continue;
+        const uintptr_t owner = ue::outer_of(s.object);
+        SLOG("buildings:   a piece with its mesh %.2f m away: %s '%s' of %s '%s', at %.2f %.2f %.2f", distance(s.at, m.at),
+             ue::name_of(s.cls).c_str(), ue::name_of(s.object).c_str(), owner ? ue::name_of(ue::class_of(owner)).c_str() : "-",
+             owner ? ue::name_of(owner).c_str() : "-", s.at[0], s.at[1], s.at[2]);
+        ++pieces;
+    }
+    if (!pieces) SLOG("buildings:   no piece with its mesh within 200 m");
 }
 
 bool guarded_describe(size_t removal, float range) {
@@ -350,6 +502,9 @@ bool guarded_describe(size_t removal, float range) {
 void add(const Removal& removal) {
     const int i = static_cast<int>(g_removals.size());
     g_removals.push_back(removal);
+    const uint32_t name = removal.name.empty() || removal.name == "#missing" ? 0 : hash_of(removal.name);
+    g_name_hashes.push_back(name);
+    if (name) g_names.insert(name);
     g_hits.push_back(0);
     if (removal.radius + kSlack > kCell) g_big.push_back(i);
     else g_grid[key(cell(removal.at.x), cell(removal.at.y))].push_back(i);

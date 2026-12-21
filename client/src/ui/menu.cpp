@@ -42,7 +42,7 @@ constexpr HelpRow kHelp[] = {
     {"F1", "эта справка", 0},
     {"F2", "команды клиента", VK_F2},
     {"F3", "настройки клиента", VK_F3},
-    {"F5", "пинг, потери пакетов и FPS", VK_F5},
+    {"F5 (держать)", "пинг, потери пакетов и FPS вместо чата", VK_F5},
     {"F7", "сделать чат прозрачнее или скрыть", VK_F7},
     {"F8", "снимок экрана", VK_F8},
     {"PageUp, PageDown", "листать чат", 0},
@@ -226,7 +226,10 @@ void press(int key) {
     case VK_F1: open(Page::Help); break;
     case VK_F2: open(Page::Commands, g_row[0]); break;
     case VK_F3: open(Page::Settings, g_row[1]); break;
-    case VK_F5: netstats::toggle(); break;
+    case VK_F5:
+        if (GetAsyncKeyState(VK_F5) & 0x8000) netstats::hold(true);  // shown while it is held
+        else netstats::toggle();                                      // from the help
+        break;
     case VK_F7: {
         const int now = settings::get(Key::ChatOpacity);
         int next = kChatSteps[0];
@@ -255,6 +258,7 @@ Page page_of(size_t key) {
 bool handle_message(const MSG& msg) {
     const size_t key = msg.wParam & 0xFF;
     if (msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP) {
+        if (key == VK_F5) netstats::hold(false);
         const bool hide = g_swallowed.test(key);
         g_swallowed.reset(key);
         return hide;

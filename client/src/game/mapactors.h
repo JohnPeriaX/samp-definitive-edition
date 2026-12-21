@@ -24,6 +24,7 @@ struct Result {
     int hidden = 0;       // actors hidden now
     int new_ones = 0;     // of them, not hidden before this call
     int shown_again = 0;  // hidden before, now out of every removal (moved, or the server's own now)
+    int pieces = 0, new_pieces = 0, pieces_back = 0;  // the same for pieces (mesh components) of bigger actors
 };
 
 // One look over Unreal's objects: those new since the last look are sorted out, actors are judged when new, moved

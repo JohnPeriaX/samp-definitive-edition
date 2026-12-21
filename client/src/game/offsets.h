@@ -509,6 +509,11 @@ constexpr uintptr_t kRadarInteriorArea = 0x11c1a87;  // jne 0x11c1ad1, after cmp
 constexpr char kSigRadarInteriorArea[] = "75 48";
 constexpr uintptr_t kRadarInteriorPed = 0x11c1a9c;  // jne 0x11c1ad1, after cmp [player ped + 0x57], 0
 constexpr char kSigRadarInteriorPed[] = "75 33";
+// The HUD (0x11b6d87) asks this before it draws the radar at all: outside yes; in an interior only on some missions
+// ("heist2" and others), in a vehicle, or with a blip of an entity inside. SA-MP shows the radar in interiors:
+// "mov al, 1; ret".
+constexpr uintptr_t kFnRadarInInterior = 0x11c56e0;
+constexpr char kSigRadarInInterior[] = "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 20";
 constexpr char kSigRadarSprite[] = "40 57 41 54 41 57 48 81 EC C0 00 00 00";
 
 constexpr uintptr_t kAnimGroupsRocket = 0x1251c18;

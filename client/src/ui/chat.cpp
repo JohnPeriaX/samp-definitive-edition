@@ -17,6 +17,7 @@
 #include "settings.h"
 #include "ui/dialog.h"
 #include "ui/loading.h"
+#include "ui/netstats.h"
 #include "ui/overlay.h"
 #include "ui/text.h"
 #include "ui/textfield.h"
@@ -212,6 +213,7 @@ bool handle_message(const MSG& msg) {
 
 void draw(const overlay::Frame& f) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (netstats::visible() && !g_typing) return;  // F5 held: the figures of the network in its place, as in SA-MP
     ImFont* font = f.font.chat;
     const float s = f.ui, size = font->FontSize, step = std::round(size * 1.12f);
     const size_t lines = static_cast<size_t>(lines_shown());

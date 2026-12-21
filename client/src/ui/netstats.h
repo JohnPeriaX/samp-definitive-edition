@@ -6,7 +6,7 @@ namespace sampde::overlay {
 struct Frame;
 }
 
-// F5: how the connection is doing, like SA-MP's figures of the network.
+// F5: how the connection is doing, like SA-MP's figures of the network: in the chat's place while the key is held.
 namespace sampde::netstats {
 
 struct Figures {
@@ -17,8 +17,9 @@ struct Figures {
     uint64_t sent = 0, resent = 0;    // our own
 };
 
-void toggle();
-bool visible();
+void toggle();          // from the help: shown until F5 is let go
+void hold(bool down);   // F5 down or let go
+bool visible();         // the chat is not drawn then
 void publish(const Figures& figures);  // game thread
 void draw(const overlay::Frame& f);    // render thread
 

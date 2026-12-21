@@ -21,6 +21,7 @@ namespace sampde::netstats {
 namespace {
 
 std::atomic<bool> g_visible{false};
+std::atomic<bool> g_held{false};  // F5 is down
 std::mutex g_mutex;
 Figures g_figures;
 
@@ -131,7 +132,12 @@ std::string fit(ImFont* font, float size, std::string text, float room) {
 
 void toggle() { g_visible = !g_visible; }
 
-bool visible() { return g_visible; }
+void hold(bool down) {
+    g_held = down;
+    if (!down) g_visible = false;
+}
+
+bool visible() { return g_visible || g_held; }
 
 void publish(const Figures& figures) {
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -148,7 +154,8 @@ void draw(const overlay::Frame& f) {
         worst = slowest * 1000;
         frames = time = slowest = 0;
     }
-    alpha = theme::glide(alpha, g_visible ? 255.0f : 0.0f, 26.0f, f.dt);
+    if (g_held && !(GetAsyncKeyState(VK_F5) & 0x8000)) hold(false);  // let go while the game did not hear it
+    alpha = visible() ? 255.0f : 0.0f;  // at once, as SA-MP swaps it with the chat
     if (alpha <= 0) return;
     machine_age += f.dt;
     if (machine_age >= 1.0f) {
@@ -207,7 +214,7 @@ void draw(const overlay::Frame& f) {
     for (const Row& row : rows) names = std::max(names, theme::width(f.font.text, size, row.name));
     const float width = std::round(std::max(310 * s, names + gap + 250 * s) + 2 * pad);
     const float room = width - 2 * pad - names - gap;
-    const ImVec2 a(std::round(12 * s), std::round(f.height * 0.36f));
+    const ImVec2 a(std::round(12 * s), std::round(10 * s));  // where the chat is
     const ImVec2 b(a.x + width, a.y + step * kRows + split + pad);
     theme::panel(f.draw, a, b, 8 * s, s, shown);
     float y = a.y + pad / 2 + step / 2;
