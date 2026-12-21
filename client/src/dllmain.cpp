@@ -75,6 +75,7 @@ void on_attach(HMODULE self) {
     sampde::log::open((dir + (instance == 1 ? std::wstring(L"\\samp-de.log")
                                             : L"\\samp-de." + std::to_wstring(instance) + L".log"))
                           .c_str());
+    // The launcher tells this client from other version.dll files by the text "samp-de client " in it: keep it.
     SLOG("samp-de client " SAMPDE_VERSION " (built " __DATE__ " " __TIME__ ")");
     if (instance > 1) SLOG("main: copy %d of the game on this PC", instance);
 

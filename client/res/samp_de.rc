@@ -3,3 +3,4 @@
 IDR_NULLCODE 10 "nullcode.png"
 IDR_NVIDIA   10 "nvidia.png"
 IDR_UNREAL   10 "unreal.png"
+IDR_OPENMP   10 "openmp.png"

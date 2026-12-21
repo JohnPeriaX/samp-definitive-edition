@@ -50,7 +50,8 @@ struct Picture {
 };
 Picture g_now, g_before;
 overlay::Texture g_logo;
-overlay::Texture g_makers[3];       // the row of logos: Unreal Engine, NVIDIA, null/code
+constexpr int kMakers = 4;
+overlay::Texture g_makers[kMakers];  // the row of logos: Unreal Engine, NVIDIA, open.mp, null/code
 int g_seen = kOff;                 // the stage of the last frame
 double g_started[kSteps] = {};     // when each step began
 double g_took[kSteps] = {};        // seconds, for the finished ones
@@ -125,7 +126,8 @@ void load(double now) {
     g_logo = load_picture(kLogo);
     g_makers[0] = overlay::load_texture(IDR_UNREAL);
     g_makers[1] = overlay::load_texture(IDR_NVIDIA);
-    g_makers[2] = overlay::load_texture(IDR_NULLCODE);
+    g_makers[2] = overlay::load_texture(IDR_OPENMP);
+    g_makers[3] = overlay::load_texture(IDR_NULLCODE);
     SLOG("loading: picture %d %s, the game's logo %s", g_now.number + 1, g_now.texture.view ? "ready" : "missing",
          g_logo.view ? "ready" : "missing");
 }
@@ -187,23 +189,29 @@ void draw_front(const overlay::Frame& f, float alpha) {
     f.draw->AddRectFilled(bar, ImVec2(bar.x + bar_w, bar.y + bar_h), theme::fade(IM_COL32(120, 120, 120, 200), alpha));
     f.draw->AddRectFilled(bar, ImVec2(bar.x + std::round(bar_w * g_progress), bar.y + bar_h), white);
 
-    // Heights that make the three look equally heavy.
-    constexpr float kHeights[3] = {66, 46, 54}, kGap = 52;
-    float total = -kGap;
-    for (int i = 0; i < 3; ++i) {
+    // Heights that make them look equally heavy; null/code smaller, close beside open.mp.
+    constexpr float kHeights[kMakers] = {66, 46, 70, 38}, kGaps[kMakers] = {0, 52, 52, 26};
+    float total = 0;
+    bool first = true;
+    for (int i = 0; i < kMakers; ++i) {
         const overlay::Texture& t = g_makers[i];
-        if (t.view) total += kGap + kHeights[i] * static_cast<float>(t.width) / static_cast<float>(t.height);
+        if (!t.view) continue;
+        total += (first ? 0 : kGaps[i]) + kHeights[i] * static_cast<float>(t.width) / static_cast<float>(t.height);
+        first = false;
     }
     const float k = std::min(s, (f.width - 2 * edge - bar_w - 48 * s) / std::max(total, 1.0f));
     float x = f.width - edge - total * k;
-    for (int i = 0; i < 3; ++i) {
+    first = true;
+    for (int i = 0; i < kMakers; ++i) {
         const overlay::Texture& t = g_makers[i];
         if (!t.view) continue;
+        if (!first) x += kGaps[i] * k;
+        first = false;
         const float h = std::round(kHeights[i] * k);
         const float w = std::round(h * static_cast<float>(t.width) / static_cast<float>(t.height));
         const ImVec2 a(std::round(x), std::round(middle - h / 2));
         f.draw->AddImage(id_of(t), a, ImVec2(a.x + w, a.y + h), ImVec2(0, 0), ImVec2(1, 1), white);
-        x += w + kGap * k;
+        x += w;
     }
 }
 
