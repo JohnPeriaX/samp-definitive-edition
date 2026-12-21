@@ -2,9 +2,11 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -73,6 +75,9 @@ struct Moved {
     uint8_t flag;  // the slot's flag byte then: another value means another entity
 };
 std::vector<Moved> g_moved;
+
+std::vector<Gone> g_gone;
+std::unordered_set<uint64_t> g_gone_known;
 
 const pool::Pool* pool_of(const PoolOf& info) { return mem::at<pool::Pool*>(info.global); }
 
@@ -150,6 +155,25 @@ void drop_picture(uintptr_t e) {
     if (vtable) reinterpret_cast<DeleteRwObject>(mem::field<uintptr_t>(vtable, off::kVtDeleteRwObject))(e);
 }
 
+// Its place on the map, once: the map loads and drops the same thing again and again.
+void remember(uintptr_t e, int model) {
+    const Vec3 at = position(e);
+    uint64_t key = static_cast<uint64_t>(model);
+    for (const float v : {at.x, at.y, at.z}) key = key * 0x100000001b3ull ^ static_cast<uint32_t>(std::lround(v * 10.0f));
+    if (!g_gone_known.insert(key).second) return;
+    Gone g;
+    g.model = model;
+    if (const uintptr_t m = mem::field<uintptr_t>(e, off::kEntityMatrix)) {
+        for (int row = 0; row < 4; ++row)
+            for (int i = 0; i < 3; ++i) g.matrix[row * 3 + i] = mem::field<float>(m, static_cast<uintptr_t>(row) * 0x10 + i * 4);
+    } else {
+        const float heading = mem::field<float>(e, off::kEntityHeading), c = std::cos(heading), s = std::sin(heading);
+        const float turned[12] = {c, s, 0, -s, c, 0, 0, 0, 1, at.x, at.y, at.z};
+        std::copy(std::begin(turned), std::end(turned), g.matrix);
+    }
+    g_gone.push_back(g);
+}
+
 // What SA-MP's client does: interior 1 and 2000 metres down.
 void put_away(uintptr_t e) {
     mem::field<uint8_t>(e, off::kEntityArea) = kAwayArea;
@@ -191,6 +215,7 @@ Count run(size_t from) {
             if (info.global == off::kObjectPool && objects::id_of(e) >= 0) continue;  // the server's own
             ++r->found;
             n.linked += (mem::field<uint32_t>(e, off::kEntityFlags2) & off::kEntityHasMapActor) != 0;
+            remember(e, model);
             put_away(e);
             g_moved.push_back({&info, i, p->flags[i]});
             ++n.moved;
@@ -332,6 +357,8 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     else g_by_model[r.model].push_back(index);
     return true;
 }
+
+const std::vector<Gone>& gone() { return g_gone; }
 
 void update(const ped::Vec3* player) {
     if (g_all.empty()) return;

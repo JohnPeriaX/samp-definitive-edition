@@ -33,6 +33,7 @@ void gone(Rider& r);                                           // not streamed i
 void update(Rider& r, remote::Player* p, const ped::Vec3& where, uint64_t now);
 
 int free_passenger_seat(uintptr_t vehicle);                    // the first one, -1 = full
+constexpr int kNearestSeat = -1;                               // a passenger's: at the free door nearest to the ped
 void enter(uintptr_t ped, uintptr_t vehicle, int seat);        // these two with the animation
 void leave(uintptr_t ped, uintptr_t vehicle);
 ped::Vec3 beside(uintptr_t vehicle, int seat);                 // a place to stand next to that door

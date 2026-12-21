@@ -50,7 +50,7 @@ bool work_on_entering(Rider& r, uintptr_t ped, uint64_t now) {
     const uint64_t t = now - r.enter_us;
     if (c && t < kEnterMax) {
         if (!r.started) {
-            enter(ped, c, r.as_passenger ? free_passenger_seat(c) : 0);
+            enter(ped, c, r.as_passenger ? kNearestSeat : 0);
             r.started = true;
             return true;
         }
@@ -154,7 +154,7 @@ void enter(uintptr_t ped, uintptr_t vehicle, int seat) {
     if (seat == 0) {
         native::Command(0x05CB).i(who).i(where).i(kWalkTimeMs).run();  // task_enter_car_as_driver
     } else {
-        // task_enter_car_as_passenger: seats from 0, -1 = the nearest one
+        // task_enter_car_as_passenger: seats from 0, -1 = the nearest free door
         native::Command(0x05CA).i(who).i(where).i(kWalkTimeMs).i(seat > 0 ? seat - 1 : -1).run();
     }
 }

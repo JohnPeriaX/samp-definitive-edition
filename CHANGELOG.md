@@ -3,6 +3,13 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.63](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.63) - 2026-12-22
+
+- **The camera is SA-MP's.** With mouse and keyboard the view behind a vehicle follows the old game's rules: it hangs behind, swings into turns, comes back after a second without the mouse, and widens with speed. The mouse also looks down, for the driver and for passengers. On foot the camera stands straight behind the player, at the old distances and angle, and only the mouse turns it.
+- **The picture is as wide as in SA-MP** on wide screens.
+- **No grass through the server's ground.** The Definitive Edition's grass does not grow where the server laid a car park, a road or a floor over it, or took the ground away.
+- **G takes the seat you stand at,** not the first free one.
+
 ## [0.62](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.62) - 2026-12-21
 
 - **Buildings the server removed are no longer drawn.** Large parts of the map (Pershing Square, roads, hills) and some moved trees lost their collision but stayed visible.

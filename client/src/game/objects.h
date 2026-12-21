@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "game/ped.h"
 #include "game/rotation.h"
@@ -28,6 +29,12 @@ bool place(int id, Place& out);  // also for an object whose model is missing; f
 uintptr_t find(int id);          // CObject*, 0 = it is not in the world
 int id_of(uintptr_t object);     // -1 = not one of the server's
 int made();                      // how many of them are in the world here
+
+struct Standing {
+    int id;
+    uintptr_t object;  // CObject*
+};
+void standing(std::vector<Standing>& out);  // those in the world that neither move nor hang on something
 bool waiting_near(const ped::Vec3& p, float radius);  // one of them there is not made yet, but will be
 
 }  // namespace sampde::objects

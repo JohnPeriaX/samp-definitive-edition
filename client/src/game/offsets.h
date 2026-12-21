@@ -86,6 +86,16 @@ constexpr uintptr_t kModelFlags = 0x2a;          // uint16
 constexpr uint16_t kModelCulled = 0x40;          // only seen from its front; 0x80: the collision goes with the model
 constexpr uintptr_t kModelCollision = 0x30;      // CColModel*
 constexpr uintptr_t kModelDistance = 0x38;       // float: metres it is drawn from
+// CColModel: box from +0 (min, max), sphere, slot, flags, then the shapes, null while they are not loaded. This game
+// unpacks them: numbers are floats and int32s, no longer SA's shorts.
+constexpr uintptr_t kCollisionData = 0x30;       // CCollisionData*
+constexpr uintptr_t kShapesBoxes = 0x2;          // uint16
+constexpr uintptr_t kShapesTriangles = 0x4;      // uint16
+constexpr uintptr_t kShapesBox = 0x10;           // float min[3], max[3], surface
+constexpr uintptr_t kShapesBoxSize = 0x1c;
+constexpr uintptr_t kShapesVertex = 0x20;        // float[3]
+constexpr uintptr_t kShapesTriangle = 0x28;      // int32 corners[3], surface
+constexpr uintptr_t kShapesTriangleSize = 0x10;
 constexpr uintptr_t kModelPicture = 0x40;        // not null once the model is loaded
 constexpr uintptr_t kModelEffectsList = 0x48;    // TArray: those that came with its assets
 constexpr uintptr_t kModelAssets = 0x58;         // what knows its Unreal assets
@@ -165,6 +175,7 @@ constexpr uintptr_t kEntityFlags = 0x30;         // uint32
 constexpr uint32_t kEntityAsleep = 0x4;          // static: out of the list of moving things
 constexpr uint32_t kEntityWaitsForGround = 0x40000;  // frozen until the collision around it is loaded
 constexpr uintptr_t kEntityStatus = 0x6a;        // uint8: entity type in the low 3 bits, the status above them
+constexpr int kEntityIsVehicle = 2;
 constexpr uintptr_t kVtTeleport = 0x70;          // void(this, const CVector*, bool reset rotation), stops it too
 constexpr uintptr_t kFnAddToMovingList = 0x115d580;  // void CPhysical::AddToMovingList(this)
 constexpr uintptr_t kFnUpdateActor = 0x112faa0;  // void(CEntity*): hands the matrix to the UE actor
@@ -186,9 +197,19 @@ constexpr uintptr_t kVehicleTrailer = 0x7a8;     // CVehicle* it pulls
 constexpr uintptr_t kVehicleDoorLock = 0x7ec;    // int32: 1 = open, 2 = locked
 constexpr uintptr_t kVehicleHorn = 0x80c;        // int32: sounds while it is not 0
 constexpr uintptr_t kVehicleKind = 0x894;        // int32, car::Kind
+constexpr uintptr_t kVehicleType = 0x890;        // int32: which class drives it, the same numbers
+constexpr int32_t kTypeAutomobile = 0, kTypeBike = 9;
+constexpr int32_t kKindQuad = 2, kKindHeli = 3, kKindPlane = 4, kKindBoat = 5;
+constexpr uintptr_t kVehicleFlags = 0x5c0;       // uint32, as in handling.cfg
+constexpr uint32_t kVehicleHydraulics = 0x20000;
+constexpr uintptr_t kVehicleHopping = 0xd0a;     // uint8, of an automobile: its hydraulics are at work
+constexpr uintptr_t kCarWheelsDown = 0xcdc;      // uint8: how many wheels are on the ground
+constexpr uintptr_t kBikeWheelsDown = 0xb98;
+constexpr uintptr_t kVtAboveRoad = 0x1e0;        // float(): the height of its middle over the road
 constexpr uintptr_t kPlaneGearUp = 0xd54;        // float, 1 = retracted
 constexpr int kStatusPhysics = 3;                // kEntityStatus >> 3: drives by itself, like the traffic
 constexpr int kStatusWrecked = 5;
+constexpr int kStatusRemote = 8;                 // a toy, driven from outside
 // CHeli's own ProcessControl part (vtable 0x268, 0x13b1db0) stops its engine and slows its rotor unless the status is
 // player (0), physics (3) or heli (8) and bit 3 of these flags is clear.
 constexpr uintptr_t kHeliFlags = 0xd10;           // uint8
@@ -398,16 +419,132 @@ constexpr uintptr_t kCamSize = 0x1b8;
 constexpr uintptr_t kCameraWeaponMode = 0x53e2a9c;   // int16 mode, max zoom, min zoom + float: first person weapons
 constexpr int16_t kCamModeFollowPed = 4;
 
+// Of a cam (CCam) that follows somebody. Angles in radians.
+constexpr uintptr_t kCamAlpha = 0x0;         // float, up; its speed after it
+constexpr uintptr_t kCamAlphaSpeed = 0x4;
+constexpr uintptr_t kCamFov = 0x8;           // float, degrees
+constexpr uintptr_t kCamBeta = 0x10;         // float, around
+constexpr uintptr_t kCamBetaSpeed = 0x14;
+constexpr uintptr_t kCamBetaMost = 0x18;     // float
+constexpr uintptr_t kCamFollows = 0x21;      // uint8
+constexpr uintptr_t kCamReset = 0x26;        // uint8: it starts anew
+constexpr uintptr_t kCamLooksAt = 0xc8;      // vec3
+constexpr uintptr_t kCamView = 0x110;        // vec3, the way it looks
+constexpr uintptr_t kCamSource = 0x11c;      // vec3
+constexpr uintptr_t kCamTrail = 0x158;       // vec3[2]: where it was drawn along
+constexpr uintptr_t kCamTrailBefore = 0x170; // vec3
+constexpr uintptr_t kCamResetAt = 0x188;     // uint32
+constexpr uintptr_t kCamResetCount = 0x198;  // int32
+constexpr uintptr_t kCamTarget = 0x1a0;      // CEntity*
+
+// Of TheCamera
+constexpr uintptr_t kCameraBehind = 0x53e23f2;        // uint8: look from straight behind, and in front in the next byte
+constexpr uintptr_t kCameraInFront = 0x53e23f3;
+constexpr uintptr_t kCameraLeavesGarage = 0x53e23fd;  // uint8
+constexpr uintptr_t kPedZoomScripted = 0x53e240d;     // uint8, the value below
+constexpr uintptr_t kCarZoomScripted = 0x53e240e;
+constexpr uintptr_t kCameraComesClose = 0x53e2427;    // uint8: a zone of the map wants it near
+constexpr uintptr_t kCarZoom = 0x53e2488;             // float, metres, on its way
+constexpr uintptr_t kCarZoomOfScript = 0x53e248c;
+constexpr uintptr_t kPedZoomStep = 0x53e2490;         // int32: 1 near, 2 middle, 3 far
+constexpr uintptr_t kCarZoomStep = 0x53e24a0;         // int32, 0 = the view from inside
+constexpr uintptr_t kPedZoom = 0x53e24b8;
+constexpr uintptr_t kPedZoomOfScript = 0x53e24bc;
+constexpr uintptr_t kLookDirection = 0x5031504;       // int32: behind, left, right, ahead
+constexpr int32_t kLookAhead = 3;
+constexpr uintptr_t kLastCamMode = 0x503159c;         // int32
+constexpr int32_t kCamModeBehindCar = 0x12;
+
+// CCam::Process_FollowPed_SA and Process_FollowCar_SA:
+// void(CCam*, const CVector& target, float orientation, float speed, float wanted, bool keep the angles at a reset)
+constexpr uintptr_t kFnFollowPed = 0x1108480;
+constexpr char kSigFollowPed[] = "F3 0F 11 5C 24 20 F3 0F 11 54 24 18 4C 8B DC 49 89 53 10 55 53 57";
+constexpr uintptr_t kFnFollowCar = 0x110acb0;
+constexpr char kSigFollowCar[] = "4C 8B DC 55 56 57 49 8D AB 88 F7 FF FF 48 81 EC 60 09 00 00";
+
+// On foot the numbers are the old game's: 15 floats for outside, 15 for interiors. This game's own ideas are in the
+// code: half a metre nearer, 10 cm higher, level instead of slightly down, 20 cm aside over the shoulder.
+constexpr uintptr_t kPedCamera = 0x5031450;
+constexpr int kPedCameraRow = 15;
+constexpr int kPedCameraPitch = 2;
+constexpr int kPedCameraTurnMost = 9;                 // how fast it is drawn along behind a player who walks
+constexpr int kPedCameraSwing = 10, kPedCameraSwingMost = 11;  // and swings behind them by itself
+constexpr uintptr_t kPedCameraDirect = 0x572b3a9;     // uint8, cleared at once: the mouse tilts it without a delay
+struct CodePatch {
+    uintptr_t rva;
+    const char* signature;
+    uint8_t bytes[9];
+    size_t size;
+};
+constexpr CodePatch kPedCameraIdeas[] = {
+    {0x11088cd, "F3 44 0F 58 1D F2 18 AC 03", {0x66, 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00}, 9},  // addss: nop
+    {0x11088d6, "F3 0F 58 0D 62 18 AC 03", {0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00}, 8},
+    {0x1108a19, "F3 44 0F 58 2D 2E F9 AB 03", {0x66, 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00}, 9},
+    {0x110883c, "F3 0F 59 35 70 FC AB 03", {0x0F, 0x57, 0xF6, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 8},  // mulss: xorps, nop
+    {0x110884e, "F3 44 0F 59 15 5D FC AB 03", {0x45, 0x0F, 0x57, 0xD2, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 9},
+    {0x1108f30, "F3 0F 59 35 7C F5 AB 03", {0x0F, 0x57, 0xF6, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 8},
+    {0x1108f38, "F3 44 0F 59 0D 73 F5 AB 03", {0x45, 0x0F, 0x57, 0xC9, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 9},
+};
+
+// Draw::SetFOV: void(float degrees, bool cutscene). This game adds a little for a wide screen.
+constexpr uintptr_t kFnSetFov = 0x126fd30;
+constexpr char kSigSetFov[] = "F3 0F 10 0D 34 C0 4B 04 84 D2 75 2C 38 15 EE A6 4B 04 74 10";
+constexpr uintptr_t kFov = 0x50321fc;          // float
+constexpr uintptr_t kAspect = 0x572bd6c;       // float
+
+// The last steps of the camera behind a vehicle: walls, and what is told to the frame.
+constexpr uintptr_t kFnCamCollisionKind = 0x1124f70;  // void(int)
+constexpr char kSigCamCollisionKind[] = "0F B6 05 01 C3 F0 03 3B C8 74 2F";
+constexpr uintptr_t kFnCamCollisionCar = 0x11260c0;   // void(CCamera*, CVehicle*)
+constexpr char kSigCamCollisionCar[] = "F3 0F 10 82 80 00 00 00 F3 0F 10 52 7C F3 0F 10 8A 84 00 00 00";
+constexpr uintptr_t kFnCamCollision = 0x1124fb0;      // void(CCamera*, CVector& source, const CVector& target)
+constexpr char kSigCamCollision[] = "48 8B C4 4C 89 40 18 48 89 50 10 55 53 56 57 41 55 41 56 41 57 48 8D 6C 24 B0";
+constexpr uintptr_t kFnCamOverGround = 0x111c3d0;     // void(CCamera*, bool): for aircraft
+constexpr char kSigCamOverGround[] = "4C 8B DC 55 49 8D 6B A1 48 81 EC 00 01 00 00";
+constexpr uintptr_t kFnCamNeighbours = 0x1047be0;     // bool(CVector& source): of what moves around it
+constexpr char kSigCamNeighbours[] = "4C 89 44 24 18 48 89 54 24 10 41 57 48 81 EC B0 00 00 00";
+constexpr uintptr_t kFnCamVectors = 0x1105800;        // void(CCam*)
+constexpr char kSigCamVectors[] = "48 8B C4 48 81 EC B8 00 00 00 0F 29 70 E8 0F 57 C0 0F 29 78 D8 48 8B D1";
+constexpr uintptr_t kCamCollisionSkips = 0x523a8d8;   // CEntity*
+constexpr uintptr_t kCamCollisionSkipped = 0x53e2ecc; // int32: how many more
+constexpr uintptr_t kCamCollisionNew = 0x50315a4;     // float, 1 when the kind of the collision has changed
+
+constexpr uintptr_t kFnEntityBox = 0x1132900;         // const CColModel*(CEntity*): the box, min and max, comes first
+constexpr char kSigEntityBox[] = "40 53 48 83 EC 30 0F B6 41 6A 48 8B D9 24 07 3C 02 75 20";
+constexpr uintptr_t kFnVehicleLook = 0x13c7c40;       // int(CVehicle*): 1 car, 2 bike, 3 helicopter, 4 boat, 5 plane
+constexpr char kSigVehicleLook[] = "48 8B 81 B0 05 00 00 8B 88 CC 00 00 00 81 E1 00 00 00 0F 74";
+
 // Views of the world
 constexpr uintptr_t kFnCalcScreenCoords = 0x1284c60;  // see world.cpp
 constexpr char kSigCalcScreenCoords[] = "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18";
 constexpr uintptr_t kFnLineOfSightClear = 0x1189b50;
 constexpr char kSigLineOfSightClear[] = "48 8B C4 44 88 48 20 44 88 40 18 55 53 56 57";
 
+// The grass of this game (AGTAGrassProxy, one per part of the map): lawns are stored as quads, in patches; those near
+// the camera get their tufts on worker threads.
+constexpr uintptr_t kFnGrassUpdate = 0xb5dfe0;   // void(what the proxy runs with, const FBox& camera, float, bool now)
+constexpr char kSigGrassUpdate[] = "48 8B C4 F3 0F 11 50 18 48 89 48 08 55 56 57 41 54 41 55 48 8D A8 08 FF FF FF";
+// bool(const quad*, const patch*, FVector& point, FVector4& weights): whether the lawn's quad is under the point; it
+// gets its height. Asked for every single tuft; its callers count on rdx, r8 and r9 staying as they are.
+constexpr uintptr_t kFnGrassGround = 0xb551a0;
+constexpr char kSigGrassGround[] = "48 8B C4 53 48 81 EC C0 00 00 00 48 8B 5A 58 4C 8B D9 F3 0F 10 42 54";
+constexpr uintptr_t kGrassEnable = 0x537b8e0;    // int32**: gta.grass.enable; with 0 an update drops what has grown
+constexpr uintptr_t kGrassPatches = 0x98;        // of what a proxy runs with: TArray of kGrassPatchSize
+constexpr uintptr_t kGrassGrown = 0xa8;          // TArray of patch*: those with tufts
+constexpr uintptr_t kGrassBuilding = 0xb8;       // its task, still at work while int32 +0x10 is not 0
+constexpr uintptr_t kGrassPatchSize = 0x60;      // FBox first
+constexpr uintptr_t kGrassPatchFree = 0x4c;      // int32 the game leaves at 0
+
 // Input
 constexpr uintptr_t kKeyStates = 0x5709a40;      // int32 per key: 1 = up, 3 = held, 0 and 2 = the edges
 constexpr uintptr_t kKeyStatesSize = 0x354;
 constexpr uintptr_t kInputDevices = 0x5726100;   // IInputDevice*[2], asked for the UE input actions
+constexpr uintptr_t kInputDevice = 0x5726120;    // int32: which one the player uses
+constexpr uintptr_t kVtDeviceKind = 0x30;        // int(): 0 touch, 1 gamepad, 2 mouse and keyboard
+constexpr uintptr_t kMouseMoved = 0x53e8830;     // float[2], of this frame
+constexpr uintptr_t kWheels[] = {0x5725688, 0x5725690};  // the wheels of the weapons and the radio, null = none yet
+constexpr uintptr_t kWheelShown = 0x178;         // float
+constexpr float kWheelOpen = 0.225f;
 constexpr uintptr_t kFnActionHeld = 0xbe5710;    // bool(int action, float* value)
 
 // Timer

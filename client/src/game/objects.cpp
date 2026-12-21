@@ -444,6 +444,15 @@ int made() {
     return n;
 }
 
+void standing(std::vector<Standing>& out) {
+    out.clear();
+    for (const auto& [id, o] : g_objects) {
+        if (o.handle < 0 || o.moving || !o.placed || o.vehicle != msg::kNobody || o.player != msg::kNobody || o.base != msg::kNobody)
+            continue;
+        if (const uintptr_t object = object_of(o.handle)) out.push_back({id, object});
+    }
+}
+
 uintptr_t find(int id) {
     const auto it = g_objects.find(id);
     return it != g_objects.end() && it->second.handle >= 0 ? object_of(it->second.handle) : 0;

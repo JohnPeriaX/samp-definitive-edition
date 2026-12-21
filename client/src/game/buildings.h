@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "game/ped.h"
 #include "net/bitstream.h"
@@ -19,5 +20,12 @@ bool on_rpc(uint8_t id, net::BitStream in);  // false: not one of ours
 // scripts run, in the world or not: servers send their removals before the spawn. `player`: where the local player
 // is, for the log of what found nothing near him.
 void update(const ped::Vec3* player = nullptr);
+
+// Where something has been taken away, every place once: its model and the matrix it had (right, forward, up, position).
+struct Gone {
+    int model;
+    float matrix[12];
+};
+const std::vector<Gone>& gone();
 
 }  // namespace sampde::buildings

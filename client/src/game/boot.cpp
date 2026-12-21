@@ -13,12 +13,14 @@
 #include "game/bridge.h"
 #include "game/films.h"
 #include "game/gamefiles.h"
+#include "game/grass.h"
 #include "game/limits.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/online.h"
 #include "game/remote.h"
+#include "game/sacamera.h"
 #include "game/singleplayer.h"
 #include "game/vehicles.h"
 #include "hooks.h"
@@ -410,6 +412,8 @@ void install(HMODULE exe, HMODULE self) {
     singleplayer::remove();
     remote::install();
     vehicles::install();
+    grass::install();
+    sacamera::install();
 }
 
 void tick() {

@@ -108,6 +108,11 @@ add_library(samp_client SHARED
   client/src/ui/signtext.cpp
   client/src/game/pakindex.cpp
   client/src/game/buildings.cpp
+  client/src/game/surfaces.cpp
+  client/src/game/grass.cpp
+  client/src/game/grass_stub.asm
+  client/src/game/followcam.cpp
+  client/src/game/sacamera.cpp
   client/src/game/mapactors.cpp
   client/src/game/ue.cpp
   client/src/game/pickups.cpp

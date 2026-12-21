@@ -26,6 +26,7 @@
 #include "game/commands.h"
 #include "game/localplayer.h"
 #include "game/entrances.h"
+#include "game/grass.h"
 #include "game/native.h"
 #include "game/materials.h"
 #include "game/memory.h"
@@ -40,6 +41,7 @@
 #include "game/remote.h"
 #include "game/riders.h"
 #include "game/rotation.h"
+#include "game/sacamera.h"
 #include "game/skins.h"
 #include "game/tags.h"
 #include "game/vehicles.h"
@@ -1066,11 +1068,16 @@ void script_tick() {
         const uintptr_t me = ped::local();
         const ped::Vec3 at = me ? ped::position(me) : ped::Vec3{};
         buildings::update(me ? &at : nullptr);
+        grass::update();
     }
     { perf::Scope t(Part::Pickups); if (g_session) pickups::update(*g_session); }
     { perf::Scope t(Part::Entrances); entrances::update(); }
     { perf::Scope t(Part::Walks); update_walks_and_radar(); }
-    { perf::Scope t(Part::Camera); camera::run(); }
+    {
+        perf::Scope t(Part::Camera);
+        camera::run();
+        sacamera::update();
+    }
     { perf::Scope t(Part::Orders); orders::run(g_spawn == SpawnState::Done); }
     { perf::Scope t(Part::Local); if (g_session) localplayer::update(g_spawn == SpawnState::Done, *g_session); }
     report_hits();

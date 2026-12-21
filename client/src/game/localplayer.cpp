@@ -160,8 +160,8 @@ void passenger_key(uintptr_t me) {
     if (!pressed || ped::vehicle(me) || g_into) return;
     const uintptr_t c = vehicles::nearest(ped::position(me), kPassengerReach);
     if (!c || car::wrecked(c) || car::locked(c)) return;
-    const int seat = riders::free_passenger_seat(c);
-    if (seat > 0) riders::enter(me, c, seat);
+    // As SA-MP (samp.dll a6d5f): no seat is named, and the game takes the free passenger's door nearest to the player.
+    if (riders::free_passenger_seat(c) > 0) riders::enter(me, c, riders::kNearestSeat);
 }
 
 // SA lets go of a ledge on the key that gets out of vehicles (CTaskSimpleClimb::ProcessPed 0x680DC0: GetExitVehicle,
