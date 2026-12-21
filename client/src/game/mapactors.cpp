@@ -8,8 +8,10 @@
 #include <cstring>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
+#include "game/gamefiles.h"
 #include "game/memory.h"
 #include "game/offsets.h"
 #include "game/pool.h"
@@ -30,7 +32,9 @@ constexpr float kBigHalf = 8.0f, kBigReach = 64.0f, kBigUp = 10.0f;
 
 // kPiece: a static mesh component, judged by its own mesh and place. Some of this game's map is not an actor per
 // entity: a piece of a bigger one (Pershing Square's pershingsq2_lan: no actor of its name within 80 m).
-enum Kind : uint8_t { kFree, kOther, kActor, kPiece };
+// kCopies: an instanced static mesh component, one mesh drawn at many places: its copies a removal covers are hidden
+// one by one.
+enum Kind : uint8_t { kFree, kOther, kActor, kPiece, kCopies };
 
 // What a slot of Unreal's object array held at the last look.
 struct Seen {
@@ -53,9 +57,26 @@ std::vector<int> g_big;
 uint32_t g_epoch = 1;
 std::vector<Seen> g_seen;
 uintptr_t g_actor_class = 0, g_mesh_component_class = 0, g_instanced_class = 0;
-std::unordered_map<uintptr_t, bool> g_is_actor;  // by class
-std::unordered_map<uintptr_t, bool> g_is_piece;  // by class
+std::unordered_map<uintptr_t, bool> g_is_actor;      // by class
+std::unordered_map<uintptr_t, uint8_t> g_mesh_kind;  // by class: 0 other, 1 a static mesh component, 2 an instanced one
 bool g_broken = false;
+
+struct alignas(16) Xform {  // FTransform
+    float rotation[4];
+    float translation[4];
+    float scale[4];
+};
+static_assert(sizeof(Xform) == 48);
+// An instanced component's copies are found by place, not kept by index: the game may add and take away copies (the
+// indices move) or show one again. So every so many scans the copies a removal covers are looked for again.
+struct Copies {
+    size_t judged = 0;  // removals looked at
+    std::vector<std::pair<int32_t, int32_t>> removals;  // of its mesh's model: the removal, its copies hidden here
+};
+std::unordered_map<int32_t, Copies> g_copies;  // by the component's slot in the object array
+bool g_copies_broken = false;  // its functions are not as known: copies are left
+uint32_t g_scans = 0;
+constexpr uint32_t kCopiesLookEvery = 10;  // scans
 
 std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -104,17 +125,18 @@ uint32_t hash_of(const std::string& text) {  // FNV-1a, never 0
     return h ? h : 1;
 }
 
-bool is_piece_class(uintptr_t cls) {
-    const auto it = g_is_piece.find(cls);
-    if (it != g_is_piece.end()) return it->second;
-    bool yes = false, instanced = false;
+// 1: a static mesh component, 2: an instanced one (one component draws many copies: hiding it would hide them all).
+uint8_t mesh_kind_of(uintptr_t cls) {
+    const auto it = g_mesh_kind.find(cls);
+    if (it != g_mesh_kind.end()) return it->second;
+    bool mesh = false, instanced = false;
     for (uintptr_t c = cls; c; c = mem::field<uintptr_t>(c, off::kUeSuper)) {
-        yes = yes || c == g_mesh_component_class;
+        mesh = mesh || c == g_mesh_component_class;
         instanced = instanced || (g_instanced_class && c == g_instanced_class);
     }
-    yes = yes && !instanced;  // one component draws many copies there: hiding it would hide them all
-    g_is_piece.emplace(cls, yes);
-    return yes;
+    const uint8_t kind = !mesh ? 0 : instanced ? 2 : 1;
+    g_mesh_kind.emplace(cls, kind);
+    return kind;
 }
 
 bool is_actor_class(uintptr_t cls) {
@@ -284,16 +306,34 @@ void release(Seen& s) {
     s.removal = -1;
 }
 
-void take(Seen& s, uintptr_t object) {
+int32_t slot_of(const Seen& s) { return static_cast<int32_t>(&s - g_seen.data()); }
+
+// A component gone: its hidden copies went with it.
+void forget_copies(int32_t slot) {
+    const auto it = g_copies.find(slot);
+    if (it == g_copies.end()) return;
+    for (const auto& [removal, hidden] : it->second.removals) g_hits[static_cast<size_t>(removal)] -= hidden;
+    g_copies.erase(it);
+}
+
+void drop(Seen& s) {
     release(s);
+    if (s.kind == kCopies) forget_copies(slot_of(s));
     s = Seen{};
+}
+
+void take(Seen& s, uintptr_t object) {
+    drop(s);
     s.object = object;
     s.cls = ue::class_of(object);
     const bool live = !(mem::field<uint32_t>(object, off::kUeObjectFlags) & off::kUeObjectNotLive);
+    const uint8_t mesh = g_mesh_component_class ? mesh_kind_of(s.cls) : 0;
     if (live && is_actor_class(s.cls)) {
         s.kind = kActor;
-    } else if (live && g_mesh_component_class && is_piece_class(s.cls)) {
+    } else if (live && mesh == 1) {
         s.kind = kPiece;  // its mesh is read when judged: it may come after the component
+    } else if (live && mesh == 2) {
+        s.kind = kCopies;
     } else {
         s.kind = kOther;
     }
@@ -363,6 +403,152 @@ void judge_piece(Seen& s, uintptr_t object, const std::unordered_set<uintptr_t>&
     ++r.pieces;
 }
 
+// UInstancedStaticMeshComponent's functions (UE 4.26 layouts, checked once).
+struct alignas(16) TransformCall {  // GetInstanceTransform / UpdateInstanceTransform
+    int32_t index = 0;
+    uint8_t pad[12] = {};
+    Xform xform = {};
+    uint8_t flags[4] = {};  // Get: bWorldSpace, ReturnValue; Update: bWorldSpace, bMarkRenderStateDirty, bTeleport, ReturnValue
+    uint8_t tail[12] = {};
+};
+static_assert(sizeof(TransformCall) == 80);
+struct NearCall {  // GetInstancesOverlappingSphere
+    float centre[3] = {};
+    float radius = 0;
+    uint8_t world = 1;
+    uint8_t pad[7] = {};
+    ue::Array<int32_t> out;
+};
+static_assert(sizeof(NearCall) == 40);
+
+bool copies_known(uintptr_t component) {
+    static int known = -1;
+    if (known < 0) {
+        known = ue::params_size(component, "GetInstanceTransform") == sizeof(TransformCall) &&
+                ue::params_size(component, "UpdateInstanceTransform") == sizeof(TransformCall) &&
+                ue::params_size(component, "GetInstancesOverlappingSphere") == sizeof(NearCall);
+        if (!known) SLOG("buildings: instanced meshes have other functions here: their copies are left");
+    }
+    return known == 1;
+}
+
+bool transform_of(uintptr_t component, int32_t index, bool world, Xform& out) {
+    TransformCall c;
+    c.index = index;
+    c.flags[0] = world;
+    if (!ue::call(component, "GetInstanceTransform", &c, sizeof(c)) || !c.flags[1]) return false;
+    out = c.xform;
+    return true;
+}
+
+bool set_transform(uintptr_t component, int32_t index, const Xform& local) {
+    TransformCall c;
+    c.index = index;
+    c.xform = local;
+    c.flags[1] = 1;  // the render state
+    c.flags[2] = 1;  // teleport
+    return ue::call(component, "UpdateInstanceTransform", &c, sizeof(c)) && c.flags[3];
+}
+
+// A component's bounds in SA's metres (KismetSystemLibrary::GetComponentBounds): centre and the sphere's radius.
+bool sphere_of(uintptr_t component, float centre[3], float* radius) {
+    static uintptr_t library = 0;
+    static int known = -1;
+    if (known < 0) {
+        library = ue::default_object("KismetSystemLibrary");
+        known = library && ue::params_size(library, "GetComponentBounds") == 40;
+    }
+    if (known != 1) return false;
+    struct {
+        uintptr_t component;
+        float origin[3], extent[3], radius;
+        uint32_t pad;
+    } p{component, {}, {}, 0, 0};
+    static_assert(sizeof(p) == 40);
+    if (!ue::call(library, "GetComponentBounds", &p, sizeof(p)) || !(p.radius > 0)) return false;
+    centre[0] = p.origin[0] / 100.0f;
+    centre[1] = -p.origin[1] / 100.0f;
+    centre[2] = p.origin[2] / 100.0f;
+    *radius = p.radius / 100.0f;
+    return true;
+}
+
+// The copies of a component within the removal's reach (as close as an actor would be, or straight above or below)
+// hidden: how many are hidden now.
+int hide_copies_near(uintptr_t component, int32_t removal, Result& r) {
+    const Removal& m = g_removals[static_cast<size_t>(removal)];
+    NearCall q;
+    q.centre[0] = m.at.x * 100.0f;
+    q.centre[1] = -m.at.y * 100.0f;
+    q.centre[2] = m.at.z * 100.0f;
+    q.radius = (m.radius + kRepivotUp) * 100.0f;
+    if (!ue::call(component, "GetInstancesOverlappingSphere", &q, sizeof(q))) return 0;
+    int hidden = 0;
+    for (int32_t n = 0; n < q.out.count; ++n) {
+        const int32_t index = q.out.data[n];
+        Xform world, local;
+        if (!transform_of(component, index, true, world)) continue;
+        const float dx = world.translation[0] / 100.0f - m.at.x, dy = -world.translation[1] / 100.0f - m.at.y,
+                    dz = world.translation[2] / 100.0f - m.at.z;
+        const float flat = std::sqrt(dx * dx + dy * dy);
+        if (std::sqrt(flat * flat + dz * dz) > m.radius + kSlack &&
+            (flat > m.radius + kRepivotFlat || std::fabs(dz) > m.radius + kRepivotUp))
+            continue;
+        if (!transform_of(component, index, false, local)) continue;
+        if (local.scale[0] == 0 && local.scale[1] == 0 && local.scale[2] == 0) {
+            ++hidden;  // by us before
+            continue;
+        }
+        // Scale 0 where it stands: the cluster tree takes it as it is, and the copy's own collision goes (UE's
+        // instanced components drop a copy's body at scale 0).
+        Xform none = local;
+        none.scale[0] = none.scale[1] = none.scale[2] = 0;
+        if (!set_transform(component, index, none)) continue;
+        ++hidden;
+        ++r.new_copies;
+    }
+    gamefiles::free_memory(q.out.data);
+    return hidden;
+}
+
+// An instanced component: its copies against the removals of its mesh's model.
+void judge_copies(Seen& s, uintptr_t object, Result& r) {
+    if (ue::class_of(object) != s.cls) {
+        take(s, object);
+        if (s.kind != kCopies) return;
+    }
+    if (g_copies_broken) return;
+    if (!s.mesh) {
+        const uintptr_t mesh = mem::field<uintptr_t>(object, off::kUeStaticMesh);
+        if (!mesh) return;
+        s.mesh = hash_of(without_prefix(lower(ue::name_of(mesh))));
+    }
+    if (!g_names.count(s.mesh)) return;
+    const int32_t slot = slot_of(s);
+    Copies& c = g_copies[slot];
+    const bool fresh = c.judged < g_removals.size();
+    for (size_t i = c.judged; i < g_removals.size(); ++i)  // a removal of any model: actors of the map only
+        if (g_name_hashes[i] == s.mesh) c.removals.emplace_back(static_cast<int32_t>(i), 0);
+    c.judged = g_removals.size();
+    if (fresh || (g_scans + static_cast<uint32_t>(slot)) % kCopiesLookEvery == 0) {
+        if (!copies_known(object)) {
+            g_copies_broken = true;
+            return;
+        }
+        float centre[3] = {}, reach = 0;
+        const bool bounded = sphere_of(object, centre, &reach);
+        for (auto& [removal, hidden] : c.removals) {
+            // Its copies are within its bounds: a removal away from them covers none (unless it did before).
+            const Removal& m = g_removals[static_cast<size_t>(removal)];
+            if (bounded && !hidden && distance(centre, m.at) > reach + m.radius + kRepivotUp) continue;
+            const int now = hide_copies_near(object, removal, r);
+            g_hits[static_cast<size_t>(removal)] += now - hidden;
+            hidden = now;
+        }
+    }
+    for (const auto& [removal, hidden] : c.removals) r.copies += hidden;
+}
+
 void scan_inner(Result& r) {
     if (!prepare()) return;
     const uintptr_t chunks = mem::at<uintptr_t>(off::kUeObjects);
@@ -370,6 +556,7 @@ void scan_inner(Result& r) {
     if (!chunks || count <= 0) return;
     r.ran = true;
     if (g_seen.size() < static_cast<size_t>(count)) g_seen.resize(count);
+    ++g_scans;
     std::unordered_set<uintptr_t> protect;
     collect_protected(protect);
     for (int32_t i = 0; i < count; ++i) {
@@ -381,15 +568,16 @@ void scan_inner(Result& r) {
             if (!(mem::field<uint32_t>(item, off::kUeItemFlags) & off::kUeItemDying)) object = mem::field<uintptr_t>(item, 0);
         }
         if (!object) {
-            if (s.kind != kFree) {
-                release(s);
-                s = Seen{};
-            }
+            if (s.kind != kFree) drop(s);
             continue;
         }
         if (s.object != object) take(s, object);
         if (s.kind == kPiece) {
             judge_piece(s, object, protect, r);
+            continue;
+        }
+        if (s.kind == kCopies) {
+            judge_copies(s, object, r);
             continue;
         }
         if (s.kind != kActor) continue;
@@ -486,6 +674,54 @@ void describe_inner(size_t removal, float range) {
         ++pieces;
     }
     if (!pieces) SLOG("buildings:   no piece with its mesh within 200 m");
+    // Then any mesh component with its mesh, however far and whoever has it (this game may keep it far from SA's
+    // place, as an actor's root, or not in an actor at all).
+    if (!pieces) {
+        int elsewhere = 0;
+        for (const Seen& s : g_seen) {
+            if ((s.kind != kOther && s.kind != kPiece && s.kind != kCopies) || s.mesh != mesh || elsewhere >= 3 ||
+                ue::class_of(s.object) != s.cls)
+                continue;
+            const float* t = reinterpret_cast<const float*>(s.object + off::kUeComponentToWorld + off::kUeTranslation);
+            const float at[3] = {t[0] / 100.0f, -t[1] / 100.0f, t[2] / 100.0f};
+            const uintptr_t owner = ue::outer_of(s.object);
+            const bool actor = owner && is_actor_class(ue::class_of(owner));
+            const bool root = actor && mem::field<uintptr_t>(owner, off::kUeRootComponent) == s.object;
+            float c[3] = {}, radius = 0;
+            const bool bounded = sphere_of(s.object, c, &radius);
+            SLOG("buildings:   one with its mesh %.0f m away: %s '%s' at %.2f %.2f %.2f%s, bounds %s%.1f %.1f %.1f r %.1f; "
+                 "of %s '%s'%s",
+                 distance(at, m.at), ue::name_of(s.cls).c_str(), ue::name_of(s.object).c_str(), at[0], at[1], at[2],
+                 s.kind == kCopies ? " (instanced)" : "", bounded ? "" : "(none) ", c[0], c[1], c[2], radius,
+                 owner ? ue::name_of(ue::class_of(owner)).c_str() : "-", owner ? ue::name_of(owner).c_str() : "-",
+                 root ? ", its root" : actor ? "" : ", not an actor");
+            ++elsewhere;
+        }
+        if (!elsewhere) SLOG("buildings:   no mesh component with its mesh at all now");
+    }
+    // Instanced meshes with copies there, whatever their mesh: what this game draws in that place.
+    int told_copies = 0, asked = 0;
+    for (const Seen& s : g_seen) {
+        if (s.kind != kCopies || told_copies >= 4 || asked >= 4000 || g_copies_broken || !copies_known(s.object)) continue;
+        ++asked;
+        NearCall q;
+        q.centre[0] = m.at.x * 100.0f;
+        q.centre[1] = -m.at.y * 100.0f;
+        q.centre[2] = m.at.z * 100.0f;
+        q.radius = (m.radius + kRepivotUp) * 100.0f;
+        if (!ue::call(s.object, "GetInstancesOverlappingSphere", &q, sizeof(q))) continue;
+        const int32_t count = q.out.count;
+        gamefiles::free_memory(q.out.data);
+        if (count <= 0) continue;
+        const uintptr_t drawn = mem::field<uintptr_t>(s.object, off::kUeStaticMesh);
+        const uintptr_t owner = ue::outer_of(s.object);
+        SLOG("buildings:   %d copies of instanced %s within %.0f m: %s '%s' of %s '%s'", count,
+             drawn ? ue::name_of(drawn).c_str() : "-", m.radius + kRepivotUp, ue::name_of(s.cls).c_str(),
+             ue::name_of(s.object).c_str(), owner ? ue::name_of(ue::class_of(owner)).c_str() : "-",
+             owner ? ue::name_of(owner).c_str() : "-");
+        ++told_copies;
+    }
+    if (!told_copies && !g_copies_broken) SLOG("buildings:   no instanced copies within %.0f m", m.radius + kRepivotUp);
 }
 
 bool guarded_describe(size_t removal, float range) {

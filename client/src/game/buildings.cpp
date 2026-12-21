@@ -236,12 +236,13 @@ void report() {
 void hide_actors(ULONGLONG now, const ped::Vec3* player) {
     const mapactors::Result r = mapactors::scan();
     if (!r.ran) return;
-    if (r.new_ones > 0 || r.shown_again > 0 || r.new_pieces > 0 || r.pieces_back > 0) {
+    if (r.new_ones > 0 || r.shown_again > 0 || r.new_pieces > 0 || r.pieces_back > 0 || r.new_copies > 0) {
         int covering = 0;
         for (size_t i = 0; i < g_all.size(); ++i) covering += mapactors::covers(i) > 0;
         SLOG("buildings: %d actors of the map hidden, %d new, %d shown again; %d pieces of bigger ones, %d new, %d shown "
-             "again (%d of %zu removals cover some)",
-             r.hidden, r.new_ones, r.shown_again, r.pieces, r.new_pieces, r.pieces_back, covering, g_all.size());
+             "again; %d copies of instanced meshes, %d new (%d of %zu removals cover some)",
+             r.hidden, r.new_ones, r.shown_again, r.pieces, r.new_pieces, r.pieces_back, r.copies, r.new_copies, covering,
+             g_all.size());
     }
     // What the map calls the things near the player that the removals did not find, for the next version.
     if (!player || now - g_near_at < kNearEveryMs) return;

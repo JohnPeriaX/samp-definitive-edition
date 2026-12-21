@@ -357,17 +357,20 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
 }
 
 void tell(const char* what, int model, int index, int slot, const Look& look, const std::string& how, Done done) {
-    static std::set<std::string> told;  // a server puts the same one on dozens of objects
-    if (told.size() >= 200 ||
-        !told.insert(std::to_string(model) + "|" + std::to_string(slot) + "|" + (look.text ? "text" : look.txd + ":" + look.texture) +
-                     (done == Done::yes ? "" : "|failed")).second)
+    // A server puts the same one on dozens of objects. The others have their own room: done ones fill theirs early.
+    static std::set<std::string> told_done, told_failed;
+    std::set<std::string>& told = done == Done::yes ? told_done : told_failed;
+    if (told.size() >= (done == Done::yes ? 200u : 100u) ||
+        !told.insert(std::to_string(model) + "|" + std::to_string(slot) + "|" + (look.text ? "text" : look.txd + ":" + look.texture))
+             .second)
         return;
+    const char* result = done == Done::yes ? "done" : done == Done::later ? "its picture is still being read" : "failed";
     if (look.text)
         SLOG("materials: %s %d material %d -> slot %d: text size %u, %zu letters: %s", what, model, index, slot, look.text->size,
-             look.text->text.size(), done == Done::yes ? "done" : "failed");
+             look.text->text.size(), result);
     else
         SLOG("materials: %s %d material %d -> slot %d: %s:%s -> %s, colour %08X: %s", what, model, index, slot, look.txd.c_str(),
-             look.texture.c_str(), how.c_str(), look.colour, done == Done::yes ? "done" : "failed");
+             look.texture.c_str(), how.c_str(), look.colour, result);
 }
 
 struct Job {
