@@ -490,8 +490,9 @@ bool material_textures(const uint8_t* d, size_t size, std::vector<std::vector<st
     return !out.empty();
 }
 
-bool parse_clump(const uint8_t* d, size_t size, bool vehicle, FindTexture find, void* context, Model& out,
+bool parse_clump(const uint8_t* d, size_t size, Shape shape, FindTexture find, void* context, Model& out,
                  std::string& why) {
+    const bool vehicle = shape == Shape::vehicle, atomic = shape == Shape::atomic;
     Chunk clump;
     if (!find_clump(d, size, clump)) {
         why = "not a clump";
@@ -577,11 +578,20 @@ bool parse_clump(const uint8_t* d, size_t size, bool vehicle, FindTexture find, 
     std::vector<int> wheel_dummies;
     for (size_t i = 0; i < frames.size(); ++i)
         if (vehicle && is_wheel_dummy(frames[i].name)) wheel_dummies.push_back(static_cast<int>(i));
+    bool kept = false;  // an object's one atomic
     for (const Atomic& a : atomics) {
         if (a.frame < 0 || a.frame >= static_cast<int>(frames.size()) || a.geometry < 0 ||
             a.geometry >= static_cast<int>(geometries.size()) || geometries[a.geometry].positions.empty())
             continue;
         const Frame& f = frames[static_cast<size_t>(a.frame)];
+        if (atomic) {
+            // bar_barrier16: its _l0 and _dam atomics stand on frames turned 90 degrees and 1.8 m aside; the game
+            // draws the first as it is and the second only when it is broken.
+            if (kept || ends_with(trimmed(f.name), "_dam")) continue;
+            kept = true;
+            placed.push_back({a.geometry, Matrix{}});
+            continue;
+        }
         if (vehicle && (ends_with(f.name, "_dam") || ends_with(f.name, "_vlo") || f.name.rfind("extra", 0) == 0)) continue;
         const bool wheel = vehicle && !wheel_dummies.empty() && (f.name == "wheel" || is_wheel_dummy(f.name));
         if (!wheel) {
@@ -601,7 +611,7 @@ bool parse_clump(const uint8_t* d, size_t size, bool vehicle, FindTexture find, 
     }
 
     Matrix stand;
-    if (!vehicle && upright(frames, stand))
+    if (shape == Shape::clump && upright(frames, stand))
         for (Placed& p : placed) p.matrix = compose(stand, p.matrix);
 
     std::map<std::string, int> texture_index;
@@ -690,6 +700,7 @@ struct Library::Impl {
     struct Def {
         std::string dff, txd;  // lower case
         bool vehicle = false;
+        bool atomic = false;  // objs / tobj: CAtomicModelInfo
         float distance = 0;
         uint32_t flags = 0;
     };
@@ -836,6 +847,7 @@ struct Library::Impl {
             def.dff = fields[1];
             def.txd = fields[2];
             def.vehicle = section == "cars";
+            def.atomic = section == "objs" || section == "tobj";
             if ((section == "objs" || section == "tobj") && fields.size() >= 5) {  // id, dff, txd, distance(s), flags
                 const size_t last = section == "tobj" ? fields.size() - 3 : fields.size() - 1;  // then the hours
                 def.distance = strtof(fields[3].c_str(), nullptr);
@@ -1096,7 +1108,8 @@ bool Library::load(int id, Model& out, std::string& why) {
     out = Model{};
     out.id = id;
     out.name = def->second.dff;
-    if (!parse_clump(dff.data(), dff.size(), def->second.vehicle, &Impl::find, &m, out, why)) return false;
+    const Shape shape = def->second.vehicle ? Shape::vehicle : def->second.atomic ? Shape::atomic : Shape::clump;
+    if (!parse_clump(dff.data(), dff.size(), shape, &Impl::find, &m, out, why)) return false;
     out.txd = def->second.txd;
     for (const txd::Image& image : out.textures) {
         std::string from = out.txd;

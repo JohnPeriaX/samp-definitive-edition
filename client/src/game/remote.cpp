@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <set>
 #include <string>
 #include <cstring>
@@ -454,11 +455,23 @@ struct AsPlayers {
         flag = field<uint8_t>(vehicle, off::kHeliFlags) & 8;
         const bool player_status = state == 0 || state == 3 || state == 8;
         const bool change = state != off::kStatusWrecked && (!player_status || flag);
-        static std::set<uintptr_t> told;  // once a helicopter: what the game had made of it
-        if (told.size() < 64 && told.insert(vehicle).second)
-            SLOG("remote: helicopter %d of a player: status %d, flag %d, engine %d, rotor %.3f%s", vehicles::id_of(vehicle),
-                 state, flag ? 1 : 0, car::engine(vehicle) ? 1 : 0, field<float>(vehicle, off::kHeliRotorSpeed),
+        // What the game had made of a helicopter: at first sight, 3 s and 10 s after (has its rotor come up to speed?).
+        struct Told {
+            ULONGLONG first;
+            int times;
+        };
+        static std::map<uintptr_t, Told> told;
+        const ULONGLONG now = GetTickCount64();
+        auto it = told.find(vehicle);
+        if (it == told.end() && told.size() < 64) it = told.emplace(vehicle, Told{now, 0}).first;
+        if (it != told.end() && it->second.times < 3 &&
+            now - it->second.first >= (it->second.times == 0 ? 0u : it->second.times == 1 ? 3000u : 10000u)) {
+            SLOG("remote: helicopter %d of a player%s: status %d, flag %d, engine %d, rotor %.3f%s", vehicles::id_of(vehicle),
+                 it->second.times == 0 ? "" : it->second.times == 1 ? " 3 s after" : " 10 s after", state, flag ? 1 : 0,
+                 car::engine(vehicle) ? 1 : 0, field<float>(vehicle, off::kHeliRotorSpeed),
                  change ? ": a player's while it is driven" : "");
+            ++it->second.times;
+        }
         if (!change) return;
         field<uint8_t>(vehicle, off::kHeliFlags) &= static_cast<uint8_t>(~8);
         if (player_status) return;

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <ctime>
 #include <string>
 
 #include "log.h"
@@ -36,6 +37,9 @@ const char kDefaultIni[] =
     "fast_start_ms=300\r\n"
     "; 1 = show the SA-MP style loading screen until the world is ready\r\n"
     "loading_screen=1\r\n"
+    "; launcher = online only when the launcher starts the game for a server (as SA-MP), the game\r\n"
+    "; started by itself is the plain game; always = online whatever starts it\r\n"
+    "online=launcher\r\n"
     "\r\n"
     "[game]\r\n"
     "; 1 = open the pause menu when the window loses focus, like the original game\r\n"
@@ -85,6 +89,39 @@ std::wstring command_line_value(const wchar_t* key) {
     return line.substr(begin, end == std::wstring::npos ? std::wstring::npos : end - begin);
 }
 
+constexpr long long kTicketSeconds = 300;  // the game may start through Steam and its launcher first
+
+std::wstring ticket_path() {
+    wchar_t local[MAX_PATH] = {};
+    const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+    if (!n || n >= MAX_PATH) return {};
+    return std::wstring(local) + L"\\samp-de\\launch.ini";
+}
+
+// The launcher's ticket, read and deleted. False: none, or too old.
+bool take_ticket(Config& c) {
+    const std::wstring path = ticket_path();
+    if (path.empty() || GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
+    const wchar_t* p = path.c_str();
+    const std::string host = read_string(p, L"launch", L"host", "");
+    wchar_t when[32] = {};
+    GetPrivateProfileStringW(L"launch", L"time", L"0", when, 32, p);
+    const long long time = _wtoi64(when);
+    Config got = c;
+    got.port = read_int(p, L"launch", L"port", 7777);
+    got.name = read_string(p, L"launch", L"name", c.name);
+    got.password = read_string(p, L"launch", L"password", "");
+    DeleteFileW(p);  // once: the next start of the game by itself is the plain game
+    const long long age = static_cast<long long>(std::time(nullptr)) - time;
+    if (host.empty() || age < -60 || age > kTicketSeconds) {
+        SLOG("config: a launch ticket %lld s old%s, not taken", age, host.empty() ? " without a server" : "");
+        return false;
+    }
+    got.host = host;
+    c = got;
+    return true;
+}
+
 }  // namespace
 
 void load_config(const std::wstring& dir, int instance) {
@@ -121,6 +158,18 @@ void load_config(const std::wstring& dir, int instance) {
 
     settings::load(path);
 
+    const bool always = read_string(p, L"boot", L"online", "launcher") == "always";
+    if (take_ticket(c)) {
+        c.online = true;
+        c.launched_by = "launcher";
+    } else if (!command_line_value(L"samp-host").empty()) {
+        c.online = true;
+        c.launched_by = "command line";
+    } else if (always) {
+        c.online = true;
+        c.launched_by = "ini";
+    }
+
     if (const std::wstring v = command_line_value(L"samp-host"); !v.empty()) c.host = log::utf8(v.c_str());
     if (const std::wstring v = command_line_value(L"samp-port"); !v.empty()) c.port = _wtoi(v.c_str());
     if (const std::wstring v = command_line_value(L"samp-password"); !v.empty()) c.password = log::utf8(v.c_str());
@@ -134,6 +183,7 @@ void load_config(const std::wstring& dir, int instance) {
 
     SLOG("config: server=%s:%d name=%s skip_intro=%d autostart=%d fallback_ms=%d fast_start_ms=%d", c.host.c_str(),
          c.port, c.name.c_str(), c.skip_intro, c.autostart, c.autostart_fallback_ms, c.fast_start_ms);
+    SLOG("config: %s", c.online ? ("online, started by the " + c.launched_by).c_str() : "offline: the plain game");
 }
 
 const Config& config() { return g_config; }

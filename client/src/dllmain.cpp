@@ -94,6 +94,10 @@ void on_attach(HMODULE self) {
     }
 
     g_exe = GetModuleHandleW(nullptr);
+    if (!sampde::config().online) {
+        SLOG("main: not started for a server (no launcher): the plain game, only the version.dll proxy is active");
+        return;
+    }
     if (!sampde::boot::is_supported_exe(g_exe)) {
         SLOG("main: unsupported game build, only the version.dll proxy is active");
         return;

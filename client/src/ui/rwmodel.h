@@ -69,10 +69,16 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+// What the game makes of a .dff: a clump with its frames (peds, weapons, animated objects), the one atomic of an
+// object's model (IDE objs/tobj), or a vehicle.
+enum class Shape : uint8_t { clump, atomic, vehicle };
+
 // A clump out of a .dff, with the textures it names looked up by name (lower case). Vehicles leave out their
-// damaged and far versions and get their wheel at every wheel dummy. False: not a clump this reads.
+// damaged and far versions and get their wheel at every wheel dummy. An object's model is its first atomic that is
+// not the damaged one, where its frame is or not: SA gives it a frame of its own (CFileLoader::SetRelatedModelInfoCB).
+// False: not a clump this reads.
 using FindTexture = const txd::Image* (*)(void* context, const std::string& name);
-bool parse_clump(const uint8_t* data, size_t size, bool vehicle, FindTexture find, void* context, Model& out,
+bool parse_clump(const uint8_t* data, size_t size, Shape shape, FindTexture find, void* context, Model& out,
                  std::string& why);
 
 // The entries of a collision file ("COL3" after "COL3") by their names, lower case; the first of a name counts. Only

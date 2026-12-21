@@ -30,11 +30,19 @@ struct Config {
 
     // [debug]
     bool debug_log = true;             // samp-de.debug.log: what the client does in detail, network figures
+
+    // As SA-MP: the game goes online only when a launcher started it for a server (its launch ticket, or the
+    // -samp-host= command line); started by itself (its exe, Steam) it is the plain game.
+    bool online = false;
+    std::string launched_by;  // "launcher", "command line", "ini"; empty: offline
 };
 
 // Reads <dir>\samp-de.ini, writing a default file first if there is none. The command line may override the
 // server settings: -samp-name=, -samp-host=, -samp-port=, -samp-password=. Without -samp-name= the second copy
 // of the game on this PC (instance 2) plays as <name>_2, and so on.
+// A launcher's ticket (%LOCALAPPDATA%\samp-de\launch.ini, [launch] time= host= port= name= password=, at most
+// kTicketSeconds old) puts the game online with its server; it is read once and deleted, so the next start of the
+// game by itself is the plain game again. [boot] online=always in the ini: online whatever started it.
 void load_config(const std::wstring& dir, int instance = 1);
 const Config& config();
 
