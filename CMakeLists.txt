@@ -72,6 +72,7 @@ add_library(samp_client SHARED
   client/src/settings.cpp
   client/src/userfiles.cpp
   client/src/worldmod.cpp
+  client/src/gamepak.cpp
   client/src/input.cpp
   client/src/game/bones.cpp
   client/src/game/boot.cpp
@@ -141,6 +142,8 @@ add_library(samp_client SHARED
   client/src/ui/sprites.cpp
   client/src/ui/classic.cpp
   client/src/ui/utexture.cpp
+  client/src/ui/upackage.cpp
+  client/src/ui/umodel.cpp
   client/src/ui/textdraws.cpp
   client/src/ui/textfield.cpp
   client/src/ui/text.cpp

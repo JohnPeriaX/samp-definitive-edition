@@ -23,7 +23,6 @@
 #include "game/pakindex.h"
 #include "game/pictures.h"
 #include "game/sampmodels.h"
-#include "game/samptextures.h"
 #include "game/ue.h"
 #include "log.h"
 #include "ui/rwmodel.h"
@@ -265,14 +264,8 @@ Look look_of(const msg::ObjectMaterial& m) {
 // This game's material for the look, empty where SA-MP's own picture has to do.
 std::string own_path(const Look& look) {
     if (look.text || look.texture.empty()) return {};
-    const std::string ours = pakindex::our_material(look.txd, look.texture);
-    if (!ours.empty()) return pakindex::object_path(ours);
-    if (pictures::is_samps(look.txd)) {
-        const std::string pair = look.txd + ":" + look.texture;
-        for (const char* other : kSampsOwnPictures)
-            if (pair == other) return {};
-    }
-    return material_path(look.txd, look.texture);
+    const std::string path = pakindex::material_for(look.txd, look.texture, pictures::is_samps(look.txd));
+    return path.empty() ? path : pakindex::object_path(path);
 }
 
 pictures::State picture_of(const Look& look, std::shared_ptr<const pictures::Picture>& out) {

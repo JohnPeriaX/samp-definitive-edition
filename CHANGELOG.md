@@ -3,6 +3,12 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.67](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.67) - 2026-12-22
+
+- **Skins, vehicles, weapons and things in servers' menus are the Definitive Edition's own.** Their pictures came from the files of the original game. Now they show the models of this game with its materials, light, paint, glass, wheels, hats and glasses, and the original game is not needed for them.
+- **They have the size and the place SA-MP gives them.** The rules come from SA-MP itself, so a menu made for SA-MP fits here too. All of the almost 10 000 things of the map were compared with the original's.
+- **SA-MP's own things** (helmets, radios, glasses, tubes and the like) are shown with the materials and the light of the Definitive Edition too.
+
 ## [0.66](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.66) - 2026-12-22
 
 - **Servers' interiors have light.** In 0.65 they were black: for a room without a light of its own the game has one that it cannot draw. The client now gives such rooms an even white light, so textures are about as bright as in SA-MP.

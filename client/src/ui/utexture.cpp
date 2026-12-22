@@ -1,5 +1,6 @@
 #include "ui/utexture.h"
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -74,16 +75,27 @@ bool format_of(const std::string& pf, txd::Format& out, int& bytes_per_block, in
     if (pf == "PF_DXT1") out = txd::Format::BC1, bytes_per_block = 8;
     else if (pf == "PF_DXT3") out = txd::Format::BC2, bytes_per_block = 16;
     else if (pf == "PF_DXT5") out = txd::Format::BC3, bytes_per_block = 16;
+    else if (pf == "PF_BC5") out = txd::Format::BC5, bytes_per_block = 16;
     else if (pf == "PF_B8G8R8A8") out = txd::Format::BGRA8, bytes_per_block = 4, block = 1;
     else if (pf == "PF_G8") out = txd::Format::BGRA8, bytes_per_block = 1, block = 1;  // widened below
     else return false;
     return true;
 }
 
-}  // namespace
+struct Level {
+    int width = 0, height = 0;
+    uint64_t at = 0, size = 0;
+    bool bulk = false;  // `at` is in the .ubulk, not in the .uexp
+};
 
-bool parse(const uint8_t* uasset, size_t uasset_size, const uint8_t* uexp, size_t uexp_size, const uint8_t* ubulk,
-           size_t ubulk_size, txd::Image& out, std::string& why) {
+struct Texture {
+    std::string pf;
+    txd::Format format = txd::Format::BGRA8;
+    int bytes_per_block = 0, block = 4;
+    std::vector<Level> levels;  // those the files have, the largest first
+};
+
+bool find_levels(const uint8_t* uasset, size_t uasset_size, const uint8_t* uexp, size_t uexp_size, Texture& out, std::string& why) {
     std::vector<std::string> names;
     if (!uasset || !uexp || !names_of(uasset, uasset_size, names)) {
         why = "not a package";
@@ -97,10 +109,10 @@ bool parse(const uint8_t* uasset, size_t uasset_size, const uint8_t* uexp, size_
         if (len < 6 || len > 32 || at + 4 + static_cast<size_t>(len) > uexp_size) continue;
         const char* s = reinterpret_cast<const char*>(uexp + at + 4);
         if (std::memcmp(s, "PF_", 3) != 0 || s[len - 1] != 0) continue;
-        const std::string pf(s, static_cast<size_t>(len) - 1);
+        out.pf.assign(s, static_cast<size_t>(len) - 1);
         int32_t name_index;
         std::memcpy(&name_index, uexp + at - 28, 4);
-        if (name_index < 0 || static_cast<size_t>(name_index) >= names.size() || names[name_index] != pf) continue;
+        if (name_index < 0 || static_cast<size_t>(name_index) >= names.size() || names[name_index] != out.pf) continue;
         Reader r{uexp, uexp_size, at - 12};
         const int32_t width = r.get<int32_t>(), height = r.get<int32_t>();
         const uint32_t packed = r.get<uint32_t>();
@@ -108,10 +120,8 @@ bool parse(const uint8_t* uasset, size_t uasset_size, const uint8_t* uexp, size_
         if (packed & (1u << 30)) r.at += 8;  // FOptTexturePlatformData
         r.get<int32_t>();                     // first mip to serialize
         const int32_t mips = r.get<int32_t>();
-        txd::Format format;
-        int bytes_per_block = 0, block = 4;
-        if (!format_of(pf, format, bytes_per_block, block)) {
-            why = pf + " is not read here";
+        if (!format_of(out.pf, out.format, out.bytes_per_block, out.block)) {
+            why = out.pf + " is not read here";
             return false;
         }
         if (width <= 0 || height <= 0 || mips <= 0 || mips > 16 || (packed & 0x3FFFFFFF) != 1) {
@@ -124,44 +134,97 @@ bool parse(const uint8_t* uasset, size_t uasset_size, const uint8_t* uexp, size_
             const int64_t count = flags & kSize64 ? r.get<int64_t>() : r.get<int32_t>();
             const int64_t on_disk = flags & kSize64 ? r.get<int64_t>() : r.get<int32_t>();
             const int64_t offset = r.get<int64_t>();
-            const uint8_t* payload = nullptr;
+            Level level;
+            bool there = false;
             if (!(flags & (kUnused | kOptional | kCompressed)) && count > 0 && on_disk == count) {
+                level.size = static_cast<uint64_t>(count);
                 if (flags & kSeparateFile) {
-                    if (ubulk && offset >= 0 && static_cast<uint64_t>(offset + count) <= ubulk_size) payload = ubulk + offset;
+                    level.bulk = true;
+                    level.at = static_cast<uint64_t>(offset);
+                    there = offset >= 0;
                 } else if (!(flags & kPayloadAtEnd)) {
-                    if (r.has(static_cast<size_t>(count))) payload = uexp + r.at;
+                    level.at = r.at;
+                    there = r.has(static_cast<size_t>(count));
                     r.at += static_cast<size_t>(count);
                 }
             }
-            const int32_t w = r.get<int32_t>(), h = r.get<int32_t>();
+            level.width = r.get<int32_t>();
+            level.height = r.get<int32_t>();
             r.get<int32_t>();  // depth
-            if (!payload || w <= 0 || h <= 0) continue;
-            const size_t blocks_x = (static_cast<size_t>(w) + block - 1) / block,
-                         blocks_y = (static_cast<size_t>(h) + block - 1) / block;
-            if (blocks_x * blocks_y * bytes_per_block != static_cast<size_t>(count)) continue;
-            out = txd::Image{};
-            out.format = format;
-            out.width = w;
-            out.height = h;
-            if (pf == "PF_G8") {
-                out.pitch = static_cast<uint32_t>(w) * 4;
-                out.data.resize(static_cast<size_t>(w) * h * 4);
-                for (size_t i = 0; i < static_cast<size_t>(w) * h; ++i) {
-                    out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = payload[i];
-                    out.data[i * 4 + 3] = 255;
-                }
-            } else {
-                out.pitch = static_cast<uint32_t>(blocks_x * bytes_per_block);
-                out.data.assign(payload, payload + count);
-            }
-            out.alpha = format != txd::Format::BC1;
-            return true;
+            if (!there || !r.ok || level.width <= 0 || level.height <= 0) continue;
+            const uint64_t block = static_cast<uint64_t>(out.block), x = (static_cast<uint64_t>(level.width) + block - 1) / block,
+                           y = (static_cast<uint64_t>(level.height) + block - 1) / block;
+            if (x * y * static_cast<uint64_t>(out.bytes_per_block) == level.size) out.levels.push_back(level);
         }
-        why = "no level of it is in these files";
-        return false;
+        if (out.levels.empty()) why = "no level of it is in these files";
+        return !out.levels.empty();
     }
     why = "no pixel format found";
     return false;
+}
+
+void fill(const Texture& t, const Level& level, const uint8_t* payload, txd::Image& out) {
+    out = txd::Image{};
+    out.format = t.format;
+    out.width = level.width;
+    out.height = level.height;
+    if (t.pf == "PF_G8") {
+        out.pitch = static_cast<uint32_t>(level.width) * 4;
+        out.data.resize(static_cast<size_t>(level.size) * 4);
+        for (size_t i = 0; i < static_cast<size_t>(level.size); ++i) {
+            out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = payload[i];
+            out.data[i * 4 + 3] = 255;
+        }
+    } else {
+        out.pitch = static_cast<uint32_t>((level.width + t.block - 1) / t.block * t.bytes_per_block);
+        out.data.assign(payload, payload + level.size);
+    }
+    out.alpha = t.format != txd::Format::BC1;
+}
+
+}  // namespace
+
+bool parse(const uint8_t* uasset, size_t uasset_size, const uint8_t* uexp, size_t uexp_size, const uint8_t* ubulk,
+           size_t ubulk_size, txd::Image& out, std::string& why) {
+    Texture t;
+    if (!find_levels(uasset, uasset_size, uexp, uexp_size, t, why)) return false;
+    if (t.format == txd::Format::BC5) {
+        why = t.pf + " is no picture";
+        return false;
+    }
+    for (const Level& level : t.levels) {
+        if (level.bulk && (!ubulk || level.at > ubulk_size || level.size > ubulk_size - level.at)) continue;
+        fill(t, level, (level.bulk ? ubulk : uexp) + level.at, out);
+        return true;
+    }
+    why = "no level of it is in these files";
+    return false;
+}
+
+bool levels(const std::vector<uint8_t>& uasset, const std::vector<uint8_t>& uexp, int most, const ReadBulk& bulk,
+            txd::Image& out, std::string& why) {
+    Texture t;
+    if (!find_levels(uasset.data(), uasset.size(), uexp.data(), uexp.size(), t, why)) return false;
+    size_t first = 0;
+    while (first + 1 < t.levels.size() && (t.levels[first].width > most || t.levels[first].height > most)) ++first;
+    // Those in the .ubulk lie one after another: read at once.
+    uint64_t from = ~0ull, to = 0;
+    for (size_t i = first; i < t.levels.size(); ++i)
+        if (t.levels[i].bulk) from = std::min(from, t.levels[i].at), to = std::max(to, t.levels[i].at + t.levels[i].size);
+    std::vector<uint8_t> part;
+    if (to > from && (to - from > (256u << 20) || !bulk || !bulk(from, to - from, part))) {
+        why = "its .ubulk is not readable";
+        return false;
+    }
+    const auto payload = [&](const Level& l) { return l.bulk ? part.data() + (l.at - from) : uexp.data() + l.at; };
+    fill(t, t.levels[first], payload(t.levels[first]), out);
+    if (t.block == 4)
+        for (size_t i = first + 1; i < t.levels.size(); ++i) {
+            const Level &a = t.levels[i - 1], &b = t.levels[i];
+            if (b.width != std::max(1, a.width / 2) || b.height != std::max(1, a.height / 2)) break;
+            out.levels.emplace_back(payload(b), payload(b) + b.size);
+        }
+    return true;
 }
 
 }  // namespace sampde::utexture

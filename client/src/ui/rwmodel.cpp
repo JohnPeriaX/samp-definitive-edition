@@ -23,7 +23,7 @@ constexpr uint32_t kStruct = 0x01, kString = 0x02, kExtension = 0x03, kTexture =
                    kGeometryList = 0x1a, kBinMesh = 0x50e, kFrameName = 0x253f2fe,
                    kSkin = 0x116, kHAnim = 0x11e;
 // RpGeometry flags.
-constexpr uint32_t kTextured = 0x04, kPrelit = 0x08, kModulate = 0x40, kTextured2 = 0x80, kNative = 0x01000000;
+constexpr uint32_t kTextured = 0x04, kPrelit = 0x08, kLight = 0x20, kModulate = 0x40, kTextured2 = 0x80, kNative = 0x01000000;
 
 // samp.dll 0.3.7-R1 at 0x10101a08: 256 RGBA entries; here 0xRRGGBB.
 const uint32_t kPalette[256] = {
@@ -644,6 +644,7 @@ bool parse_clump(const uint8_t* d, size_t size, Shape shape, FindTexture find, v
             part.material = static_cast<int>(m);
             part.texture_name = mat.texture;
             part.colour = mat.colour;
+            part.lit = (g.flags & kLight) != 0;
             if (vehicle) {
                 part.paint = paint_of(mat.colour);
                 if (light_key(mat.colour)) part.colour |= 0x00FFFFFF;
@@ -689,6 +690,31 @@ bool parse_clump(const uint8_t* d, size_t size, Shape shape, FindTexture find, v
 uint32_t vehicle_colour(int index) {
     const uint32_t v = kPalette[static_cast<uint32_t>(index) & 0xFF];
     return 0xFF000000 | (v & 0xFF) << 16 | (v & 0xFF00) | (v >> 16 & 0xFF);
+}
+
+std::unordered_map<std::string, std::pair<int, int>> first_colours(const std::vector<uint8_t>& carcols) {
+    std::unordered_map<std::string, std::pair<int, int>> colours;
+    std::string text(carcols.begin(), carcols.end()), section;
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(at, end - at);
+        at = end + 1;
+        const size_t hash = line.find('#');
+        if (hash != std::string::npos) line.resize(hash);
+        for (char& ch : line)
+            if (ch == ',' || ch == '\t' || ch == '\r') ch = ' ';
+        char name[64] = {};
+        int c1 = -1, c2 = -1;
+        const int n = sscanf_s(line.c_str(), "%63s %d %d", name, static_cast<unsigned>(sizeof(name)), &c1, &c2);
+        if (n == 1) {
+            section = lower(name);
+            continue;
+        }
+        if ((section == "car" || section == "car4") && n == 3) colours.emplace(lower(name), std::make_pair(c1, c2));
+    }
+    return colours;
 }
 
 // --- the library ---------------------------------------------------------------------------------------------
@@ -858,30 +884,6 @@ struct Library::Impl {
         }
     }
 
-    void read_colours() {
-        const std::vector<uint8_t> file = read_file(L"data\\carcols.dat", 1u << 20);
-        std::string text(file.begin(), file.end()), section;
-        size_t at = 0;
-        while (at < text.size()) {
-            size_t end = text.find('\n', at);
-            if (end == std::string::npos) end = text.size();
-            std::string line = text.substr(at, end - at);
-            at = end + 1;
-            const size_t hash = line.find('#');
-            if (hash != std::string::npos) line.resize(hash);
-            for (char& ch : line)
-                if (ch == ',' || ch == '\t' || ch == '\r') ch = ' ';
-            char name[64] = {};
-            int c1 = -1, c2 = -1;
-            const int n = sscanf_s(line.c_str(), "%63s %d %d", name, static_cast<unsigned>(sizeof(name)), &c1, &c2);
-            if (n == 1) {
-                section = lower(name);
-                continue;
-            }
-            if ((section == "car" || section == "car4") && n == 3) colours.emplace(lower(name), std::make_pair(c1, c2));
-        }
-    }
-
     const std::vector<txd::Image>* dictionary(const std::string& name) {
         auto it = dictionaries.find(name);
         if (it != dictionaries.end()) return &it->second;
@@ -960,7 +962,7 @@ bool Library::open(const std::wstring& folder) {
             m.collisions.merge(parse_collisions(&shapes[from], std::min(size, shapes.size() - from)));
         }
     }
-    m.read_colours();
+    m.colours = first_colours(m.read_file(L"data\\carcols.dat", 1u << 20));
     SLOG("previews: the original game at %ls: %zu archives, %zu files, %zu models", folder.c_str(), m.archives.size(),
          m.files.size(), m.defs.size());
     return !m.defs.empty();

@@ -248,7 +248,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 
 - [x] Chat: SA-MP's layout, `{RRGGBB}` colours, timestamps, page and font size, input history
 - [x] `ShowPlayerDialog`: message box, input, list, password, tab list, tab list with headers
-- [x] Text draws and player text draws: all fonts, boxes, sprites, model previews
+- [x] Text draws and player text draws: all fonts, boxes, sprites, previews of models (with this game's own models)
 - [x] `SelectTextDraw`, `OnPlayerClickTextDraw`, `OnPlayerClickPlayerTextDraw`
 - [x] `GameTextForPlayer`
 - [x] Kill list

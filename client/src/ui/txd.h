@@ -8,7 +8,7 @@
 // RenderWare texture dictionaries (.txd) of the PC game: SA draws its fonts, HUD and sprites from them.
 namespace sampde::txd {
 
-enum class Format : uint8_t { BC1, BC2, BC3, BGRA8 };
+enum class Format : uint8_t { BC1, BC2, BC3, BGRA8, BC5 };
 
 struct Image {
     std::string name;  // as in the dictionary, e.g. "font1"

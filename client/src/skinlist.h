@@ -25,4 +25,24 @@ inline constexpr Skin kStory[] = {
     {299, "claude", "man"},
 };
 
+// Skins SA-MP has and this game has no body for, as the nearest one it has: the police of 0.3.7 as this game's police
+// (the women as the men of the same force), the desert sheriff as the country sheriff, and those of the story as the ped
+// that looks most like them. 74 is no skin of SA-MP either: there it is CJ.
+struct Like {
+    int id, as;
+};
+inline constexpr Like kLike[] = {
+    {5, 4}, {208, 118}, {299, 125},                              // bb -> bbthin, suzie -> triadb, claude -> vmaff2
+    {74, 0},
+    {288, 283},                                                  // dsher -> csher
+    {300, 280}, {301, 281}, {302, 282}, {303, 280}, {304, 280},  // lapdna sfpdna lvpdna lapdpc lapdpd
+    {305, 282}, {306, 280}, {307, 282}, {308, 274}, {309, 282},  // lvpdpc wfyclpd vbfycpd wfyclem wfycllv
+    {310, 283}, {311, 283},                                      // csherna dsherna
+};
+constexpr int like(int id) {  // -1: there is none
+    for (const Like& l : kLike)
+        if (l.id == id) return l.as;
+    return -1;
+}
+
 }  // namespace sampde::skinlist

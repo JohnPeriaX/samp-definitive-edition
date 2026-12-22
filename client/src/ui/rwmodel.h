@@ -4,13 +4,15 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "ui/txd.h"
 
-// The models of the original GTA San Andreas, for SA-MP's model previews (text draw font 5): its IMG archives
-// (models/gta3.img, gta_int.img, SAMP/SAMP.img), its IDE files and its RenderWare clumps (.dff). This game has only
-// Unreal meshes of them, so the pictures come from the original game where this PC has one.
+// The models of the original GTA San Andreas and of SA-MP: its IMG archives (models/gta3.img, gta_int.img,
+// SAMP/SAMP.img), its IDE files and its RenderWare clumps (.dff). Model previews (text draw font 5) show this game's own
+// models (ui/umodel.h); from here come the shapes of SA-MP's own objects, which it does not have, and the numbers the
+// tests compare with.
 namespace sampde::rwmodel {
 
 struct Vertex {
@@ -25,6 +27,7 @@ struct Part {
     uint32_t colour = 0xFFFFFFFF;   // the material's, 0xAABBGGRR
     uint8_t paint = 0;              // 1..4: a vehicle's colour of that number in its place
     bool translucent = false;       // its material, texture or prelit colours have alpha
+    bool lit = true;                // false: as bright as its prelit colours say, whatever the light
     int material = 0;               // of the geometry: what SetObjectMaterial counts
     std::string texture_name;       // as the material names it (lower case), also when there is no such texture
 };
@@ -91,6 +94,9 @@ std::vector<uint8_t> as_col3(std::vector<uint8_t> entry);
 // The textures of every material of each geometry of a clump (lower case), in the clump's order: the order SA-MP
 // numbers them by in SetObjectMaterial. False: not a clump.
 bool material_textures(const uint8_t* data, size_t size, std::vector<std::vector<std::string>>& out);
+
+// The first two colours of each vehicle (lower case) in a carcols.dat.
+std::unordered_map<std::string, std::pair<int, int>> first_colours(const std::vector<uint8_t>& carcols);
 
 // SA-MP's 256 vehicle colours (samp.dll's table: SA's carcols.dat 0..127 and its own 128..255), 0xFFBBGGRR.
 uint32_t vehicle_colour(int index);

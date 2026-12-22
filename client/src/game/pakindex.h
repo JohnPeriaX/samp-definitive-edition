@@ -10,8 +10,10 @@
 // meshes (SM_*, BP_*, SKR_*, SK_*) are kept, by name, so that SA-MP's names find this game's own versions of them.
 namespace sampde::pakindex {
 
-void start();  // once; reads the paks in the background
+// Once: reads the paks in the background. folder: where they are, empty: those of the game this runs in.
+void start(const std::wstring& folder = {});
 bool ready();  // they are read (or reading failed: then nothing is found)
+bool wait();   // until they are; false: nobody started it. Not for the game's own threads
 
 // The packages of that name (lower case, no extension), as paths under Content without the extension, e.g.
 // "SanAndreas/Textures/txd/T_chit_BC". Empty: none, or not ready.
@@ -21,7 +23,10 @@ const std::vector<std::string>& find(const std::string& name);
 // there is none. Ours (SampDe/, from our own pak in ~mods) go before San Andreas' world, and that before the rest of
 // San Andreas; those of GTA III and Vice City, which the paks hold too, never count.
 std::string material(const std::string& dictionary, const std::string& texture);
-// The same, only ours and only for that very dictionary.
+// The one to draw for a texture as SA-MP names it. samps: the dictionary is one of SA-MP's own archive: some of its
+// textures have the name of another picture of SA's. Empty: SA-MP's own picture has to do.
+std::string material_for(const std::string& dictionary, const std::string& texture, bool samps);
+// The same as `material`, only ours and only for that very dictionary.
 std::string our_material(const std::string& dictionary, const std::string& texture);
 // A name as a package may have it (what Unreal does not allow in one becomes _), as our pak's are made.
 std::string package_name(std::string name);

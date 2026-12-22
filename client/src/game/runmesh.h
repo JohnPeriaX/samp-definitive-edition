@@ -30,6 +30,7 @@ struct Section {  // one material
     std::vector<Tangent> tangents;
     std::vector<int32_t> triangles;
     int material = 0;          // its number for SetObjectMaterial
+    size_t part = 0;           // of the model's parts
     std::string txd, texture;  // lower case; texture empty: none
     uint32_t colour = 0;       // ARGB; 0: as the texture is
 };

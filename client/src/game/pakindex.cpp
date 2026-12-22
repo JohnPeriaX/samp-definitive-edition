@@ -9,6 +9,7 @@
 #include <thread>
 #include <unordered_map>
 
+#include "game/samptextures.h"
 #include "log.h"
 #include "pakformat.h"
 
@@ -144,12 +145,14 @@ size_t read_pak(const std::wstring& path) {
     return kept;
 }
 
-void run() {
-    wchar_t exe[MAX_PATH] = {};
-    GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    std::wstring folder = exe;
-    folder.resize(folder.find_last_of(L"\\/") + 1);
-    folder += L"..\\..\\Content\\Paks\\";
+void run(std::wstring folder) {
+    if (folder.empty()) {
+        wchar_t exe[MAX_PATH] = {};
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        folder = exe;
+        folder.resize(folder.find_last_of(L"\\/") + 1);
+        folder += L"..\\..\\Content\\Paks\\";
+    }
     for (const wchar_t* which : {L"*.pak", L"~mods\\zzz_sampde*.pak"}) {  // of the mods only our own
         const std::wstring pattern = folder + which;
         WIN32_FIND_DATAW found;
@@ -167,12 +170,17 @@ void run() {
 
 }  // namespace
 
-void start() {
+void start(const std::wstring& folder) {
     if (g_started.exchange(true)) return;
-    std::thread(run).detach();
+    std::thread(run, folder).detach();
 }
 
 bool ready() { return g_ready.load(std::memory_order_acquire); }
+
+bool wait() {
+    while (g_started.load() && !ready()) Sleep(20);
+    return ready();
+}
 
 const std::vector<std::string>& find(const std::string& name) {
     if (!ready()) return kNone;
@@ -221,6 +229,18 @@ std::string material(const std::string& dictionary, const std::string& texture) 
         }
     }
     return {};
+}
+
+std::string material_for(const std::string& dictionary, const std::string& texture, bool samps) {
+    if (texture.empty()) return {};
+    std::string path = our_material(dictionary, texture);
+    if (!path.empty()) return path;
+    if (samps) {
+        const std::string pair = dictionary + ":" + texture;
+        for (const char* other : materials::kSampsOwnPictures)
+            if (pair == other) return {};
+    }
+    return material(dictionary, texture);
 }
 
 void add_for_test(const std::vector<std::string>& files) {

@@ -1,7 +1,6 @@
 #include "worldmod.h"
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -9,6 +8,7 @@
 #include <mutex>
 
 #include "../res/resource.h"
+#include "gamepak.h"
 #include "hooks.h"
 #include "log.h"
 #include "net/sha1.h"
@@ -16,9 +16,6 @@
 
 namespace sampde::worldmod {
 namespace {
-
-using pakformat::kFooter;
-using pakformat::Reader;
 
 constexpr char kScript[] = "Gameface/Content/OriginalData/GTASA/data/script/mainV1.scm";
 constexpr char kPopcycle[] = "Gameface/Content/OriginalData/GTASA/data/popcycle.dat";
@@ -28,158 +25,10 @@ constexpr size_t kMainCode = 0xF1A8;               // the first command of the s
 constexpr size_t kMainSize = 0xE664 + 8;           // where the script says how long MAIN is
 constexpr size_t kBridge = 12000 * 4, kBridgeEnd = 12053 * 4;  // globals our MAIN uses (client/scm/build_scm.py)
 constexpr size_t kEntryHeader = 8 + 8 + 8 + 4 + 20 + 1 + 4;    // before the data of a file that is not compressed
-constexpr uint64_t kMostIndex = 1u << 30, kMostFile = 64u << 20;
 
 std::string failed(const char* what, DWORD error = GetLastError()) {
     return std::string(what) + " (error " + std::to_string(error) + ")";
 }
-
-bool read_at(HANDLE f, uint64_t offset, uint64_t size, Bytes& out) {
-    out.resize(static_cast<size_t>(size));
-    LARGE_INTEGER at;
-    at.QuadPart = static_cast<LONGLONG>(offset);
-    if (!SetFilePointerEx(f, at, nullptr, FILE_BEGIN)) return false;
-    for (size_t done = 0; done < out.size();) {
-        DWORD got = 0;
-        const DWORD want = static_cast<DWORD>(std::min<size_t>(out.size() - done, 64u << 20));
-        if (!ReadFile(f, out.data() + done, want, &got, nullptr) || got == 0) return false;
-        done += got;
-    }
-    return true;
-}
-
-struct Handle {
-    HANDLE h = INVALID_HANDLE_VALUE;
-    explicit Handle(const std::wstring& path)
-        : h(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-                        FILE_FLAG_RANDOM_ACCESS, nullptr)) {}
-    Handle(const Handle&) = delete;
-    Handle& operator=(const Handle&) = delete;
-    ~Handle() {
-        if (*this) CloseHandle(h);
-    }
-    explicit operator bool() const { return h != INVALID_HANDLE_VALUE; }
-};
-
-bool read_footer(const Handle& f, Bytes& footer) {
-    LARGE_INTEGER size = {};
-    if (!f || !GetFileSizeEx(f.h, &size) || size.QuadPart <= static_cast<LONGLONG>(kFooter)) return false;
-    if (!read_at(f.h, static_cast<uint64_t>(size.QuadPart) - kFooter, kFooter, footer)) return false;
-    Reader r{footer.data() + 16 + 1, footer.data() + kFooter};
-    return r.get<uint32_t>() == pakformat::kMagic && r.get<int32_t>() == 11;
-}
-
-// One of the game's paks: its index, and its files unpacked with the game's own Oodle.
-class GamePak {
-public:
-    explicit GamePak(const Places& where) : file_(where.game), oodle_path_(where.oodle) {}
-    GamePak(const GamePak&) = delete;
-    GamePak& operator=(const GamePak&) = delete;
-    ~GamePak() {
-        if (oodle_) FreeLibrary(oodle_);
-    }
-
-    std::string open() {
-        if (!file_) return failed("the game's pak does not open");
-        Bytes footer, index;
-        if (!read_footer(file_, footer)) return "the game's pak is not of version 11";
-        if (footer[16] != 0) return "the index of the game's pak is encrypted";
-        Reader r{footer.data() + 25, footer.data() + kFooter};
-        const uint64_t at = r.get<uint64_t>(), size = r.get<uint64_t>();
-        for (size_t i = 0; i < 5; ++i) {
-            const char* name = reinterpret_cast<const char*>(footer.data() + 61 + i * 32);
-            methods_[i + 1].assign(name, strnlen(name, 32));
-        }
-        if (size > kMostIndex || !read_at(file_.h, at, size, index)) return "the index of the game's pak is not readable";
-
-        r = Reader{index.data(), index.data() + index.size()};
-        r.text();                                        // the mount point: ../../../
-        r.get<int32_t>();                                // files
-        r.get<uint64_t>();                               // seed of the path hashes
-        if (r.get<uint32_t>()) r.skip(8 + 8 + 20);       // the index of path hashes
-        if (!r.get<uint32_t>()) return "the game's pak has no list of folders";
-        const uint64_t folders_at = r.get<uint64_t>(), folders_size = r.get<uint64_t>();
-        r.skip(20);
-        const int32_t length = r.get<int32_t>();
-        if (length <= 0 || !r.has(static_cast<size_t>(length)) || folders_size > kMostIndex)
-            return "the index of the game's pak is broken";
-        entries_.assign(r.p, r.p + length);
-        if (!read_at(file_.h, folders_at, folders_size, folders_)) return "the folders of the game's pak are not readable";
-        return {};
-    }
-
-    std::string read(const std::string& name, Bytes& out) {
-        int32_t entry = -1;
-        Reader r{folders_.data(), folders_.data() + folders_.size()};
-        const int32_t folders = r.get<int32_t>();
-        for (int32_t d = 0; d < folders && r.ok && entry < 0; ++d) {
-            std::string folder = r.text();
-            if (folder == "/") folder.clear();
-            const bool here = name.rfind(folder, 0) == 0 && name.find('/', folder.size()) == std::string::npos;
-            const int32_t files = r.get<int32_t>();
-            for (int32_t f = 0; f < files && r.ok; ++f) {
-                const std::string file = r.text();
-                const int32_t at = r.get<int32_t>();
-                if (r.ok && here && name.compare(folder.size(), std::string::npos, file) == 0) entry = at;
-            }
-        }
-        if (entry < 0 || static_cast<size_t>(entry) >= entries_.size()) return "the game's pak has no " + name;
-
-        r = Reader{entries_.data() + entry, entries_.data() + entries_.size()};
-        const uint32_t bits = r.get<uint32_t>();
-        const uint32_t block = (bits & 0x3F) == 0x3F ? r.get<uint32_t>() : (bits & 0x3F) << 11;
-        const uint32_t blocks = bits >> 6 & 0xFFFF, method = bits >> 23 & 0x3F;
-        if (bits >> 22 & 1) return name + " is encrypted";
-        const uint64_t at = bits >> 31 & 1 ? r.get<uint32_t>() : r.get<uint64_t>();
-        const uint64_t size = bits >> 30 & 1 ? r.get<uint32_t>() : r.get<uint64_t>();
-        if (!r.ok || size == 0 || size > kMostFile) return "the entry of " + name + " is broken";
-        if (method == 0) return read_at(file_.h, at + kEntryHeader, size, out) ? "" : name + " is not readable";
-
-        const uint64_t packed = bits >> 29 & 1 ? r.get<uint32_t>() : r.get<uint64_t>();
-        std::vector<uint32_t> sizes;
-        for (uint32_t i = 0; blocks > 1 && i < blocks; ++i) sizes.push_back(r.get<uint32_t>());
-        if (blocks == 1) sizes.push_back(static_cast<uint32_t>(packed));
-        if (!r.ok || sizes.empty() || packed > kMostFile) return "the entry of " + name + " is broken";
-        if (method >= methods_.size() || _stricmp(methods_[method].c_str(), "Oodle") != 0)
-            return name + " is packed with " + (method < methods_.size() ? methods_[method] : "an unknown method");
-        if (std::string why = load_oodle(); !why.empty()) return why;
-
-        out.resize(static_cast<size_t>(size));
-        uint64_t from = at + kEntryHeader + 4 + 16 * uint64_t{blocks}, done = 0;
-        Bytes part;
-        for (const uint32_t s : sizes) {
-            const uint64_t left = size - done, n = sizes.size() > 1 ? std::min<uint64_t>(block, left) : left;
-            if (s > kMostFile || n == 0 || !read_at(file_.h, from, s, part)) return name + " is not readable";
-            // The arguments after the sizes: safe with broken data, no CRC, quiet, no window, no callback, its own
-            // memory, both of its phases.
-            if (unpack_(part.data(), s, out.data() + done, static_cast<int64_t>(n), 1, 0, 0, nullptr, 0, nullptr, nullptr,
-                        nullptr, 0, 3) != static_cast<int64_t>(n))
-                return name + " does not unpack: the game's files may be damaged";
-            from += s;
-            done += n;
-        }
-        return done == size ? "" : name + " unpacks to another size";
-    }
-
-private:
-    using Unpack = int64_t (*)(const uint8_t*, int64_t, uint8_t*, int64_t, int, int, int, void*, int64_t, void*, void*,
-                               void*, int64_t, int);
-
-    std::string load_oodle() {
-        if (unpack_) return {};
-        if (!oodle_) oodle_ = LoadLibraryExW(oodle_path_.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-        if (!oodle_) return failed("the game's oo2core_8_win64.dll does not load");
-        unpack_ = reinterpret_cast<Unpack>(reinterpret_cast<void*>(GetProcAddress(oodle_, "OodleLZ_Decompress")));
-        return unpack_ ? "" : "the game's oo2core_8_win64.dll has no OodleLZ_Decompress";
-    }
-
-    Handle file_;
-    std::wstring oodle_path_;
-    HMODULE oodle_ = nullptr;
-    Unpack unpack_ = nullptr;
-    std::array<std::string, 6> methods_;  // by the number an entry has; 0: not compressed
-    Bytes entries_, folders_;
-};
 
 template <typename T>
 void put(Bytes& out, T v) {
@@ -217,11 +66,12 @@ uint64_t path_hash(const std::string& path) {
 
 // What a mod of this game and this client says of itself; empty: the game's pak cannot be read.
 Bytes stamp(const Places& where, const Bytes& code) {
-    Bytes footer, script;
-    if (!read_footer(Handle(where.game), footer)) return {};
+    Bytes script;
+    uint8_t index[20];
+    if (!gamepak::Pak::index_hash(where.game, index)) return {};
     put_sha1(script, code.data(), code.size());
     const std::string text = "SA-MP: Definitive Edition, the world mod: made by the client from this PC's game\nformat 1\nscript " +
-                             hex(script.data(), script.size()) + "\ngame " + hex(footer.data() + 41, 20) + "\n";
+                             hex(script.data(), script.size()) + "\ngame " + hex(index, sizeof(index)) + "\n";
     return {text.begin(), text.end()};
 }
 
@@ -414,17 +264,20 @@ Bytes pack(const std::vector<File>& files) {
 }
 
 bool fresh(const Places& where, const Bytes& code) {
-    const Handle mod(where.mod);
-    if (!mod) return false;
+    if (!there(where.mod)) return false;
     const Bytes want = stamp(where, code);
     if (want.empty()) return true;  // no pak of the game to compare with, nor to make another from
-    Bytes begin;
-    return read_at(mod.h, 0, kEntryHeader + want.size(), begin) &&
-           std::equal(want.begin(), want.end(), begin.begin() + kEntryHeader);
+    Bytes begin(kEntryHeader + want.size());
+    const HANDLE f = CreateFileW(where.mod.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    DWORD got = 0;
+    const bool read = ReadFile(f, begin.data(), static_cast<DWORD>(begin.size()), &got, nullptr) && got == begin.size();
+    CloseHandle(f);
+    return read && std::equal(want.begin(), want.end(), begin.begin() + kEntryHeader);
 }
 
 std::string make(const Places& where, const Bytes& code) {
-    GamePak pak(where);
+    gamepak::Pak pak(where.game, where.oodle);
     std::vector<File> files = {{kStamp, stamp(where, code)}, {kScript, {}}, {kPopcycle, {}}};  // the stamp first: fresh()
     std::string why = pak.open();
     if (why.empty()) why = pak.read(kScript, files[1].data);

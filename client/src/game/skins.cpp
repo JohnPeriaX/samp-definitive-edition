@@ -18,18 +18,6 @@ namespace {
 
 using KeyFn = uint32_t(__fastcall*)(const char* name);
 
-// Skins SA-MP has and this game has not, as the nearest one it has: the police of 0.3.7 as this game's police (the
-// women as the men of the same force), the desert sheriff as the country sheriff, and those of the story without a body
-// here as the ped that looks most like them. 74 is no skin of SA-MP either: there it is CJ.
-const std::map<int, int> kLike = {
-    {5, 4}, {208, 118}, {299, 125},                              // bb -> bbthin, suzie -> triadb, claude -> vmaff2
-    {74, 0},
-    {288, 283},                                                  // dsher -> csher
-    {300, 280}, {301, 281}, {302, 282}, {303, 280}, {304, 280},  // lapdna sfpdna lvpdna lapdpc lapdpd
-    {305, 282}, {306, 280}, {307, 282}, {308, 274}, {309, 282},  // lvpdpc wfyclpd vbfycpd wfyclem wfycllv
-    {310, 283}, {311, 283},                                      // csherna dsherna
-};
-
 // Peds of this build without a body, for the time before the pak index is read.
 constexpr const char* kNoBody[] = {"dsher", "bb", "suzie", "claude"};
 
@@ -65,7 +53,7 @@ void prepare() {
     done = true;
     int made = 0;
     for (const skinlist::Skin& skin : skinlist::kStory) {
-        if (skin.id >= skinlist::kFirstSlot || kLike.count(skin.id) || native::is_ped_model(skin.id)) continue;
+        if (skin.id >= skinlist::kFirstSlot || skinlist::like(skin.id) >= 0 || native::is_ped_model(skin.id)) continue;
         if (pedmodels::add(skin.id, skin.name, skin.walk)) ++made;
     }
     SLOG("skins: %d characters of the story have a model of their own", made);
@@ -89,8 +77,8 @@ bool usable(int model) { return native::is_ped_model(model) && !g_failed.count(m
 
 int shown(int model) {
     if (usable(model)) return model;
-    const auto like = kLike.find(model);
-    const int other = like != kLike.end() && usable(like->second) ? like->second : -1;
+    const int like = skinlist::like(model);
+    const int other = like >= 0 && usable(like) ? like : -1;
     if (g_told.insert(model).second) {
         if (other >= 0) {
             SLOG("skins: skin %d is not in this game: shown as %d", model, other);
