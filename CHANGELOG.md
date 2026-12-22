@@ -3,6 +3,11 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.77](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.77) - 2026-12-23
+
+- **No more feet in the floor of a server's interior.** In rooms that a server builds among the houses of the town, the game still drew its simplified copy of that quarter, the one for the view from afar, and in one bar a roof of it lay 28 cm above the real floor. In such rooms these copies are not drawn any more.
+- **Two on a motorbike.** The passenger holds on behind instead of sitting like a second driver with the arms stretched out, and the driver's hands stay on the handlebars when you ride along.
+
 ## [0.76](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.76) - 2026-12-23
 
 - **Shots of other players are seen.** Every bullet of another player flies from their hand to where it hit for them, with tracer, flash, holes and blood, whether the server makes up for lag or not. A bullet that hit you on their screen hits you on yours, and one that missed you there does not hit you here.

@@ -20,6 +20,7 @@
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/ped.h"
+#include "game/pillion.h"
 #include "game/skins.h"
 #include "game/vehicles.h"
 #include "hooks.h"
@@ -491,8 +492,10 @@ bool control_safely(uintptr_t ped) {
 void __fastcall hk_process_control(uintptr_t ped) {
     g_controlled = ped;
     Player* p = g_active ? nullptr : find(ped);
+    const pillion::Marks marks = pillion::before(ped);
     if (!p) {
         if (control_safely(ped)) {
+            pillion::after(ped, marks);
             if (ped == ped::local()) {
                 read_local_input(ped);
                 poses::bend(ped, poses::own());
@@ -516,6 +519,7 @@ void __fastcall hk_process_control(uintptr_t ped) {
     const uint64_t now = net::now_us();
     before_control(*p, now);
     if (!run_control(*p, o_process_control, ped, sync_heading(*p))) return;
+    pillion::after(ped, marks);
     after_control(*p, now);
     poses::bend(ped, p->pose);
 }

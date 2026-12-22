@@ -180,13 +180,18 @@ constexpr uintptr_t kPedLastDamageBy = 0xa70;      // CEntity*, script command 0
 constexpr uintptr_t kPedWeaponSlot = 0xa10;      // int8
 constexpr uintptr_t kPedAimsAt = 0xad0;          // CPed*: under the crosshair of the player's gun
 constexpr uintptr_t kPedIntelligence = 0x5e8;    // CPedIntelligence*
-constexpr uintptr_t kIntelligenceTasks = 0x8;    // CTaskManager inside it
+constexpr uintptr_t kIntelligenceTasks = 0x8;    // CTaskManager inside it: first the tasks a ped can have at a time,
+constexpr int kPrimaryTasks = 5;                 //   the first of them that is there runs, the last is the default one
+constexpr uintptr_t kVtSubTask = 0x10;           // CTask* CTask::GetSubTask(this)
+constexpr uintptr_t kVtTaskType = 0x20;          // int CTask::GetTaskType(this)
 
 // Tasks of a ped that have to do with vehicles
 constexpr uintptr_t kFnFindActiveTask = 0x1359de0;  // CTask* CTaskManager::FindActiveTaskByType(this, int type)
 constexpr int kTaskEnterAsPassenger = 700;
 constexpr int kTaskEnterAsDriver = 701;
 constexpr int kTaskLeaveVehicle = 704;
+constexpr int kTaskCarDrive = 709;               // CTaskSimpleCarDrive: sits in a vehicle, the driver and everybody else
+constexpr uintptr_t kCarDriveFlags = 0x70;       //   uint8: 8 not in its place yet, 0x10 has got a passenger's pose
 constexpr int kTaskHandsUp = 413;
 constexpr int kTaskJetpack = 1303;
 constexpr int kTaskNamedAnimation = 401;         // CTaskSimpleRunNamedAnim, what the script commands 0605 and 0812 start:
@@ -261,6 +266,12 @@ constexpr uintptr_t kFnAddAnimation = 0xff1190;  // association*(actor, int grou
 constexpr char kSigAddAnimation[] = "48 89 5C 24 08 57 48 83 EC 20 8B C2 48 8B D9 8B C8 41 8B D0 E8";
 constexpr uintptr_t kFnBlendAnimation = 0xff20b0;  // association*(actor, int group, int id, float blend)
 constexpr char kSigBlendAnimation[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 40 45 8B D0";
+// An animation it plays (CAnimBlendAssociation) hangs in the list the clump data begins with by a pair of pointers:
+constexpr uintptr_t kAnimationLink = 0x8;
+constexpr uintptr_t kAnimationGroup = 0x1a;      // int16
+constexpr uintptr_t kAnimationBlend = 0x30;      // float, 0..1
+constexpr uintptr_t kAnimationBlendDelta = 0x34;  // float per second
+constexpr uintptr_t kAnimationId = 0x44;         // int16
 constexpr uintptr_t kAnimationGroups = 0x572a450;  // CAnimBlendAssocGroup*
 constexpr uintptr_t kAnimationGroupSize = 0x20;
 constexpr uintptr_t kGroupAnimations = 0x8;      // its CAnimBlendStaticAssociations
@@ -334,6 +345,15 @@ constexpr uintptr_t kVehicleType = 0x890;        // int32: which class drives it
 constexpr int32_t kTypeAutomobile = 0, kTypeBike = 9;
 constexpr int32_t kKindQuad = 2, kKindHeli = 3, kKindPlane = 4, kKindBoat = 5;
 constexpr uintptr_t kVehicleFlags = 0x5c0;       // uint32, as in handling.cfg
+// Riding a motorbike or a quad. In CVehicle's table: const tRideAnimData*(this), 0 where people sit inside; it begins
+// with the group (int32) of the animations.
+constexpr uintptr_t kVtRideAnimations = 0x1b0;
+constexpr uintptr_t kFnBikeAnimations = 0x1395740;
+constexpr char kSigBikeAnimations[] = "48 8D 81 58 09 00 00 C3";
+constexpr int kAnimRide = 196, kAnimRideStill = 197, kAnimRidePassenger = 207;  // in every such group
+// uint8[2]: 0 = the game does not lay the driver's left, right hand on the handlebars in this frame. The control of
+// everybody on the bike clears both, the driver's sets them again.
+constexpr uintptr_t kBikeHands = 0xb2c;
 constexpr uintptr_t kVehicleUpgrades = 0x682;    // int16[15]: the models of its components, -1 none
 constexpr int kVehicleUpgradeCount = 15;
 constexpr uintptr_t kFnNitrousControl = 0x1390720;  // void CAutomobile::NitrousControl(car, int8 boosts): more than 0 fills it
@@ -415,6 +435,11 @@ constexpr uintptr_t kQuarterStreaming = 0x198;  // ULevelStreaming*
 constexpr uintptr_t kQuarterParts = 0xb0;       // TArray of kMapPartSize each
 constexpr uintptr_t kMapPartSize = 0x110;
 constexpr uintptr_t kPartStreaming = 0x108;     // ULevelStreaming*
+// Copies of whole parts of the town for the view from afar, their street lights and their marks on the roads: pointers to
+// components, 0 while they are not there.
+constexpr uintptr_t kSectionCopies[] = {0x50, 0x78};
+constexpr uintptr_t kQuarterCopies[] = {0xf8, 0x120, 0x148, 0x170};
+constexpr uintptr_t kPartCopies[] = {0x88, 0xb0, 0xd8};
 constexpr uintptr_t kActorComponents = 0x1a0;   // AActor::OwnedComponents, a TSet of pointers
 constexpr uintptr_t kComponentElement = 16;     // an element of it
 constexpr uintptr_t kComponentRegistered = 0x88;  // uint8, bit 0

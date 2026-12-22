@@ -85,6 +85,7 @@ add_library(samp_client SHARED
   client/src/game/crowd.cpp
   client/src/game/footing.cpp
   client/src/game/acting.cpp
+  client/src/game/pillion.cpp
   client/src/game/poses.cpp
   client/src/game/shots.cpp
   client/src/game/damage.cpp

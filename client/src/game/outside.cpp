@@ -44,7 +44,7 @@ struct List {  // a TArray
     int32_t count, room;
 };
 
-struct Piece {  // a map of the outside, or the sea
+struct Piece {  // a map of the outside, the sea, or the copies of the town
     uintptr_t level;
     std::vector<uint32_t> ids;
     bool there;
@@ -71,6 +71,11 @@ bool drawable(uintptr_t component) {
     return g_drawable[cls] = ue::is_a(component, g_primitive);
 }
 
+void add(uintptr_t component, std::vector<uint32_t>& ids) {
+    if (component && (field<uint8_t>(component, off::kComponentRegistered) & 1) && drawable(component))
+        ids.push_back(field<uint32_t>(component, off::kComponentId));
+}
+
 // What of an actor can be drawn. `sea`: not the traces of bullets, which the sea's actor draws as well.
 void take(uintptr_t actor, bool sea, std::vector<uint32_t>& ids) {
     const uintptr_t set = actor + off::kActorComponents;
@@ -82,9 +87,8 @@ void take(uintptr_t actor, bool sea, std::vector<uint32_t>& ids) {
     for (int32_t i = 0; i < count; ++i) {
         if (!(used[i >> 5] >> (i & 31) & 1)) continue;
         const uintptr_t c = field<uintptr_t>(data, static_cast<uintptr_t>(i) * off::kComponentElement);
-        if (!c || !(field<uint8_t>(c, off::kComponentRegistered) & 1) || !drawable(c)) continue;
-        if (sea && ue::name_of(c) == "BulletTraceMesh") continue;
-        ids.push_back(field<uint32_t>(c, off::kComponentId));
+        if (c && sea && ue::name_of(c) == "BulletTraceMesh") continue;
+        add(c, ids);
     }
 }
 
@@ -112,23 +116,47 @@ void read_sea(uintptr_t map, std::vector<uint32_t>& ids) {
     if (g_sea.object) take(g_sea.object, true, ids);
 }
 
+enum class What { kSection, kQuarter, kPart };
+
 template <typename Fn>
-void each_level(uintptr_t map, Fn&& fn) {
-    const auto level = [&](uintptr_t streaming) {
-        const uintptr_t loaded = streaming ? field<uintptr_t>(streaming, off::kStreamingLevel) : 0;
-        if (loaded) fn(loaded);
-    };
+void walk(uintptr_t map, Fn&& fn) {
     const List sections = field<List>(map, off::kMapSections);
     for (int32_t s = 0; s < sections.count; ++s) {
-        const List quarters = field<List>(sections.data + static_cast<uintptr_t>(s) * off::kMapSectionSize, off::kSectionQuarters);
+        const uintptr_t section = sections.data + static_cast<uintptr_t>(s) * off::kMapSectionSize;
+        fn(What::kSection, section);
+        const List quarters = field<List>(section, off::kSectionQuarters);
         for (int32_t q = 0; q < quarters.count; ++q) {
             const uintptr_t quarter = quarters.data + static_cast<uintptr_t>(q) * off::kMapQuarterSize;
-            level(field<uintptr_t>(quarter, off::kQuarterStreaming));
+            fn(What::kQuarter, quarter);
             const List parts = field<List>(quarter, off::kQuarterParts);
             for (int32_t p = 0; p < parts.count; ++p)
-                level(field<uintptr_t>(parts.data + static_cast<uintptr_t>(p) * off::kMapPartSize, off::kPartStreaming));
+                fn(What::kPart, parts.data + static_cast<uintptr_t>(p) * off::kMapPartSize);
         }
     }
+}
+
+template <typename Fn>
+void each_level(uintptr_t map, Fn&& fn) {
+    walk(map, [&](What what, uintptr_t at) {
+        if (what == What::kSection) return;
+        const uintptr_t streaming = field<uintptr_t>(at, what == What::kQuarter ? off::kQuarterStreaming : off::kPartStreaming);
+        const uintptr_t loaded = streaming ? field<uintptr_t>(streaming, off::kStreamingLevel) : 0;
+        if (loaded) fn(loaded);
+    });
+}
+
+// The copies are parts of no map that comes and goes. On the way into an interior the game takes only the first of many
+// steps in which it fades them out: from then on the roofs of the town would lie on the floor of a server's room, with
+// small holes all over.
+void read_copies(uintptr_t map, std::vector<uint32_t>& ids) {
+    walk(map, [&](What what, uintptr_t at) {
+        const auto all = [&](const auto& copies) {
+            for (const uintptr_t c : copies) add(field<uintptr_t>(at, c), ids);
+        };
+        if (what == What::kSection) all(off::kSectionCopies);
+        else if (what == What::kQuarter) all(off::kQuarterCopies);
+        else all(off::kPartCopies);
+    });
 }
 
 void build() {
@@ -150,7 +178,7 @@ void build() {
     for (int32_t i = 0; i < count; ++i) g_used[static_cast<size_t>(i >> 5)] |= 1u << (i & 31);
 }
 
-constexpr uintptr_t kSea = 1;  // in the place of a level
+constexpr uintptr_t kSea = 1, kCopies = 2;  // in the place of a level
 
 void look(const worldmap::Interior& room) {
     if (room.map != g_map) {
@@ -169,6 +197,7 @@ void look(const worldmap::Interior& room) {
         static std::vector<uint32_t> ids;
         ids.clear();
         if (p.level == kSea) read_sea(room.map, ids);
+        else if (p.level == kCopies) read_copies(room.map, ids);
         else read(p.level, ids);
         if (ids != p.ids) {
             p.ids = ids;
@@ -188,6 +217,7 @@ void look(const worldmap::Interior& room) {
     };
     each_level(room.map, [&](uintptr_t level) { now(level, field<uint8_t>(level, off::kLevelFlags) & off::kLevelVisible); });
     if (!room.sea) now(kSea, true);
+    now(kCopies, false);  // again for every picture
     const size_t before = g_pieces.size();
     std::erase_if(g_pieces, [](const Piece& p) { return !p.there; });
     changed = changed || before != g_pieces.size();
