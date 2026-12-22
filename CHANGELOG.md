@@ -3,6 +3,14 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.76](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.76) - 2026-12-23
+
+- **Shots of other players are seen.** Every bullet of another player flies from their hand to where it hit for them, with tracer, flash, holes and blood, whether the server makes up for lag or not. A bullet that hit you on their screen hits you on yours, and one that missed you there does not hit you here.
+- **Your shots count.** Each shot is told to the server as SA-MP tells it (`OnPlayerWeaponShot`): what it hit, where on it, and where it came from, with the bullet always before its damage. The sniper rifle's bullet arrives at once, as in SA-MP.
+- **Hitting players does damage.** The other players' characters were proof against everything here, so your hits never reached the server (`OnPlayerGiveDamage`). Now only explosions leave them cold, as in SA-MP. They do not die on your screen before the server says so.
+- **`SetPlayerTeam`** works in both directions: team mates cannot hurt each other.
+- The F5 panel shows the shot compensation mode by SA-MP's own number.
+
 ## [0.75](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.75) - 2026-12-22
 
 - **Other players hold their weapons.** Whatever the server gives them or they pick themselves is in their hands now, on foot, and they reload when their owner does.

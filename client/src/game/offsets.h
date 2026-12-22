@@ -134,6 +134,7 @@ constexpr uintptr_t kPlayerDataSize = 0xe0;
 constexpr uintptr_t kPlayerInfoState = 0x110;    // uint8: 0 = playing, 1 / 2 = wasted / busted
 constexpr uintptr_t kPaysForDeath = 0x5030d96;   // uint8: being wasted costs the player money and its weapons
 constexpr uintptr_t kPlayerDataSprint = 0x24;    // float: sprint energy
+constexpr uintptr_t kPlayerDataFired = 0x38;     // float: how long it has been firing; its bullets scatter the more
 constexpr uintptr_t kPlayerDataLookPitch = 0x68; // float: how far up it aims, radians
 constexpr uintptr_t kPlayerInfoDrunk = 0x60;     // uint8: drunkenness, script command 052C
 constexpr uintptr_t kPlayerInfoMoney = 0xe8;     // int32, script command 0109
@@ -213,6 +214,38 @@ constexpr uintptr_t kFnFireSniper = 0x13f38d0;
 constexpr char kSigFireSniper[] = "40 55 56 41 54 41 56 41 57 48 8D 6C 24 90 48 81 EC 70 01 00 00";
 constexpr uintptr_t kFnTakePhotograph = 0x13f4000;
 constexpr char kSigTakePhotograph[] = "40 55 53 41 54 48 8D AC 24 10 FF FF FF 48 81 EC F0 01 00 00";
+// bool CWeapon::ProcessLineOfSight(CVector& start, CVector& end, CColPoint& hit, CEntity*& what, ...): ten more, of which
+// its callers give only the last. A shot of FireInstantHit begins with one such line, whatever it aims by; what comes
+// after it in the same shot are the lines of what went through.
+constexpr uintptr_t kFnWeaponLine = 0x13f89a0;
+constexpr char kSigWeaponLine[] = "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8D 68 E1";
+// CBulletInfo, the bullets that take their time: those of the sniper rifle. Update moves them, once a frame.
+constexpr uintptr_t kFnUpdateBullets = 0x13e80e0;
+constexpr char kSigUpdateBullets[] =
+    "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 55 41 54 41 55 41 56 41 57 48 8D A8 A8 FE FF FF";
+constexpr uintptr_t kBullets = 0x56826a0;
+constexpr int kBulletCount = 8;
+constexpr uintptr_t kBulletSize = 0x38;
+constexpr uintptr_t kBulletBy = 0x8;             // CEntity*
+constexpr uintptr_t kBulletFlies = 0x14;         // uint8
+constexpr uintptr_t kBulletPlace = 0x18;         // vec3
+constexpr uintptr_t kBulletSpeed = 0x24;         // vec3; half of it is its way in 1/50 s
+constexpr float kBulletWorld = 3000.0f;          // beyond this in x or y it is gone
+// What a line of sight meets apart from what it is asked for, until the next one: uint8 each.
+constexpr uintptr_t kLineDeadPeds = 0x522bcf7;
+constexpr uintptr_t kLineBikers = 0x523a39b;
+constexpr uintptr_t kLineTyres = 0x523a39a;
+constexpr uintptr_t kWeaponInfoMuzzle = 0x24;    // vec3, from the hand that holds it
+// CVector* CPed::GetBonePosition(ped, CVector& out, const CVector* offset, int bone): 0 0 0 without a body
+constexpr uintptr_t kFnBonePosition = 0x1226590;
+constexpr char kSigBonePosition[] = "48 89 5C 24 18 55 56 57 48 81 EC D0 00 00 00";
+constexpr int kBoneRightHand = 24;
+// void CAEWeaponAudioEntity::WeaponFire(this, int weapon, CEntity* by, int event): the sound of one shot
+constexpr uintptr_t kFnGunSound = 0x102ed20;
+constexpr char kSigGunSound[] = "4D 85 C0 0F 84 1E 0A 00 00 4C 8B DC 53 56 57 48 81 EC 00 01 00 00";
+constexpr uintptr_t kPedGunSounds = 0x4f8;       // the CAEWeaponAudioEntity of a ped
+constexpr uintptr_t kGunSoundsReady = 0xe0;      // uint8
+constexpr int kEventGunFires = 0x91;
 constexpr uintptr_t kFnGunSetPedPosition = 0x12e5b20;  // bool CTaskSimpleUseGun::SetPedPosition(task, ped): it fires
 constexpr char kSigGunSetPedPosition[] = "48 89 5C 24 08 57 48 83 EC 20 48 0F BE 82 10 0A 00 00 48 8B FA";
 constexpr uintptr_t kWeaponSkills = 0x522c854;   // float[11]: the stats 69..79, one set for every player ped
@@ -253,6 +286,7 @@ constexpr char kSigPedPreCollision[] = "40 53 48 83 EC 20 44 0F B6 52 6A 45 0F B
 constexpr uintptr_t kFnMayWalkAway = 0x108bfa0;
 constexpr char kSigMayWalkAway[] = "48 89 5C 24 10 4C 8B 0D ?? ?? ?? ?? 0F 28 E2 4C 8B C2 4C 8B D9 4D 85 C9";
 constexpr int kEntityIsVehicle = 2;
+constexpr int kEntityIsObject = 4;
 // bool CEventInAir::AffectsPed(event, CPed*): whether a ped with nothing under it starts to fall.
 constexpr uintptr_t kFnInAirAffects = 0x11a16b0;
 constexpr char kSigInAirAffects[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 8A E8 05 00 00";
@@ -731,6 +765,7 @@ constexpr char kSigCalcScreenCoords[] = "48 8B C4 48 89 58 08 48 89 68 10 48 89 
 constexpr uintptr_t kFnProcessLineOfSight = 0x118adf0;
 constexpr char kSigProcessLineOfSight[] = "48 8B C4 4C 89 48 20 4C 89 40 18 55 53 56 57 41 54 41 55 41 57 48 8D 68 C1";
 constexpr uintptr_t kIgnoredEntity = 0x523a8d8;       // CEntity* CWorld::pIgnoreEntity: such a line passes through it
+constexpr uintptr_t kColPointSize = 0x44;             // CColPoint: what a line has met, the place first
 constexpr uintptr_t kFnLineOfSightClear = 0x1189b50;
 constexpr char kSigLineOfSightClear[] = "48 8B C4 44 88 48 20 44 88 40 18 55 53 56 57";
 

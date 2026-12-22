@@ -114,8 +114,8 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | Part | Done |
 | --- | --- |
 | Connection | `█████████░` 6 / 7 |
-| Sync | `████████░░` 10 / 13 |
-| Players | `████████░░` 20 / 25 |
+| Sync | `████████░░` 11 / 13 |
+| Players | `████████░░` 21 / 25 |
 | Vehicles | `████████░░` 9 / 12 |
 | Objects and the world | `████████░░` 15 / 20 |
 | Camera | `████████░░` 4 / 5 |
@@ -123,7 +123,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | Server settings | `█████░░░░░` 5 / 10 |
 | Keys and client commands | `███████░░░` 4 / 6 |
 | The game | `███████░░░` 5 / 7 |
-| **All** | **89 / 117** |
+| **All** | **91 / 117** |
 
 <details>
 <summary><b>Connection</b> (6 of 7)</summary>
@@ -139,7 +139,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Sync</b> (10 of 13)</summary>
+<summary><b>Sync</b> (11 of 13)</summary>
 
 - [x] On foot
 - [x] Driver
@@ -151,14 +151,14 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Paused sign when the game is in its menu or in the background
 - [x] Damage given and taken: `OnPlayerGiveDamage`, `OnPlayerTakeDamage`
 - [x] Aim: where the camera looks and the weapon aims (`GetPlayerCameraPos`, `GetPlayerCameraFrontVector`, ...)
-- [ ] Bullets: `OnPlayerWeaponShot` and lag compensation shooting
+- [x] Bullets: `OnPlayerWeaponShot` and lag compensation shooting
 - [ ] Unoccupied vehicles
 - [ ] Trailers
 
 </details>
 
 <details>
-<summary><b>Players</b> (20 of 25)</summary>
+<summary><b>Players</b> (21 of 25)</summary>
 
 - [x] Players appear and disappear with streaming, with names, colours, scores and pings
 - [x] `SetPlayerSkin`, the characters of the story and SA-MP's own skins included, with this game's own models
@@ -180,7 +180,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `PlayerPlaySound`
 - [x] Deaths and the kill list (`SendDeathMessage`)
 - [x] Walk styles per skin like SA-MP
-- [ ] `SetPlayerTeam`: teammates cannot hurt each other
+- [x] `SetPlayerTeam`: teammates cannot hurt each other
 - [ ] `PlayAudioStreamForPlayer`, `StopAudioStreamForPlayer`
 - [ ] `EnablePlayerCameraTarget` (`GetPlayerCameraTargetPlayer` and the like)
 - [ ] `SetPlayerShopName`

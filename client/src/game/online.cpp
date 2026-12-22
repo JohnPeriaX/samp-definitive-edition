@@ -47,6 +47,8 @@
 #include "game/riders.h"
 #include "game/rotation.h"
 #include "game/sacamera.h"
+#include "game/shotrules.h"
+#include "game/shots.h"
 #include "game/skins.h"
 #include "game/sky.h"
 #include "game/tags.h"
@@ -156,6 +158,16 @@ struct Remote {
     bool died = false;      // the server says so: its ped plays the death in the scripts' turn
     bool recreate = false;  // it lives again after a death: a fresh ped
 };
+
+// A bullet of another player's, until the scripts' turn. Late ones would be seen as shots nobody fires any more.
+struct Shot {
+    int by = -1;
+    ULONGLONG at = 0;
+    net::BulletSync bullet;
+};
+constexpr ULONGLONG kShotKeptMs = 500;
+constexpr size_t kMostShots = 256;
+std::vector<Shot> g_shots;
 
 std::string g_server_name;  // CP1251, for the score board
 net::ServerInfo g_info;     // what the server said at the join
@@ -414,6 +426,30 @@ void update_native_remotes(bool in_world) {
 
 bool native_players() { return config().native_players && remote::available(); }
 
+// The other players' shots, in the scripts' turn: by now their peds stand and hold what the packets before said.
+void replay_shots(bool in_world) {
+    std::vector<Shot> shots;
+    shots.swap(g_shots);
+    if (!in_world || !g_session) return;
+    const ULONGLONG now = GetTickCount64();
+    const int me = g_session->my_id();
+    for (const Shot& s : shots) {
+        const Remote* r = streamed(s.by);
+        if (!r || !r->native || now - s.at > kShotKeptMs) continue;
+        using Bullet = net::BulletSync;
+        uintptr_t target = 0;
+        if (s.bullet.hit == Bullet::kPlayer) {
+            if (s.bullet.id == s.by) continue;
+            target = s.bullet.id == me ? ped::local() : ped_of(s.bullet.id);
+        } else if (s.bullet.hit == Bullet::kVehicle) {
+            target = vehicles::find(s.bullet.id);
+        } else if (s.bullet.hit == Bullet::kObject) {
+            target = objects::find(s.bullet.id);
+        }
+        shots::replay(r->native, s.bullet, target);
+    }
+}
+
 // Name tags and 3D texts over the world.
 // The score board (TAB) and the figures of the connection (F5), while they are shown.
 void update_panels() {
@@ -482,7 +518,7 @@ void update_panels() {
             n.free_models = 0;
             const uintptr_t* infos = &mem::at<uintptr_t>(off::kModelInfos);
             for (int model = 0; model < 20000; ++model) n.free_models += infos[model] ? 0 : 1;
-            n.shot_comp = g_info.lag_comp;
+            n.shot_comp = shots::shot_comp_mode(g_info.lag_comp);
             const uintptr_t me = ped::local();
             n.in_car = me && ped::in_vehicle(me);
             n.send_rate = n.in_car ? g_info.car_rate : g_info.foot_rate;
@@ -786,6 +822,7 @@ void apply(const net::GameEvent& e) {
         radar::configure(e.server);
         walkstyle::configure(e.server.cj_walk);
         acting::configure(e.server.cj_walk);
+        shots::configure(e.server.lag_comp);
         entrances::configure(e.server);
         buildings::configure(config().remove_buildings);
         objects::set_player_handles(&handle_of_player);
@@ -880,6 +917,9 @@ void apply(const net::GameEvent& e) {
             if (r->native) remote::aim(r->native, e.aim);
         }
         break;
+    case K::PlayerShot:
+        if (g_shots.size() < kMostShots) g_shots.push_back({e.i[0], GetTickCount64(), e.shot});
+        break;
     case K::PlayerRemove:
         worn::gone(e.i[0]);
         if (Remote* r = streamed(e.i[0])) {
@@ -946,6 +986,7 @@ void apply(const net::GameEvent& e) {
         vehicles::reset();
         localplayer::reset();
         orders::reset();
+        shots::reset();
         camera::reset();
         objects::reset();
         pickups::reset();
@@ -1162,6 +1203,7 @@ void script_tick() {
         if (native_players()) {
             update_native_remotes(in_world);
             crowd::update(in_world);
+            replay_shots(in_world);
         }
     }
     { perf::Scope t(Part::Objects); objects::update(in_world); }

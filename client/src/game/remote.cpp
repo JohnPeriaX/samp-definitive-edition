@@ -101,6 +101,7 @@ constexpr float kSnapZ = 1.0f;
 constexpr float kFarAway = 30.0f;
 constexpr float kGravity = 0.008f;        // per tick
 constexpr float kFalls = -0.03f;          // its owner has no ground under the feet: four ticks of falling
+constexpr float kHealth = 1000.0f;
 constexpr float kPi = 3.14159265f;
 
 std::vector<Player*> g_players;
@@ -221,9 +222,9 @@ struct View {
     float skills[off::kWeaponSkillCount];
 };
 
-// samp.dll puts these in place whenever the game's code runs for another player: in its ProcessControl (0x9dca0) and
-// where its gun fires (0x9e0c0).
-void enter_view(View& v, const Player& p, float heading) {
+// samp.dll puts these in place whenever the game's code runs for another player: in its ProcessControl (0x9dca0), where
+// its gun fires (0x9e0c0) and for its bullets (0xaa340). shot: it is for one of those.
+void enter_view(View& v, const Player& p, float heading, bool shot = false) {
     v.cam = std::min<uint8_t>(at<uint8_t>(off::kCameraActiveCam), 2) * off::kCamSize;
     int16_t& mode = at<int16_t>(off::kCamMode + v.cam);
     Vec3 &front = at<Vec3>(off::kCamFront + v.cam), &place = at<Vec3>(off::kCamPlace + v.cam),
@@ -243,7 +244,8 @@ void enter_view(View& v, const Player& p, float heading) {
     front = {-std::sin(heading), std::cos(heading), 0.0f};
     at<int16_t>(off::kCameraWeaponMode) = 0;
     // Only while it aims: a ped on foot would turn to where its camera looks.
-    if (!p.aimed || !p.on_foot || !(p.walk.keys & kKeyAim) || p.aim.camera_mode == off::kCamModeFollowPed) return;
+    const bool aims = shot || (p.on_foot && (p.walk.keys & kKeyAim));
+    if (!p.aimed || !aims || p.aim.camera_mode == off::kCamModeFollowPed) return;
     mode = p.aim.camera_mode;
     at<int16_t>(off::kCameraWeaponMode) = mode;
     front = {p.aim.fx, p.aim.fy, p.aim.fz};
@@ -346,8 +348,9 @@ void before_control(Player& p, uint64_t now) {
     else if (walked) p.drive = Input();
     if (p.aimed) *reinterpret_cast<float*>(p.data + off::kPlayerDataLookPitch) = p.aim.pitch;
 
-    field<float>(p.ped, off::kPedHealth) = std::max(1.0f, static_cast<float>(p.last.health));
-    field<float>(p.ped, off::kPedArmour) = p.last.armour;
+    // What hits it here is seen and told to the server, but its life is its owner's: samp.dll gives it as much.
+    field<float>(p.ped, off::kPedHealth) = kHealth;
+    field<float>(p.ped, off::kPedArmour) = 0;
     *reinterpret_cast<float*>(p.data + off::kPlayerDataSprint) = 1000.0f;  // its owner runs out of breath, not it
 
     if (!p.on_foot) return;
@@ -502,6 +505,11 @@ void __fastcall hk_process_control(uintptr_t ped) {
         return;
     }
     if (!p->have_sync || p->broken) return;
+    if (!p->dead && ped::dying(ped)) {  // of something here; its owner lives on
+        p->broken = true;
+        SLOG("remote: player ped %d died here by weapon %d, it gets a new one", p->handle, ped::last_damage_weapon(ped));
+        return;
+    }
     const uintptr_t second = second_player();
     if (second && second != ped) return;  // a real second player: no room for this one
     debuglog::count(debuglog::Counter::RemotePed);
@@ -1033,7 +1041,10 @@ Player* create(int skin, float x, float y, float z, float heading) {
     second = 0;
     state = old_state;
     restore_local_group();
-    native::Command(0x02AB).i(handle).i(1).i(1).i(1).i(1).i(1).run();  // set_char_proofs: its health is synced
+    // set_char_proofs: only against explosions, as samp.dll makes them (0xab580). A ped that is proof against bullets does
+    // not flinch, and the game never gets to where the hit is told to the server.
+    native::Command(0x02AB).i(handle).i(0).i(0).i(1).i(0).i(0).run();
+    native::Command(0x0446).i(handle).i(0).run();  // set_char_suffers_critical_hits: a katana does not take its head off
     if (skin != 0 && !set_skin(p, skin)) {
         // Its model is half made: out of the world with it. Should even that fail, it stays, broken and unprocessed,
         // until it is made again.
@@ -1232,6 +1243,32 @@ void set_pose(Player* p, poses::Pose pose) {
 }
 
 bool plays(uintptr_t ped) { return ped && find(ped); }
+
+namespace {
+
+bool run_safely(void (*fn)(uintptr_t ped, void* context), uintptr_t ped, void* context) {
+    __try {
+        fn(ped, context);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+}  // namespace
+
+bool as_shooter(Player* p, void (*fire)(uintptr_t ped, void* context), void* context) {
+    if (!alive(p) || p->broken || p->dead || !p->have_sync || g_active) return false;
+    View view;
+    enter_view(view, *p, sync_heading(*p), true);
+    const bool ok = run_safely(fire, p->ped, context);
+    leave_view(view);
+    if (!ok) {
+        p->broken = true;
+        SLOG("remote: the game failed on a shot of player ped %d, it gets a new one", p->handle);
+    }
+    return ok;
+}
 
 void hold_back(uint16_t keys) { g_held_back = keys; }
 

@@ -40,6 +40,9 @@ void aim(Player* p, const net::AimSync& a);
 void set_skill(Player* p, int skill, int level);  // WEAPONSKILL_*, 0..999
 void set_pose(Player* p, poses::Pose pose);
 bool plays(uintptr_t ped);  // it is the ped of one of these players
+// Its owner has fired (shots.cpp): runs `fire` with its camera and its skills with weapons in place of ours. False:
+// there is no ped to fire with, or the game's code failed on it.
+bool as_shooter(Player* p, void (*fire)(uintptr_t ped, void* context), void* context);
 bool may_fall(uintptr_t ped);  // false: one of these whose owner stands on something, whatever is there in this game
 
 // What the local player holds down in this frame, for our own sync. Empty while the game stands still.

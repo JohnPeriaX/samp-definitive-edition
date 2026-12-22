@@ -20,6 +20,7 @@
 #include "game/ped.h"
 #include "game/remote.h"
 #include "game/riders.h"
+#include "game/shots.h"
 #include "game/vehicles.h"
 #include "game/wreck.h"
 #include "debuglog.h"
@@ -253,9 +254,14 @@ void report_damage(uintptr_t me, net::Session& server) {
 float g_life = -1.0f;  // health + armour after the last frame, -1 = not known
 bool g_life_set = false;
 
-// What the local player took and dealt since the last frame. A loss without a hit is not told to the server, only to
-// the log: something of the story may still take health.
+// What the local player fired, took and dealt since the last frame. The bullets go first: a server looks for the one
+// behind each hit. A loss without a hit is not told to the server, only to the log: something of the story may still
+// take health.
 void report_hits(uintptr_t me, net::Session& server) {
+    static std::vector<net::BulletSync> bullets;
+    shots::take(bullets);
+    if (!g_dead)
+        for (const net::BulletSync& b : bullets) server.send_shot(b);
     static std::vector<damage::Report> reports;
     damage::take(reports);
     bool hurt = false;
@@ -486,6 +492,8 @@ void update(bool in_world, net::Session& server) {
     if (!in_world || !me) {
         std::vector<damage::Report> nobodys;
         damage::take(nobodys);
+        std::vector<net::BulletSync> bullets;
+        shots::take(bullets);
         g_into = g_out_of = 0;
         g_life = -1.0f;
         g_holding = false;
