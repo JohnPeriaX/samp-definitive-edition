@@ -151,6 +151,12 @@ void update(const std::vector<uintptr_t>& peds) {
     }
 }
 
+bool woman(uintptr_t ped) {
+    load();
+    const auto it = g_groups.find(mem::field<int16_t>(ped, off::kEntityModel));
+    return it != g_groups.end() && it->second.find("woman") != std::string::npos;
+}
+
 void reset() {
     g_applied.clear();
     g_local_again_at = 0;

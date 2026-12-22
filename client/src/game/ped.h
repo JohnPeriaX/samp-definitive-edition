@@ -31,7 +31,8 @@ bool in_vehicle(uintptr_t ped);
 uintptr_t vehicle(uintptr_t ped);  // the one it sits in, 0 = none
 // The vehicle of one of its running tasks (off::kTaskEnterAsDriver...), 0 while it does not run.
 uintptr_t task_vehicle(uintptr_t ped, int task);
-bool task_running(uintptr_t ped, int task);  // one of its active tasks is of that type (SA's eTaskType)
+uintptr_t find_task(uintptr_t ped, int task);  // the CTask of that type (SA's eTaskType) among its active ones, 0: none
+bool task_running(uintptr_t ped, int task);
 int weapon(uintptr_t ped);  // the weapon in hand, 0 = fist
 struct Weapon {
     int type = 0;

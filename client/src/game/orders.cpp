@@ -11,14 +11,19 @@
 #include <set>
 #include <string>
 
+#include "game/acting.h"
 #include "game/car.h"
 #include "game/localplayer.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/ped.h"
+#include "game/poses.h"
+#include "game/remote.h"
 #include "game/singleplayer.h"
 #include "game/skins.h"
+#include "game/walkstyle.h"
+#include "game/worn.h"
 #include "log.h"
 
 namespace sampde::orders {
@@ -31,18 +36,6 @@ constexpr ULONGLONG kGiveUpMs = 5000;  // a model or an animation file that does
 constexpr int32_t kDrunkVisible = 2000;  // SA-MP: below this the player walks straight
 constexpr int kForever = 100000000;      // ms, for the tasks that take a time
 
-// Special actions (SPECIAL_ACTION_*).
-enum : uint8_t {
-    kActionNone = 0,
-    kActionJetpack = 2,
-    kActionDance1 = 5,
-    kActionDance4 = 8,
-    kActionHandsUp = 10,
-    kActionPhone = 11,
-    kActionPhoneAway = 13,
-    kActionPiss = 68,
-};
-
 struct Order {
     const char* what;
     std::function<bool(uintptr_t me, int32_t handle)> run;  // false: not yet, again in the next frame
@@ -54,7 +47,9 @@ int32_t g_drunk = 0;
 int g_drunk_shown = 0;  // the game's drunkenness, 0..255
 msg::WorldBounds g_bounds;
 bool g_bounded = false;
-uint8_t g_action = kActionNone;
+acting::Doing g_doing;  // what the server has our player do, without what the game itself knows
+int32_t g_stream = -1;  // the effect of kActionPiss
+bool g_enter_held = false, g_fire_held = false;
 
 void order(const char* what, std::function<bool(uintptr_t, int32_t)> run) {
     g_orders.push_back({what, std::move(run), 0});
@@ -158,40 +153,98 @@ void play(int32_t handle, const char* file, const char* name, float delta, bool 
         .run();
 }
 
+// samp.dll ends every action the same way (0x30c0, 0x72c0). tasks: the game's own movements too, while it is on foot.
+void end_actions(int32_t handle, bool tasks) {
+    if (g_doing.phone) native::Command(0x0729).i(handle).i(0).run();  // task_use_mobile_phone
+    if (g_stream >= 0) acting::stop_stream(g_stream);
+    if (g_doing.thing) worn::hold(worn::kOwn, nullptr);
+    g_doing = {};
+    if (tasks) native::Command(0x0792).i(handle).run();  // clear_char_tasks_immediately: off with the jetpack too
+}
+
 void special_action(uint8_t action) {
-    const uint8_t before = g_action;
-    order("special action", [action, before, file = AnimationFile{action == kActionPiss ? "PAULNMAC" : "DANCING"}](
-                                uintptr_t me, int32_t handle) mutable {
-        const bool dance = action >= kActionDance1 && action <= kActionDance4;
-        if ((dance || action == kActionPiss) && !file.ready()) return false;
-        const bool busy = ped::vehicle(me) != 0;
-        if (before == kActionPhone && action != kActionPhone) native::Command(0x0729).i(handle).i(0).run();
-        if ((before == kActionJetpack || before == kActionHandsUp || (before >= kActionDance1 && before <= kActionDance4) ||
-             before == kActionPiss) &&
-            action != before && !busy)
-            native::Command(0x0792).i(handle).run();  // clear_char_tasks_immediately: off with the jetpack too
-        if (busy) return true;
+    using namespace acting;
+    const bool dance = action >= kActionDance1 && action <= kActionDance4;
+    const char* file = dance ? "DANCING" : action == kActionPiss ? "PAULNMAC" : "PED";
+    order("special action", [action, dance, file = AnimationFile{file}](uintptr_t me, int32_t handle) mutable {
+        if (!file.missing() && !file.ready()) return false;
+        const bool riding = ped::vehicle(me) != 0;
         static const char* const kDances[] = {"dnce_M_a", "dnce_M_b", "dnce_M_d", "dnce_M_e"};
-        switch (action) {
-        case kActionJetpack:
-            native::Command(0x07A7).i(handle).run();  // task_jetpack
-            break;
-        case kActionHandsUp:
+        if (action == kActionNone) {
+            const bool tasks = g_doing.dance || g_doing.piss || ped::task_running(me, off::kTaskJetpack) ||
+                               ped::task_running(me, off::kTaskHandsUp);
+            end_actions(handle, tasks && !riding);
+        } else if (action == kActionPhoneAway) {
+            if (g_doing.phone) native::Command(0x0729).i(handle).i(0).run();
+            g_doing.phone = false;
+        } else if (action == kActionCuffed || action == kActionCarrying) {
+            (action == kActionCuffed ? g_doing.cuffed : g_doing.carrying) = true;
+        } else if (riding) {
+            return true;  // nothing of the rest goes on in a vehicle
+        } else if (dance) {
+            g_doing.dance = action;
+            play(handle, "DANCING", kDances[action - kActionDance1], 4.1f, true, false, false, false, 0);
+        } else if (action == kActionJetpack) {
+            if (!ped::task_running(me, off::kTaskJetpack)) native::Command(0x07A7).i(handle).run();  // task_jetpack
+        } else if (action == kActionHandsUp) {
             native::Command(0x05C4).i(handle).i(kForever).run();  // task_hands_up
-            break;
-        case kActionPhone:
-            native::Command(0x0729).i(handle).i(1).run();  // task_use_mobile_phone
-            break;
-        case kActionPiss:
-            play(handle, "PAULNMAC", "Piss_loop", 4.1f, true, false, false, false, 0);
-            break;
-        default:
-            if (dance) play(handle, "DANCING", kDances[action - kActionDance1], 4.1f, true, false, false, false, 0);
-            break;
+        } else if (action == kActionPhone) {
+            if (!g_doing.phone) native::Command(0x0729).i(handle).i(1).run();
+            g_doing.phone = true;
+        } else if (action == kActionPiss) {
+            play(handle, "PAULNMAC", "Piss_loop", 4.0f, true, false, false, false, -1);
+            if (!g_doing.piss) g_stream = start_stream(handle);
+            g_doing.piss = true;
+        } else if (const Thing* thing = thing_of(action)) {
+            g_doing.thing = action;
+            worn::hold(worn::kOwn, thing);
+        } else {
+            SLOG("orders: special action %d is not known", action);
         }
         return true;
     });
-    g_action = action == kActionPhoneAway ? kActionNone : action;
+}
+
+// The fire key with something in the hand: a pull at it, or a sip (samp.dll 0xa8540).
+void taste(uintptr_t me) {
+    const bool smokes = g_doing.thing == acting::kActionCigarette;
+    order("taste", [smokes, file = AnimationFile{smokes ? "GANGS" : "BAR"}, woman = walkstyle::woman(me)](
+                       uintptr_t, int32_t handle) mutable {
+        if (file.missing() || !g_doing.thing) return true;
+        if (!file.ready()) return false;
+        if (smokes) play(handle, "GANGS", "smkcig_prtl", 700.0f, false, false, false, false, 2750);
+        else play(handle, "BAR", woman ? "dnk_stndF_loop" : "dnk_stndM_loop", 4.0f, false, false, false, false, -1);
+        if (!smokes && g_doing.thing != acting::kActionSprunk) g_drunk = std::min(g_drunk + 1250, 50000);
+        return true;
+    });
+}
+
+// Every frame: what ends an action and what it keeps the player from.
+void carry_on(uintptr_t me, int32_t handle) {
+    const uint16_t keys = remote::local_input().keys;
+    const bool enter = (keys & 0x10) && !g_enter_held, fire = (keys & 0x4) && !g_fire_held;
+    g_enter_held = (keys & 0x10) != 0;
+    g_fire_held = (keys & 0x4) != 0;
+    const bool riding = ped::vehicle(me) != 0;
+    if (localplayer::dead()) g_doing.cuffed = false;
+    if (riding || enter) {
+        const bool hands_up = enter && ped::task_running(me, off::kTaskHandsUp);
+        const bool moves = g_doing.dance || g_doing.piss || g_doing.thing || hands_up;
+        if (g_stream >= 0) acting::stop_stream(g_stream);
+        if (g_doing.thing) worn::hold(worn::kOwn, nullptr);
+        g_doing.dance = g_doing.thing = 0;
+        g_doing.piss = false;
+        if (moves && !riding) native::Command(0x0792).i(handle).run();
+    }
+    poses::set_own(g_doing.cuffed ? poses::Pose::cuffed : g_doing.carrying ? poses::Pose::carrying : poses::Pose::none);
+    remote::hold_back(g_doing.carrying ? 0x8 | 0x20 | 0x2 : g_doing.cuffed ? 0x8 : 0);
+    if (riding) return;
+    const bool tastes = g_doing.thing && fire && !ped::task_running(me, off::kTaskNamedAnimation) && ped::standing(me);
+    if (g_doing.cuffed || g_doing.carrying || tastes) {
+        const int bare = ped::weapon_in_slot(me, 0).type;
+        if (ped::weapon(me) != bare) native::Command(0x01B9).i(handle).i(bare).run();  // set_current_char_weapon
+    }
+    if (tastes) taste(me);
 }
 
 // The drunk level shows from 2000 on, the stronger the higher.
@@ -253,7 +306,8 @@ void reset() {
     g_preloading.clear();
     g_drunk = 0;
     g_bounded = false;
-    g_action = kActionNone;
+    g_doing = {};
+    g_stream = -1;
 }
 
 bool on_event(const GameEvent& e) {
@@ -469,6 +523,7 @@ void run(bool in_world) {
     if (!me) return;
     const int32_t handle = ped::handle_of(me);
     if (handle < 0) return;
+    carry_on(me, handle);
     const ULONGLONG now = GetTickCount64();
     while (!g_orders.empty()) {
         Order& o = g_orders.front();
@@ -489,7 +544,7 @@ void run(bool in_world) {
 
 int32_t drunk_level() { return g_drunk; }
 
-uint8_t special_action() { return g_action; }
+acting::Doing doing() { return g_doing; }
 
 void animate(int32_t handle, const msg::ActorAnimation& a) {
     if (_stricmp(a.name.c_str(), "null") == 0) {  // only to load the file in advance
@@ -584,6 +639,7 @@ void show_class(int skin) {
 
 void spawned(const net::SpawnInfo& s) {
     order("spawn weapons", [](uintptr_t, int32_t handle) {
+        end_actions(handle, false);
         native::Command(0x048F).i(handle).run();  // remove_all_char_weapons
         return true;
     });

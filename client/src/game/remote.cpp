@@ -80,7 +80,11 @@ struct Player {
     bool broken = false;      // the game failed on its ped: it is left alone and made again
     uint16_t prev_keys = 0, prev_car_keys = 0;
     Input walk;               // this frame's input on foot, empty in a vehicle
-    Input drive;              // and at the wheel
+    Input drive;              // and at the wheel, or on foot with a jetpack
+    net::AimSync aim;
+    bool aimed = false;       // `aim` has come
+    float skills[off::kWeaponSkillCount];
+    poses::Pose pose = poses::Pose::none;
     alignas(16) uint8_t data[off::kPlayerDataSize] = {};  // its CPlayerPedData, the ped points here
 };
 
@@ -104,6 +108,7 @@ Player* g_active = nullptr;  // whose ProcessControl runs right now, or the one 
 bool g_installed = false;
 LocalInput g_local;
 uint64_t g_local_at = 0;     // when it was read
+uint16_t g_held_back = 0;    // see hold_back
 
 // --- the game's functions ---------------------------------------------------------------------
 
@@ -184,9 +189,6 @@ struct Saved {
     uint8_t keys[off::kKeyStatesSize];
     uintptr_t devices[2];
     float orientation;
-    int16_t cam_mode;
-    Vec3 cam_front;
-    uint8_t weapon_mode[12];
     uint8_t focus[std::size(off::kGtFocus)][0x14];
     uint8_t timers[std::size(off::kPlayerTimers)][8];
 };
@@ -208,9 +210,61 @@ void fake_keys(const Input& in) {
     if (in.pressed & kKeyJump) key_state(0x110) = 0;  // the edge the jump waits for
 }
 
-uintptr_t active_cam(uintptr_t rva) {
-    const uint8_t cam = std::min<uint8_t>(at<uint8_t>(off::kCameraActiveCam), 2);
-    return rva + cam * off::kCamSize;
+// What a player ped aims and shoots by: the camera, and its skills with weapons.
+struct View {
+    uintptr_t cam;
+    int16_t mode;
+    Vec3 front, place, up;
+    uint8_t weapon_mode[12];
+    Vec3 aims_at;
+    float fov, aspect;
+    float skills[off::kWeaponSkillCount];
+};
+
+// samp.dll puts these in place whenever the game's code runs for another player: in its ProcessControl (0x9dca0) and
+// where its gun fires (0x9e0c0).
+void enter_view(View& v, const Player& p, float heading) {
+    v.cam = std::min<uint8_t>(at<uint8_t>(off::kCameraActiveCam), 2) * off::kCamSize;
+    int16_t& mode = at<int16_t>(off::kCamMode + v.cam);
+    Vec3 &front = at<Vec3>(off::kCamFront + v.cam), &place = at<Vec3>(off::kCamPlace + v.cam),
+         &up = at<Vec3>(off::kCamUp + v.cam);
+    v.mode = mode;
+    v.front = front;
+    v.place = place;
+    v.up = up;
+    memcpy(v.weapon_mode, &at<uint8_t>(off::kCameraWeaponMode), sizeof(v.weapon_mode));
+    v.aims_at = at<Vec3>(off::kCameraAimsAt);
+    v.fov = at<float>(off::kFov);
+    v.aspect = at<float>(off::kAspect);
+    memcpy(v.skills, &at<float>(off::kWeaponSkills), sizeof(v.skills));
+
+    memcpy(&at<float>(off::kWeaponSkills), p.skills, sizeof(p.skills));
+    mode = off::kCamModeFollowPed;
+    front = {-std::sin(heading), std::cos(heading), 0.0f};
+    at<int16_t>(off::kCameraWeaponMode) = 0;
+    // Only while it aims: a ped on foot would turn to where its camera looks.
+    if (!p.aimed || !p.on_foot || !(p.walk.keys & kKeyAim) || p.aim.camera_mode == off::kCamModeFollowPed) return;
+    mode = p.aim.camera_mode;
+    at<int16_t>(off::kCameraWeaponMode) = mode;
+    front = {p.aim.fx, p.aim.fy, p.aim.fz};
+    place = {p.aim.x, p.aim.y, p.aim.z};
+    // Its right is level, as samp.dll makes it (0xb0920).
+    const float flat = std::sqrt(front.x * front.x + front.y * front.y);
+    up = flat > 0.001f ? Vec3{-front.x * front.z / flat, -front.y * front.z / flat, flat} : Vec3{0, 0, 1};
+    at<float>(off::kFov) = p.aim.fov();
+    at<float>(off::kAspect) = p.aim.ratio();
+}
+
+void leave_view(const View& v) {
+    memcpy(&at<float>(off::kWeaponSkills), v.skills, sizeof(v.skills));
+    at<float>(off::kAspect) = v.aspect;
+    at<float>(off::kFov) = v.fov;
+    at<Vec3>(off::kCameraAimsAt) = v.aims_at;
+    memcpy(&at<uint8_t>(off::kCameraWeaponMode), v.weapon_mode, sizeof(v.weapon_mode));
+    at<Vec3>(off::kCamUp + v.cam) = v.up;
+    at<Vec3>(off::kCamPlace + v.cam) = v.place;
+    at<Vec3>(off::kCamFront + v.cam) = v.front;
+    at<int16_t>(off::kCamMode + v.cam) = v.mode;
 }
 
 // heading: where it looks, radians.
@@ -218,9 +272,6 @@ void enter(Saved& s, const Input& in, float heading) {
     memcpy(s.keys, &at<uint8_t>(off::kKeyStates), sizeof(s.keys));
     memcpy(s.devices, &at<uintptr_t>(off::kInputDevices), sizeof(s.devices));
     s.orientation = at<float>(off::kCameraOrientation);
-    s.cam_mode = at<int16_t>(active_cam(off::kCamMode));
-    s.cam_front = at<Vec3>(active_cam(off::kCamFront));
-    memcpy(s.weapon_mode, &at<uint8_t>(off::kCameraWeaponMode), sizeof(s.weapon_mode));
     if (const uintptr_t gt = at<uintptr_t>(off::kGameInstance)) {
         for (size_t k = 0; k < std::size(off::kGtFocus); ++k)
             memcpy(s.focus[k], &field<uint8_t>(gt, off::kGtFocus[k]), off::kGtFocusSize[k]);
@@ -235,9 +286,6 @@ void enter(Saved& s, const Input& in, float heading) {
     const bool walking = in.left_right != 0 || in.up_down != 0;
     const float stick = walking ? stick_angle(-static_cast<float>(in.left_right), in.up_down) : 0.0f;
     at<float>(off::kCameraOrientation) = wrap(stick - heading);
-    at<int16_t>(active_cam(off::kCamMode)) = off::kCamModeFollowPed;
-    at<Vec3>(active_cam(off::kCamFront)) = {-std::sin(heading), std::cos(heading), 0.0f};
-    at<int16_t>(off::kCameraWeaponMode) = 0;
 }
 
 void leave(const Saved& s) {
@@ -247,9 +295,6 @@ void leave(const Saved& s) {
         for (size_t k = 0; k < std::size(off::kGtFocus); ++k)
             memcpy(&field<uint8_t>(gt, off::kGtFocus[k]), s.focus[k], off::kGtFocusSize[k]);
     }
-    memcpy(&at<uint8_t>(off::kCameraWeaponMode), s.weapon_mode, sizeof(s.weapon_mode));
-    at<Vec3>(active_cam(off::kCamFront)) = s.cam_front;
-    at<int16_t>(active_cam(off::kCamMode)) = s.cam_mode;
     at<float>(off::kCameraOrientation) = s.orientation;
     memcpy(&at<uintptr_t>(off::kInputDevices), s.devices, sizeof(s.devices));
     memcpy(&at<uint8_t>(off::kKeyStates), s.keys, sizeof(s.keys));
@@ -292,9 +337,14 @@ void before_control(Player& p, uint64_t now) {
         return;
     }
     const bool stale = now > p.received_us && now - p.received_us > kStaleUs;
+    const bool walked = p.on_foot;
     p.on_foot = !p.riding && !p.busy && !ped::in_vehicle(p.ped);
     const bool input = p.on_foot && !stale;
     p.walk.set(input ? p.last.keys : 0, p.prev_keys, input ? p.last.left_right : 0, input ? p.last.up_down : 0);
+
+    if (p.on_foot) p.drive = p.walk;  // a jetpack flies by these
+    else if (walked) p.drive = Input();
+    if (p.aimed) *reinterpret_cast<float*>(p.data + off::kPlayerDataLookPitch) = p.aim.pitch;
 
     field<float>(p.ped, off::kPedHealth) = std::max(1.0f, static_cast<float>(p.last.health));
     field<float>(p.ped, off::kPedArmour) = p.last.armour;
@@ -340,7 +390,9 @@ void after_control(Player& p, uint64_t now) {
 // failed on it (an access violation, caught here so the game goes on); `p` is broken from then on.
 bool run_control(Player& p, ControlFn original, uintptr_t object, float heading) {
     Saved saved;
+    View view;
     enter(saved, p.walk, heading);
+    enter_view(view, p, heading);
     uintptr_t& second = second_player();
     const uintptr_t old = second;
     second = p.ped;
@@ -357,6 +409,7 @@ bool run_control(Player& p, ControlFn original, uintptr_t object, float heading)
     first_pad_off() = ours_off;
     second_pad_off() = 1;
     second = old;
+    leave_view(view);
     leave(saved);
     if (failure) {
         p.broken = true;
@@ -409,7 +462,7 @@ void read_local_input(uintptr_t ped) {
     g_local.left_right = stick(o_walk_lr);
     g_local.up_down = stick(o_walk_ud);
     if (action_held(kActionFire)) g_local.keys |= kKeyFire;
-    if (o_sprint(pad, 0, 0) & 1) g_local.keys |= kKeySprint;
+    if (!(g_held_back & kKeySprint) && (o_sprint(pad, 0, 0) & 1)) g_local.keys |= kKeySprint;
     if (action_held(kActionJump)) g_local.keys |= kKeyJump;
     if (action_held(kActionCrouch)) g_local.keys |= kKeyCrouch;
     if (o_target(pad) & 1) g_local.keys |= kKeyAim;
@@ -437,7 +490,10 @@ void __fastcall hk_process_control(uintptr_t ped) {
     Player* p = g_active ? nullptr : find(ped);
     if (!p) {
         if (control_safely(ped)) {
-            if (ped == ped::local()) read_local_input(ped);
+            if (ped == ped::local()) {
+                read_local_input(ped);
+                poses::bend(ped, poses::own());
+            }
         } else {
             static int told = 0;
             if (told < 5 && ++told)
@@ -451,7 +507,36 @@ void __fastcall hk_process_control(uintptr_t ped) {
     debuglog::count(debuglog::Counter::RemotePed);
     const uint64_t now = net::now_us();
     before_control(*p, now);
-    if (run_control(*p, o_process_control, ped, sync_heading(*p))) after_control(*p, now);
+    if (!run_control(*p, o_process_control, ped, sync_heading(*p))) return;
+    after_control(*p, now);
+    poses::bend(ped, p->pose);
+}
+
+// Where a gun fires, some time after the control of its ped.
+using GunPositionFn = uint64_t(__fastcall*)(uintptr_t task, uintptr_t ped);
+GunPositionFn o_gun_position = nullptr;
+
+bool gun_position_safely(uintptr_t task, uintptr_t ped, uint64_t& result) {
+    __try {
+        result = o_gun_position(task, ped);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+uint64_t __fastcall hk_gun_position(uintptr_t task, uintptr_t ped) {
+    Player* p = g_active ? nullptr : find(ped);
+    if (!p) return o_gun_position(task, ped);
+    View view;
+    enter_view(view, *p, sync_heading(*p));
+    uint64_t result = 0;
+    if (!p->broken && !gun_position_safely(task, ped, result)) {
+        p->broken = true;  // it is made anew
+        SLOG("remote: the game failed on the gun of another player, weapon %d", ped::weapon(ped));
+    }
+    leave_view(view);
+    return result;
 }
 
 // A helicopter of another player is a player's while the game's code for it runs: the game stops the engine of one
@@ -609,7 +694,7 @@ int32_t __fastcall hk_fire_down(uintptr_t pad, uintptr_t ped, uint8_t flag) {
 }
 
 uint8_t __fastcall hk_sprint(uintptr_t pad, int32_t layer, uint8_t flag) {
-    if (!g_active) return o_sprint(pad, layer, flag);
+    if (!g_active) return g_held_back & kKeySprint ? 0 : o_sprint(pad, layer, flag);
     // On a BMX it is the pedalling.
     return ((g_active->walk.keys & kKeySprint) | (g_active->drive.keys & kCarAccelerate)) ? 1 : 0;
 }
@@ -631,12 +716,12 @@ uint8_t __fastcall hk_block(uintptr_t pad) {
 }
 
 uint8_t __fastcall hk_jump_down(uintptr_t pad) {
-    if (!g_active) return o_jump_down(pad);
+    if (!g_active) return g_held_back & kKeyJump ? 0 : o_jump_down(pad);
     return (g_active->walk.pressed & kKeyJump) && !(g_active->walk.keys & kKeyAim) ? 1 : 0;
 }
 
 uint8_t __fastcall hk_duck_down(uintptr_t pad, uintptr_t ped) {
-    if (!g_active) return o_duck_down(pad, ped);
+    if (!g_active) return g_held_back & kKeyCrouch ? 0 : o_duck_down(pad, ped);
     if (!g_active->on_foot) return 0;
     const bool wanted = g_active->last.special_action == kActionDuck;
     return wanted != ped::ducking(g_active->ped) ? 1 : 0;
@@ -903,6 +988,8 @@ bool install() {
                     o_driveby_aim);
     ok = ok && hook("player crouch bones", off::kFnCrouchBones, off::kSigCrouchBones, &hk_crouch_bones,
                     o_crouch_bones);
+    ok = ok && hook("CTaskSimpleUseGun::SetPedPosition", off::kFnGunSetPedPosition, off::kSigGunSetPedPosition,
+                    &hk_gun_position, o_gun_position);
     // Last: it uses all of the above.
     ok = ok && hook("CPlayerPed::ProcessControl", off::kFnPlayerProcessControl, off::kSigPlayerProcessControl,
                     &hk_process_control, o_process_control);
@@ -940,6 +1027,7 @@ Player* create(int skin, float x, float y, float z, float heading) {
     auto* p = new Player();
     p->ped = ped;
     p->handle = handle;
+    std::fill(std::begin(p->skills), std::end(p->skills), 999.0f);  // as samp.dll begins (0x98290)
     memcpy(p->data, &at<uint8_t>(off::kPlayers + off::kPlayerInfoSize + off::kPlayerInfoData), sizeof(p->data));
     field<uint8_t*>(ped, off::kPedPlayerData) = p->data;
     second = 0;
@@ -1116,6 +1204,36 @@ void sync(Player* p, const net::PassengerSync& s, uint64_t received_us) {
 void set_busy(Player* p, bool busy) {
     if (p) p->busy = busy;
 }
+
+bool busy(const Player* p) { return p && p->busy; }
+
+void aim(Player* p, const net::AimSync& a) {
+    if (!alive(p) || p->broken) return;
+    p->aim = a;
+    if (!(std::fabs(a.pitch) <= 100.0f)) p->aim.pitch = 0.0f;
+    p->aimed = true;
+    if (p->riding) return;
+    // How its weapon is loaded (0x12080): it reloads when its owner does.
+    const int slot = field<int8_t>(p->ped, off::kPedWeaponSlot);
+    if (slot < 0 || slot >= off::kWeaponSlots) return;
+    const uintptr_t weapon = p->ped + off::kPedWeapons + static_cast<uintptr_t>(slot) * off::kWeaponSize;
+    int32_t& clip = field<int32_t>(weapon, off::kWeaponClip);
+    if (a.weapon == net::AimSync::kReloading) field<int32_t>(weapon, off::kWeaponState) = 2;
+    else if (a.weapon == net::AimSync::kLoaded) clip = std::max(clip, 2);
+    else clip = a.weapon;
+}
+
+void set_skill(Player* p, int skill, int level) {
+    if (p && skill >= 0 && skill < off::kWeaponSkillCount) p->skills[skill] = static_cast<float>(std::clamp(level, 0, 999));
+}
+
+void set_pose(Player* p, poses::Pose pose) {
+    if (p) p->pose = pose;
+}
+
+bool plays(uintptr_t ped) { return ped && find(ped); }
+
+void hold_back(uint16_t keys) { g_held_back = keys; }
 
 LocalInput local_input() { return net::now_us() - g_local_at < kInputStaleUs ? g_local : LocalInput(); }
 

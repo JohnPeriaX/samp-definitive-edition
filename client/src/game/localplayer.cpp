@@ -7,6 +7,7 @@
 #include <cstring>
 #include <vector>
 
+#include "game/acting.h"
 #include "game/actors.h"
 #include "game/car.h"
 #include "game/damage.h"
@@ -118,6 +119,11 @@ bool refused(uintptr_t me, uintptr_t c) {
 // out again before the server hears of it.
 void keep_out_of_locked(uintptr_t me) {
     const uintptr_t into = ped::task_vehicle(me, off::kTaskEnterAsDriver);
+    const acting::Doing doing = orders::doing();
+    if (into && (doing.cuffed || doing.carrying) && !ped::vehicle(me)) {  // not with these hands (samp.dll 0x9e9d0)
+        native::Command(0x0687).i(ped::handle_of(me)).run();              // clear_char_tasks
+        return;
+    }
     if (into && into != g_put_in && car::locked(into) && !has_doors(into) && !ped::vehicle(me)) {
         if (into != g_stopped) SLOG("localplayer: vehicle %d is locked for us: not getting on", vehicles::id_of(into));
         g_stopped = into;
@@ -503,6 +509,39 @@ void update(bool in_world, net::Session& server) {
     report_damage(me, server);
 }
 
+// Where we look and aim (packet 203).
+void fill_aim(uintptr_t me, net::LocalState& s) {
+    constexpr int kFromCar = 55;  // SA-MP has no such view
+    const uintptr_t cam = std::min<uint8_t>(mem::at<uint8_t>(off::kCameraActiveCam), 2) * off::kCamSize;
+    const int mode = mem::at<int16_t>(off::kCamMode + cam);
+    const ped::Vec3 front = mem::at<ped::Vec3>(off::kCamFront + cam), at = mem::at<ped::Vec3>(off::kCamPlace + cam);
+    const float length = front.x * front.x + front.y * front.y + front.z * front.z;
+    const uintptr_t data = mem::field<uintptr_t>(me, off::kPedPlayerData);
+    if (mode < 0 || mode > 64 || mode == kFromCar || !(length > 0.5f && length < 1.4f) ||
+        !(std::fabs(at.x) < 20000.0f && std::fabs(at.y) < 20000.0f && std::fabs(at.z) < 20000.0f) || !data)
+        return;
+    s.aim.camera_mode = static_cast<uint8_t>(mode);
+    s.aim.fx = front.x;
+    s.aim.fy = front.y;
+    s.aim.fz = front.z;
+    s.aim.x = at.x;
+    s.aim.y = at.y;
+    s.aim.z = at.z;
+    s.aim.pitch = mem::field<float>(data, off::kPlayerDataLookPitch);
+    s.aim.set_view(mem::field<float>(mem::g_base + off::kCams + cam, off::kCamFov), mem::at<float>(off::kAspect));
+    const int slot = mem::field<int8_t>(me, off::kPedWeaponSlot);
+    if (slot >= 0 && slot < off::kWeaponSlots) {
+        const uintptr_t weapon = me + off::kPedWeapons + static_cast<uintptr_t>(slot) * off::kWeaponSize;
+        const int32_t clip = mem::field<int32_t>(weapon, off::kWeaponClip);
+        s.aim.weapon = mem::field<int32_t>(weapon, off::kWeaponState) == 2 ? net::AimSync::kReloading
+                                                                           : static_cast<uint8_t>(std::clamp(clip, 0, 2));
+    }
+    const uintptr_t c = ped::vehicle(me);
+    const int model = c ? mem::field<int16_t>(c, off::kEntityModel) : 0;
+    s.turret = model == 432 || model == 564 || model == 407 || model == 601;  // samp.dll 0xb0f50
+    s.has_aim = true;
+}
+
 void fill(net::LocalState& s) {
     const uintptr_t me = ped::local();
     if (!me) return;
@@ -525,7 +564,17 @@ void fill(net::LocalState& s) {
         s.keys = in.keys;
         s.left_right = in.left_right;
         s.up_down = in.up_down;
-        s.special_action = in.ducking ? 1 : 0;
+        if (!c) {
+            acting::Doing d = orders::doing();
+            d.jetpack = ped::task_running(me, off::kTaskJetpack);
+            d.hands_up = ped::task_running(me, off::kTaskHandsUp);
+            d.ducking = in.ducking;
+            d.getting_in = g_into != 0;
+            d.getting_out = g_out_of != 0;
+            s.special_action = acting::action_of(d);
+            acting::own_animation(me, s.anim_id, s.anim_flags);
+        }
+        fill_aim(me, s);
     }
     s.keys |= input::extra_keys(c != 0);
     s.extra_key = input::extra_key();

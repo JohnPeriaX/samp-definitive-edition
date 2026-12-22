@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -17,6 +18,7 @@
 #include "config.h"
 #include "crashlog.h"
 #include "debuglog.h"
+#include "game/acting.h"
 #include "game/actors.h"
 #include "game/bridge.h"
 #include "game/bones.h"
@@ -120,6 +122,12 @@ constexpr float kLookAhead = 0.5f;        // seconds of movement the destination
 
 constexpr int kNoTeam = 255;
 
+constexpr std::array<int, 11> all_skills() {  // what samp.dll takes for granted (0x98290)
+    std::array<int, 11> s{};
+    for (int& level : s) level = 999;
+    return s;
+}
+
 struct Remote {
     bool streamed = false;  // the server shows us this player
     int slot = -1;
@@ -136,6 +144,10 @@ struct Remote {
     uint64_t sync_us = 0;  // the same moment for the native players
     remote::Player* native = nullptr;
     riders::Rider rider;
+    acting::Act act;
+    net::AimSync aim;
+    bool aimed = false;    // `aim` has come
+    std::array<int, 11> skills = all_skills();
     int model_asked = -1;  // the model requested for the native player
     ULONGLONG create_time = 0;
     ULONGLONG next_walk = 0;
@@ -338,11 +350,13 @@ void update_native_remotes(bool in_world) {
         const int id = it->first;
         if (r.native && !remote::alive(r.native)) {
             SLOG("online: the game has removed the ped of player %d", id);
+            acting::gone(id, r.act);
             remote::destroy(r.native);
             r.native = nullptr;
         }
         if (r.native && remote::broken(r.native)) r.recreate = true;
         if (r.native && (!(r.streamed && in_world) || r.recreate)) {
+            acting::gone(id, r.act);
             remote::destroy(r.native);
             r.native = nullptr;
         }
@@ -377,6 +391,9 @@ void update_native_remotes(bool in_world) {
             r.native = remote::create(model, r.sync.x, r.sync.y, r.sync.z, r.sync.heading());
             if (!r.native) continue;
             hand_sync(r);
+            if (r.aimed) remote::aim(r.native, r.aim);
+            for (int skill = 0; skill < static_cast<int>(r.skills.size()); ++skill)
+                remote::set_skill(r.native, skill, r.skills[skill]);
             created = true;
             SLOG("online: player %d '%s' is a native ped now, skin %d", id, r.name.c_str(), model);
         }
@@ -390,6 +407,8 @@ void update_native_remotes(bool in_world) {
         // Everybody is in our interior, as far as drawing goes: the server decides who sees whom.
         if (me) remote::set_area(r.native, ped::area(me));
         riders::update(r.rider, r.native, {r.sync.x, r.sync.y, r.sync.z}, now_us);
+        if (r.from != Remote::From::Foot) acting::in_vehicle(id, r.act, r.native, r.from == Remote::From::Seat && r.ride.cuffed);
+        else if (!remote::busy(r.native)) acting::on_foot(id, r.act, r.native, r.sync, r.sync_us);
     }
 }
 
@@ -560,14 +579,22 @@ void apply_world(uint8_t id, const net::BitStream& data) {
     const int me = g_session ? g_session->my_id() : -1;
     if (id == msg::ActorAnimation::kPlayerId) {
         msg::ActorAnimation m;
-        const int32_t handle = m.read(in) ? handle_of_player(m.id) : -1;
-        if (handle >= 0) orders::animate(handle, m);
+        if (!m.read(in)) return;
+        const bool preloads = _stricmp(m.name.c_str(), "null") == 0;
+        Remote* r = preloads || m.id == me ? nullptr : streamed(m.id);
+        if (r) {
+            acting::order(r->act, m);
+        } else if (m.id == me || preloads) {
+            const int32_t handle = handle_of_player(m.id);
+            if (handle >= 0 || preloads) orders::animate(handle, m);
+        }
         return;
     }
     if (id == msg::ActorStop::kPlayerId) {
         msg::ActorStop m;
-        const int32_t handle = m.read(in) ? handle_of_player(m.id) : -1;
-        if (handle >= 0) orders::stop_animation(handle);
+        if (!m.read(in)) return;
+        if (Remote* r = m.id == me ? nullptr : streamed(m.id)) acting::stop(r->act, r->native);
+        else if (const int32_t handle = handle_of_player(m.id); handle >= 0) orders::stop_animation(handle);
         return;
     }
     if (id == msg::FightingStyle::kId) {
@@ -578,8 +605,14 @@ void apply_world(uint8_t id, const net::BitStream& data) {
     }
     if (id == msg::SkillLevel::kId) {
         msg::SkillLevel m;
-        if (m.read(in) && m.player == me) orders::set_skill(static_cast<int>(m.skill), m.level);
-        return;  // the skills of the others are their business: the game has one set for all player peds
+        if (!m.read(in)) return;
+        if (m.player == me) {
+            orders::set_skill(static_cast<int>(m.skill), m.level);
+        } else if (Remote* r = m.skill < 11 ? streamed(m.player) : nullptr) {
+            r->skills[m.skill] = m.level;
+            remote::set_skill(r->native, static_cast<int>(m.skill), m.level);
+        }
+        return;
     }
     if (id == msg::PlayerTeam::kId) {
         msg::PlayerTeam m;
@@ -752,6 +785,7 @@ void apply(const net::GameEvent& e) {
         vehicles::configure(e.server);
         radar::configure(e.server);
         walkstyle::configure(e.server.cj_walk);
+        acting::configure(e.server.cj_walk);
         entrances::configure(e.server);
         buildings::configure(config().remove_buildings);
         objects::set_player_handles(&handle_of_player);
@@ -839,6 +873,13 @@ void apply(const net::GameEvent& e) {
         hand_sync(r);
         break;
     }
+    case K::PlayerAim:
+        if (Remote* r = streamed(e.i[0])) {
+            r->aim = e.aim;
+            r->aimed = true;
+            if (r->native) remote::aim(r->native, e.aim);
+        }
+        break;
     case K::PlayerRemove:
         worn::gone(e.i[0]);
         if (Remote* r = streamed(e.i[0])) {

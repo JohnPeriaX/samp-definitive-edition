@@ -114,7 +114,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | Part | Done |
 | --- | --- |
 | Connection | `█████████░` 6 / 7 |
-| Sync | `███████░░░` 9 / 13 |
+| Sync | `████████░░` 10 / 13 |
 | Players | `████████░░` 20 / 25 |
 | Vehicles | `████████░░` 9 / 12 |
 | Objects and the world | `████████░░` 15 / 20 |
@@ -123,7 +123,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | Server settings | `█████░░░░░` 5 / 10 |
 | Keys and client commands | `███████░░░` 4 / 6 |
 | The game | `███████░░░` 5 / 7 |
-| **All** | **88 / 117** |
+| **All** | **89 / 117** |
 
 <details>
 <summary><b>Connection</b> (6 of 7)</summary>
@@ -139,7 +139,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Sync</b> (9 of 13)</summary>
+<summary><b>Sync</b> (10 of 13)</summary>
 
 - [x] On foot
 - [x] Driver
@@ -150,7 +150,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Scores and pings
 - [x] Paused sign when the game is in its menu or in the background
 - [x] Damage given and taken: `OnPlayerGiveDamage`, `OnPlayerTakeDamage`
-- [ ] Aim: where the camera looks and the weapon aims (`GetPlayerCameraPos`, `GetPlayerCameraFrontVector`, ...)
+- [x] Aim: where the camera looks and the weapon aims (`GetPlayerCameraPos`, `GetPlayerCameraFrontVector`, ...)
 - [ ] Bullets: `OnPlayerWeaponShot` and lag compensation shooting
 - [ ] Unoccupied vehicles
 - [ ] Trailers

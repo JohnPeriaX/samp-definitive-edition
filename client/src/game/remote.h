@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "game/poses.h"
 #include "net/samp.h"
 
 // Other players as the game's own player peds. Each one goes through CPlayerPed::ProcessControl with the
@@ -33,6 +34,12 @@ void sync(Player* p, const net::FootSync& s, uint64_t received_us);
 void sync(Player* p, const net::CarSync& s, uint64_t received_us);        // it drives
 void sync(Player* p, const net::PassengerSync& s, uint64_t received_us);  // it sits in a vehicle
 void set_busy(Player* p, bool busy);  // a task of the game moves it (getting in or out): hands off
+bool busy(const Player* p);
+// How it aims (packet 203): its camera is in place of ours while the game controls it, and its skills with weapons.
+void aim(Player* p, const net::AimSync& a);
+void set_skill(Player* p, int skill, int level);  // WEAPONSKILL_*, 0..999
+void set_pose(Player* p, poses::Pose pose);
+bool plays(uintptr_t ped);  // it is the ped of one of these players
 bool may_fall(uintptr_t ped);  // false: one of these whose owner stands on something, whatever is there in this game
 
 // What the local player holds down in this frame, for our own sync. Empty while the game stands still.
@@ -42,5 +49,6 @@ struct LocalInput {
     bool ducking = false;
 };
 LocalInput local_input();
+void hold_back(uint16_t keys);  // SA-MP's keys on foot that do nothing for the local player: sprint, jump, crouch
 
 }  // namespace sampde::remote

@@ -16,4 +16,6 @@ void update(const std::vector<uintptr_t>& peds);
 
 void reset();  // the session is over
 
+bool woman(uintptr_t ped);  // by the way its model walks
+
 }  // namespace sampde::walkstyle

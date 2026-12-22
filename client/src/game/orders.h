@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "game/actrules.h"
 #include "net/bitstream.h"
 #include "net/messages.h"
 #include "net/samp.h"
@@ -20,7 +21,7 @@ bool on_rpc(uint8_t id, net::BitStream in);  // the same for the World RPCs
 void run(bool in_world);
 
 int32_t drunk_level();      // SA-MP's, for the stats the server gets: it falls by one every frame
-uint8_t special_action();   // what the server set and still goes on, for our sync
+acting::Doing doing();      // the special actions the server has us do and that still go on, for our sync
 
 // While the player chooses its class it stands where the server puts it, as the one it would be.
 void hold_still();  // the game has just put it back after a death

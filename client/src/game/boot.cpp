@@ -24,7 +24,9 @@
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/online.h"
+#include "game/acting.h"
 #include "game/remote.h"
+#include "game/shots.h"
 #include "game/sacamera.h"
 #include "game/shapes.h"
 #include "game/singleplayer.h"
@@ -421,6 +423,8 @@ void install(HMODULE exe, HMODULE self) {
     worldmap::install();
     singleplayer::remove();
     remote::install();
+    acting::install();
+    shots::install();
     vehicles::install();
     crowd::install();
     footing::install();

@@ -82,12 +82,14 @@ uintptr_t task_vehicle(uintptr_t ped, int task) {
     return found ? field<uintptr_t>(found, off::kTaskVehicle) : 0;
 }
 
-bool task_running(uintptr_t ped, int task) {
+uintptr_t find_task(uintptr_t ped, int task) {
     const uintptr_t mind = field<uintptr_t>(ped, off::kPedIntelligence);
-    if (!mind) return false;
+    if (!mind) return 0;
     using FindFn = uintptr_t(__fastcall*)(uintptr_t tasks, int32_t type);
-    return mem::fn<FindFn>(off::kFnFindActiveTask)(mind + off::kIntelligenceTasks, task) != 0;
+    return mem::fn<FindFn>(off::kFnFindActiveTask)(mind + off::kIntelligenceTasks, task);
 }
+
+bool task_running(uintptr_t ped, int task) { return find_task(ped, task) != 0; }
 
 int weapon(uintptr_t ped) {
     const int slot = field<int8_t>(ped, off::kPedWeaponSlot);

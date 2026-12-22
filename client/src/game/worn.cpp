@@ -17,6 +17,7 @@ namespace {
 namespace msg = net::msg;
 
 constexpr int kSlots = 10;
+constexpr int kHand = kSlots, kPlaces = kSlots + 1;  // and the place for what it holds
 constexpr int kTriesPerFrame = 4;
 constexpr int kNotReadyTries = 40;  // tries while a ped has no skeleton yet, one in kRetryFrames
 constexpr int kRetryFrames = 15;
@@ -33,10 +34,10 @@ struct Slot {
     materials::Worn worn;
     int tries = 0, wait = 0;
 };
-std::map<int, std::array<Slot, kSlots>> g_players;  // by the server's id
+std::map<int, std::array<Slot, kPlaces>> g_players;  // by the server's id
 bool g_reset = false;
 
-void take_off_all(std::array<Slot, kSlots>& slots) {
+void take_off_all(std::array<Slot, kPlaces>& slots) {
     for (Slot& s : slots) materials::take_off(s.worn);
 }
 
@@ -64,6 +65,18 @@ bool on_rpc(uint8_t id, const net::BitStream& data) {
     return true;
 }
 
+void hold(int player, const acting::Thing* thing) {
+    Slot& s = g_players[player][kHand];
+    materials::take_off(s.worn);
+    s = Slot{};
+    if (!thing) return;
+    s.on = true;
+    s.what.model = thing->model;
+    s.what.bone = "R_Hand";
+    const float offset[3] = {thing->x, thing->y, thing->z}, none[3] = {}, whole[3] = {1, 1, 1};
+    s.what.place = rot::worn_on_bone(offset, none, whole);
+}
+
 void update(int me, PlayerHandle handle_of) {
     if (g_reset) {
         g_reset = false;
@@ -74,12 +87,12 @@ void update(int me, PlayerHandle handle_of) {
     for (auto& [player, slots] : g_players) {
         uintptr_t actor = 0;
         bool looked = false;
-        for (int i = 0; i < kSlots; ++i) {
+        for (int i = 0; i < kPlaces; ++i) {
             Slot& s = slots[i];
             if (!s.on || s.failed) continue;
             if (!looked) {
                 looked = true;
-                const int32_t handle = player == me ? ped::handle_of(ped::local()) : handle_of ? handle_of(player) : -1;
+                const int32_t handle = player == me || player == kOwn ? ped::handle_of(ped::local()) : handle_of ? handle_of(player) : -1;
                 const uintptr_t p = handle >= 0 ? ped::from_handle(handle) : 0;
                 actor = p ? mem::field<uintptr_t>(p, off::kEntityRwObject) : 0;
             }

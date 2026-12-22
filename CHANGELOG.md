@@ -3,6 +3,14 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.75](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.75) - 2026-12-22
+
+- **Other players hold their weapons.** Whatever the server gives them or they pick themselves is in their hands now, on foot, and they reload when their owner does.
+- **Other players move as their owners do.** Dances, sitting, lying, smoking, carrying boxes and every other animation of a server or a player shows on the others, also when it began before you came near, and it ends when theirs does. Jetpack, phone, hands up, handcuffs, bottles and cigarettes in the hand show too.
+- **Your own actions reach the others.** The number of your animation, your special action and where you look and aim go out as SA-MP sends them, so servers and other players see them (`GetPlayerAnimationIndex`, `GetPlayerSpecialAction`, `GetPlayerCameraFrontVector`, ...).
+- **Special actions as in SA-MP.** Cuffed hands are behind the back and keep you from sprinting, a carried box keeps you from running and jumping, drinks and cigarettes are in the hand and the fire key uses them, and Enter ends a dance or raised hands.
+- Shots of other players are not shown yet: they come together with damage in the next release.
+
 ## [0.74](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.74) - 2026-12-22
 
 - **SA-MP's objects no longer need the original game.** The client took SA-MP's own models (floors, walls, furniture, the things in menus) from the folder of the original GTA San Andreas only, and without SA-MP in there half of a server's mapping was missing. Now they come from the files the open.mp launcher keeps for itself wherever that folder has none.

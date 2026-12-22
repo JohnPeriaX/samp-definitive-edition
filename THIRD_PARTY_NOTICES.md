@@ -10,6 +10,7 @@ license ([LICENSE](LICENSE)) does not change them.
 | Dear ImGui 1.91.9b | `third_party/imgui` | MIT |
 | MinHook, with the Hacker Disassembler Engine | `third_party/minhook` | BSD 2-Clause |
 | stb_image 2.34 | `third_party/stb` | MIT (or public domain) |
+| The names of SA-MP's animations, from the open.mp SDK | `client/src/net/animation_names.h` | Mozilla Public License 2.0 |
 
 ## open.mp launcher
 

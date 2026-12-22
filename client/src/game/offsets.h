@@ -134,6 +134,7 @@ constexpr uintptr_t kPlayerDataSize = 0xe0;
 constexpr uintptr_t kPlayerInfoState = 0x110;    // uint8: 0 = playing, 1 / 2 = wasted / busted
 constexpr uintptr_t kPaysForDeath = 0x5030d96;   // uint8: being wasted costs the player money and its weapons
 constexpr uintptr_t kPlayerDataSprint = 0x24;    // float: sprint energy
+constexpr uintptr_t kPlayerDataLookPitch = 0x68; // float: how far up it aims, radians
 constexpr uintptr_t kPlayerInfoDrunk = 0x60;     // uint8: drunkenness, script command 052C
 constexpr uintptr_t kPlayerInfoMoney = 0xe8;     // int32, script command 0109
 constexpr uintptr_t kPlayerInfoMaxHealth = 0x183;  // uint8
@@ -185,7 +186,55 @@ constexpr uintptr_t kFnFindActiveTask = 0x1359de0;  // CTask* CTaskManager::Find
 constexpr int kTaskEnterAsPassenger = 700;
 constexpr int kTaskEnterAsDriver = 701;
 constexpr int kTaskLeaveVehicle = 704;
+constexpr int kTaskHandsUp = 413;
+constexpr int kTaskJetpack = 1303;
+constexpr int kTaskNamedAnimation = 401;         // CTaskSimpleRunNamedAnim, what the script commands 0605 and 0812 start:
+constexpr uintptr_t kNamedAnimationName = 0x20;  //   char[24]
+constexpr uintptr_t kNamedAnimationFile = 0x38;  //   char[16]
+constexpr uintptr_t kNamedAnimationDelta = 0x48; //   float
+constexpr uintptr_t kNamedAnimationTime = 0x58;  //   int32, ms
+constexpr uintptr_t kNamedAnimationFlags = 0x74; //   uint32: 2 looped, 8 goes when it ends, 0x40 and 0x80 move the ped
 constexpr uintptr_t kTaskVehicle = 0x18;         // CVehicle* in all three
+
+// Weapons. The slot of a weapon and more is in its CWeaponInfo.
+constexpr uintptr_t kWeaponInfos = 0x5685100;
+constexpr uintptr_t kWeaponInfoSize = 0x70;
+constexpr uintptr_t kWeaponInfoSlot = 0x14;      // int32, -1: none
+constexpr uintptr_t kWeaponState = 0x4;          // int32 of a CWeapon: 0 ready, 1 fires, 2 reloads, 3 empty
+constexpr uintptr_t kWeaponClip = 0x8;           // int32: what it can still fire without reloading
+constexpr uintptr_t kFnGiveWeapon = 0x1222990;   // int CPed::GiveWeapon(ped, int weapon, int ammo): its slot
+constexpr char kSigGiveWeapon[] = "40 56 41 54 41 55 41 56 41 57 48 83 EC 20 4C 63 E2";
+constexpr uintptr_t kFnSetCurrentWeapon = 0x1222c60;  // void CPed::SetCurrentWeapon(ped, int slot)
+constexpr char kSigSetCurrentWeapon[] = "48 89 5C 24 08 57 48 83 EC 20 48 63 FA 48 8B D9 83 FF FF";
+// CWeapon's ways to fire: bool(weapon, CEntity* by, ...)
+constexpr uintptr_t kFnFireInstantHit = 0x13eeb10;
+constexpr char kSigFireInstantHit[] = "4C 8B DC 55 41 56 49 8D AB A8 FD FF FF 48 81 EC 48 03 00 00";
+constexpr uintptr_t kFnFireSniper = 0x13f38d0;
+constexpr char kSigFireSniper[] = "40 55 56 41 54 41 56 41 57 48 8D 6C 24 90 48 81 EC 70 01 00 00";
+constexpr uintptr_t kFnTakePhotograph = 0x13f4000;
+constexpr char kSigTakePhotograph[] = "40 55 53 41 54 48 8D AC 24 10 FF FF FF 48 81 EC F0 01 00 00";
+constexpr uintptr_t kFnGunSetPedPosition = 0x12e5b20;  // bool CTaskSimpleUseGun::SetPedPosition(task, ped): it fires
+constexpr char kSigGunSetPedPosition[] = "48 89 5C 24 08 57 48 83 EC 20 48 0F BE 82 10 0A 00 00 48 8B FA";
+constexpr uintptr_t kWeaponSkills = 0x522c854;   // float[11]: the stats 69..79, one set for every player ped
+constexpr int kWeaponSkillCount = 11;
+
+// Animations. An actor's clump data has the animations it plays and its bones.
+constexpr uintptr_t kActorClump = 0x300;
+constexpr uintptr_t kClumpNodes = 0x10;          // int32
+constexpr uintptr_t kClumpFrames = 0x20;         // one for each bone:
+constexpr uintptr_t kClumpFrameSize = 0x20;
+constexpr uintptr_t kClumpFramePose = 0x18;      //   float*: the turn against its parent (x, y, z, w), then the place
+constexpr uintptr_t kFnAddAnimation = 0xff1190;  // association*(actor, int group, int id)
+constexpr char kSigAddAnimation[] = "48 89 5C 24 08 57 48 83 EC 20 8B C2 48 8B D9 8B C8 41 8B D0 E8";
+constexpr uintptr_t kFnBlendAnimation = 0xff20b0;  // association*(actor, int group, int id, float blend)
+constexpr char kSigBlendAnimation[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 40 45 8B D0";
+constexpr uintptr_t kAnimationGroups = 0x572a450;  // CAnimBlendAssocGroup*
+constexpr uintptr_t kAnimationGroupSize = 0x20;
+constexpr uintptr_t kGroupAnimations = 0x8;      // its CAnimBlendStaticAssociations
+constexpr uintptr_t kGroupCount = 0x10;          // int32
+constexpr uintptr_t kGroupFirst = 0x14;          // int32: the number of the first
+constexpr uintptr_t kGroupAnimationSize = 0x20;
+constexpr uintptr_t kGroupAnimationHierarchy = 0x18;  // it begins with the key of its name
 
 // Every entity
 constexpr uintptr_t kEntityFlags = 0x30;         // uint32
@@ -571,8 +620,12 @@ constexpr uintptr_t kCamera = 0x53e23d0;             // TheCamera
 constexpr uintptr_t kCurrentArea = 0x572b450;        // int32 CGame::currArea: the interior drawn, command 04BB
 constexpr uintptr_t kCameraActiveCam = 0x53e242b;    // uint8
 constexpr uintptr_t kCameraOrientation = 0x53e2530;  // float: heading of the view, the walk keys are relative to it
+constexpr uintptr_t kCams = 0x53e2558;               // CCam[3]
 constexpr uintptr_t kCamMode = 0x53e2580;            // int16, per cam
 constexpr uintptr_t kCamFront = 0x53e2668;           // vec3, per cam
+constexpr uintptr_t kCamPlace = 0x53e2674;           // vec3, per cam
+constexpr uintptr_t kCamUp = 0x53e268c;              // vec3, per cam
+constexpr uintptr_t kCameraAimsAt = 0x53e2ac0;       // vec3: where the player's gun points
 constexpr uintptr_t kCamSize = 0x1b8;
 constexpr uintptr_t kCameraWeaponMode = 0x53e2a9c;   // int16 mode, max zoom, min zoom + float: first person weapons
 constexpr int16_t kCamModeFollowPed = 4;
@@ -820,7 +873,7 @@ constexpr char kSigSirenAndHorn[] = "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 3
 // What CPlayerPed::ProcessControl leaves behind for the local player: the point the UE side follows, timers.
 constexpr uintptr_t kGtFocus[] = {0x110, 0x674, 0x690};  // offsets in UGameterface...
 constexpr uintptr_t kGtFocusSize[] = {4, 0x14, 8};       // ...and how many bytes each
-constexpr uintptr_t kPlayerTimers[] = {0x572c0d4, 0x572bd54};  // 8 bytes each
+constexpr uintptr_t kPlayerTimers[] = {0x572c0d4, 0x572bd54, 0x572bfe0, 0x572bfe8};  // 8 bytes each
 
 // CPlayerPed::ProcessAnimGroups (SA 0x6098f0, DE from 0x1251be0 in chunks), every frame: the player ped gets CJ's walk
 // (fat or muscular after the stats) or the walk of what it holds: rocket launcher, bat, chainsaw, two-handed gun,

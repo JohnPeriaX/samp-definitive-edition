@@ -44,6 +44,7 @@ target_compile_definitions(imgui PUBLIC
 # client DLL and the console probe.
 add_library(samp_net STATIC
   client/src/debuglog.cpp
+  client/src/net/animations.cpp
   client/src/net/auth.cpp
   client/src/net/sha1.cpp
   client/src/net/bitstream.cpp
@@ -83,6 +84,9 @@ add_library(samp_client SHARED
   client/src/game/commands.cpp
   client/src/game/crowd.cpp
   client/src/game/footing.cpp
+  client/src/game/acting.cpp
+  client/src/game/poses.cpp
+  client/src/game/shots.cpp
   client/src/game/damage.cpp
   client/src/game/firstsight.cpp
   client/src/game/enginesound.cpp
