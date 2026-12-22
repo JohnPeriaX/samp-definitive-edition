@@ -251,6 +251,10 @@ constexpr uintptr_t kVehicleType = 0x890;        // int32: which class drives it
 constexpr int32_t kTypeAutomobile = 0, kTypeBike = 9;
 constexpr int32_t kKindQuad = 2, kKindHeli = 3, kKindPlane = 4, kKindBoat = 5;
 constexpr uintptr_t kVehicleFlags = 0x5c0;       // uint32, as in handling.cfg
+constexpr uintptr_t kVehicleUpgrades = 0x682;    // int16[15]: the models of its components, -1 none
+constexpr int kVehicleUpgradeCount = 15;
+constexpr uintptr_t kFnNitrousControl = 0x1390720;  // void CAutomobile::NitrousControl(car, int8 boosts): more than 0 fills it
+constexpr char kSigNitrousControl[] = "40 53 48 83 EC 40 0F 29 74 24 30 48 8B D9 0F 29 7C 24 20 84 D2 7E 2E";
 constexpr uint32_t kVehicleHydraulics = 0x20000;
 constexpr uintptr_t kVehicleHopping = 0xd0a;     // uint8, of an automobile: its hydraulics are at work
 constexpr uintptr_t kCarWheelsDown = 0xcdc;      // uint8: how many wheels are on the ground

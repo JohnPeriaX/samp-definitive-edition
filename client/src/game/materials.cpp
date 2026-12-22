@@ -842,10 +842,8 @@ void start() {
     if (g_started.exchange(true)) return;
     pictures::start();
     std::thread([] {
-        const std::wstring folder = sprites::original_game();
-        if (folder.empty()) return;
         auto* library = new rwmodel::Library();
-        if (library->open(folder)) g_library = library;  // kept for as long as the game runs
+        if (library->open(sprites::original_game(), sprites::samp_files())) g_library = library;  // kept while the game runs
         else delete library;
     }).detach();
 }

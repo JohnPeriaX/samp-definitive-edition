@@ -347,8 +347,9 @@ from Steam, the game is the plain game. If it still happens, open an issue with 
 **My antivirus removes `version.dll`.** The client loads the way many game mods do, as a `version.dll` next to the
 game, and some antiviruses flag that. All of its source is here; allow the game's folder, or build it yourself.
 
-**Do I need the original GTA San Andreas (2004)?** No. If it is installed, set its folder as `original_game` in
-`samp-de.ini` and the client uses its pictures for text draws the Definitive Edition does not have.
+**Do I need the original GTA San Andreas (2004)?** No. SA-MP's own objects come from the files the open.mp launcher
+keeps. If the original is installed, set its folder as `original_game` in `samp-de.ini` and the client uses its pictures
+for text draws the Definitive Edition does not have.
 
 **A game update came out.** It can move the addresses the client uses; then a new build follows, and the launcher
 installs it by itself.

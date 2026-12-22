@@ -10,6 +10,7 @@
 #include <map>
 
 #include "game/car.h"
+#include "game/carparts.h"
 #include "game/follow.h"
 #include "game/footing.h"
 #include "game/memory.h"
@@ -47,6 +48,8 @@ constexpr ULONGLONG kSlowModelMs = 10000;
 constexpr ULONGLONG kFlyingMs = 2000;        // a helicopter whose pilot's first packet comes this soon was in the air
 constexpr float kMostTurn = 0.02f;           // of a followed vehicle, per tick and axis
 constexpr int kFirstComponent = 1000, kLastComponent = 1193;
+constexpr int kNitro5 = 1008, kNitro10 = 1010;  // and 1009 with two boosts between them
+constexpr uint64_t kPartsUs = 3000;             // for the parts of one vehicle in a frame
 
 // What the server has changed since the last update.
 enum Change : uint32_t {
@@ -69,10 +72,8 @@ struct Vehicle {
     int proof = -1;             // nothing harms it, -1 = not told yet
     Vec3 speed, turn_speed;     // kSpeed
     bool has_turn_speed = false;
-    std::vector<int> mods;       // the components it has by the server, for a new copy of it
-    std::deque<int> components;  // still to be put on, or taken off when negative
-    bool component_asked = false;
-    ULONGLONG component_at = 0;
+    Parts parts;                 // its components
+    ULONGLONG component_at = 0;  // when the last model of one was asked for
     int trailer = -1;
 
     net::CarSync sync;          // of its driver
@@ -252,42 +253,69 @@ void keep_engine(const Vehicle& v, uintptr_t c, int id) {
 }
 
 void queue_component(Vehicle& v, int component, bool add) {
-    if (component < kFirstComponent || component > kLastComponent) return;
-    std::erase(v.mods, component);
-    if (add) v.mods.push_back(component);
-    v.components.push_back(add ? component : -component);
+    if (component >= kFirstComponent && component <= kLastComponent) v.parts.said(component, add);
 }
 
-// Puts on one component after the other, each needs its model first.
+bool has_component(uintptr_t c, int component) {
+    const int16_t* const on = &mem::field<int16_t>(c, off::kVehicleUpgrades);
+    return std::find(on, on + off::kVehicleUpgradeCount, component) != on + off::kVehicleUpgradeCount;
+}
+
+// The bottles of nitro are full again (CAutomobile::NitrousControl with their number, as when they are put on).
+void refill(uintptr_t c, int component) {
+    const int8_t boosts = component == kNitro5 ? 5 : component == kNitro10 ? 10 : 2;
+    mem::fn<void(__fastcall*)(uintptr_t, int8_t)>(off::kFnNitrousControl)(c, boosts);
+}
+
+// All in one frame, as samp.dll does it (0xb1a70, 0xb1b50): the car is never drawn without a part that is only changed.
 void work_on_components(Vehicle& v, uintptr_t c, int id) {
-    if (v.components.empty()) return;
+    using Do = Parts::Step::Do;
+    std::deque<Parts::Step>& steps = v.parts.steps();
+    if (steps.empty()) return;
     const car::Kind kind = car::kind(c);
     if (kind != car::Kind::Automobile && kind != car::Kind::MonsterTruck) {  // nothing to screw them on
-        v.components.clear();
+        steps.clear();
         return;
     }
-    const int next = v.components.front();
-    if (next < 0) {
-        native::Command(0x06E8).i(v.handle).i(-next).run();  // remove_vehicle_mod
-        v.components.pop_front();
-        return;
+    for (Parts::Step& s : steps) {
+        if (s.what != Do::kRenew) continue;
+        const bool nitro = s.component >= kNitro5 && s.component <= kNitro10;
+        static const bool refills = hooks::check("CAutomobile::NitrousControl", &mem::at<uint8_t>(off::kFnNitrousControl),
+                                                 off::kSigNitrousControl);
+        if (nitro && refills && has_component(c, s.component)) refill(c, s.component);
+        else if (nitro || !has_component(c, s.component)) s.what = Do::kPutOn;  // the game takes the old one off
     }
+    std::erase_if(steps, [](const Parts::Step& s) { return s.what == Do::kRenew; });
+
+    // First all the models, each part needs its own.
     const ULONGLONG now = GetTickCount64();
-    if (!v.component_asked) {
-        native::Command(0x06E9).i(next).run();  // request_vehicle_mod
-        v.component_asked = true;
-        v.component_at = now;
+    bool ready = true;
+    for (Parts::Step& s : steps) {
+        if (s.what != Do::kPutOn) continue;
+        if (!s.asked) {
+            native::Command(0x06E9).i(s.component).run();  // request_vehicle_mod
+            s.asked = true;
+            v.component_at = now;
+        }
+        ready &= native::Command(0x06EA).i(s.component).run();  // has_vehicle_mod_loaded
     }
-    if (native::Command(0x06EA).i(next).run()) {  // has_vehicle_mod_loaded
-        native::Command(0x06E7).i(v.handle).i(next).out().run();  // add_vehicle_mod
-        native::Command(0x06EB).i(next).run();                    // mark_vehicle_mod_as_no_longer_needed
-    } else if (now - v.component_at > kSlowModelMs) {
-        SLOG("vehicles: component %d of vehicle %d does not load", next, id);
-    } else {
-        return;
+    if (!ready && now - v.component_at <= kSlowModelMs) return;
+    const uint64_t begin = net::now_us();
+    while (!steps.empty()) {
+        const Parts::Step s = steps.front();
+        steps.pop_front();
+        if (s.what == Do::kTakeOff) {
+            native::Command(0x06E8).i(v.handle).i(s.component).run();  // remove_vehicle_mod
+            continue;                                                  // never the last thing before a picture
+        }
+        if (native::Command(0x06EA).i(s.component).run()) {
+            native::Command(0x06E7).i(v.handle).i(s.component).out().run();  // add_vehicle_mod
+            native::Command(0x06EB).i(s.component).run();                    // mark_vehicle_mod_as_no_longer_needed
+        } else {
+            SLOG("vehicles: component %d of vehicle %d does not load", s.component, id);
+        }
+        if (net::now_us() - begin > kPartsUs) break;  // a new car with many of them
     }
-    v.component_asked = false;
-    v.components.pop_front();
 }
 
 void set_angle(const Vehicle& v) { native::Command(0x0175).i(v.handle).f(v.info.angle).run(); }  // set_car_heading
@@ -387,7 +415,7 @@ bool create(int id, Vehicle& v) {
     v.wreck = {};
     v.arrives = true;
     v.proof = -1;
-    v.components.assign(v.mods.begin(), v.mods.end());
+    v.parts.on_a_new_copy();
     v.changes = kHealth | kColour | kPaintjob | kInterior | kDamage | kParams | (v.trailer >= 0 ? kTrailer : 0u);
     return true;
 }

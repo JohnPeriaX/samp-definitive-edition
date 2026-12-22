@@ -3,6 +3,11 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.74](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.74) - 2026-12-22
+
+- **SA-MP's objects no longer need the original game.** The client took SA-MP's own models (floors, walls, furniture, the things in menus) from the folder of the original GTA San Andreas only, and without SA-MP in there half of a server's mapping was missing. Now they come from the files the open.mp launcher keeps for itself wherever that folder has none.
+- **Nitro no longer flickers.** Servers with endless nitro take the bottle off and put it on again at every key of the driver. That took two frames here, so the bottle blinked. Now it stays on the car and is only filled up, and any other part that is taken off and put on again changes within one frame, as in SA-MP.
+
 ## [0.73](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.73) - 2026-12-22
 
 - **A destroyed vehicle is reported once.** Whoever died at the wheel of a vehicle that blew up had 0.72 report it to the server again in every frame until the respawn, which a server may take for flooding. Now there is one report for each loss, and riding along with somebody else no longer makes the client forget which vehicle it drove last.

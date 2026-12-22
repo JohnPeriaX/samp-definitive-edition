@@ -321,6 +321,12 @@ std::wstring original_game() {
     return slash == std::wstring::npos ? std::wstring() : path.substr(0, slash);
 }
 
+std::wstring samp_files() {
+    wchar_t local[MAX_PATH] = {};
+    const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+    return n && n < MAX_PATH ? std::wstring(local) + L"\\mp.open.launcher\\samp\\shared" : std::wstring();
+}
+
 bool draw(ImDrawList* dl, const std::string& dictionary_any_case, const std::string& name_any_case, const ImVec2& a, const ImVec2& b,
           const ImVec2& uv0, const ImVec2& uv1, uint32_t colour) {
     const std::string dictionary = lower(dictionary_any_case), name = lower(name_any_case);

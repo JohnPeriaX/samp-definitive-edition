@@ -60,12 +60,11 @@ std::shared_ptr<const Picture> picture_of(txd::Image image) {
 
 void work() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-    const std::wstring folder = sprites::original_game();
     auto* library = new rwmodel::Library();  // kept for as long as the game runs
-    if (folder.empty() || !library->open(folder)) {
+    if (!library->open(sprites::original_game(), sprites::samp_files())) {
         delete library;
         library = nullptr;
-        SLOG("pictures: no original GTA San Andreas with SA-MP: SA-MP's own objects stay away");
+        SLOG("pictures: SA-MP's files are nowhere: its own objects stay away");
     }
     g_library = library;
     g_settled = true;

@@ -33,4 +33,8 @@ void load_wanted(std::vector<uint8_t> (*game_file)(const char* path), GameSprite
 // told it is (HKCU\Software\SAMP gta_sa_exe). Empty: none.
 std::wstring original_game();
 
+// Where else SA-MP's own files are ("SAMP\\SAMP.img" and so on, below it): the open.mp launcher keeps a set of its own,
+// so that they are there without the original game too.
+std::wstring samp_files();
+
 }  // namespace sampde::sprites

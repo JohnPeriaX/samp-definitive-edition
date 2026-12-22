@@ -75,11 +75,10 @@ struct Sources {
         if (why.empty()) why = ours.open();
         open = why.empty();
         with_added = open && added.open().empty();
-        const std::wstring folder = sprites::original_game();
-        original_open = !folder.empty() && original.open(folder);
+        original_open = original.open(sprites::original_game(), sprites::samp_files());
         SLOG("previews: %s, %llu ms; %s", open ? "this game's models are open" : ("this game's models are not to be had: " + why).c_str(),
              GetTickCount64() - began,
-             original_open ? "SA-MP's own come from the original game" : "no original GTA San Andreas (samp-de.ini [game] original_game=<its folder>): none of SA-MP's own");
+             original_open ? "SA-MP's own come from its files" : "SA-MP's files are nowhere (samp-de.ini [game] original_game=<the original game's folder>): none of its own");
     }
 };
 

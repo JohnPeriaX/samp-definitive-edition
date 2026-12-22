@@ -51,8 +51,9 @@ class Library {
 public:
     Library();
     ~Library();
-    // Reads the archives' directories and the IDE files. False: no game in that folder.
-    bool open(const std::wstring& folder);
+    // Reads the archives' directories and the IDE files. SA-MP's own ("SAMP\\...") come from the folder `spare` where that
+    // of the game has none. False: no archive in either.
+    bool open(const std::wstring& folder, const std::wstring& spare = {});
     // The model with its textures. False, with the reason, when it cannot be had.
     bool load(int id, Model& out, std::string& why);
     // Only the textures its materials name, per geometry, in their order (lower case; empty: none).

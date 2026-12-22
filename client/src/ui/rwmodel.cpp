@@ -731,7 +731,7 @@ struct Library::Impl {
         float distance = 0;
         uint32_t flags = 0;
     };
-    std::wstring folder;
+    std::wstring folder, with_samp;  // the original's, and the one that has SA-MP's "SAMP" in it
     std::vector<HANDLE> archives;
     std::unordered_map<std::string, Entry> files;  // "name.dff", "name.txd"
     std::unordered_map<int, Def> defs;
@@ -772,9 +772,14 @@ struct Library::Impl {
         for (HANDLE h : archives) CloseHandle(h);
     }
 
+    std::wstring place_of(const std::wstring& path) const {
+        const std::wstring& in = path.compare(0, 5, L"SAMP\\") == 0 ? with_samp : folder;
+        return in.empty() ? in : in + L"\\" + path;
+    }
+
     std::vector<uint8_t> read_file(const std::wstring& path, size_t most = 64u << 20) {
         std::vector<uint8_t> data;
-        const HANDLE f = CreateFileW((folder + L"\\" + path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        const HANDLE f = CreateFileW(place_of(path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
         if (f == INVALID_HANDLE_VALUE) return data;
         LARGE_INTEGER size = {};
         if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && static_cast<uint64_t>(size.QuadPart) <= most) {
@@ -787,7 +792,7 @@ struct Library::Impl {
     }
 
     void add_archive(const wchar_t* path) {
-        const HANDLE f = CreateFileW((folder + L"\\" + path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+        const HANDLE f = CreateFileW(place_of(path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                      FILE_FLAG_RANDOM_ACCESS, nullptr);
         if (f == INVALID_HANDLE_VALUE) return;
         uint32_t head[2] = {};
@@ -917,9 +922,11 @@ struct Library::Impl {
 Library::Library() : impl_(std::make_unique<Impl>()) {}
 Library::~Library() = default;
 
-bool Library::open(const std::wstring& folder) {
+bool Library::open(const std::wstring& folder, const std::wstring& spare) {
     Impl& m = *impl_;
     m.folder = folder;
+    const bool here = !folder.empty() && GetFileAttributesW((folder + L"\\SAMP\\SAMP.img").c_str()) != INVALID_FILE_ATTRIBUTES;
+    m.with_samp = here ? folder : spare;
     m.add_archive(L"SAMP\\SAMP.img");  // SA-MP loads it after the game's, so its models win
     if (!m.archives.empty()) m.samps = 0;
     m.add_archive(L"models\\gta3.img");
@@ -963,8 +970,9 @@ bool Library::open(const std::wstring& folder) {
         }
     }
     m.colours = first_colours(m.read_file(L"data\\carcols.dat", 1u << 20));
-    SLOG("previews: the original game at %ls: %zu archives, %zu files, %zu models", folder.c_str(), m.archives.size(),
-         m.files.size(), m.defs.size());
+    SLOG("previews: the original game at %ls, SA-MP's files at %ls: %zu archives, %zu files, %zu models",
+         folder.empty() ? L"-" : folder.c_str(), m.samps == 0 ? m.with_samp.c_str() : L"-", m.archives.size(), m.files.size(),
+         m.defs.size());
     return !m.defs.empty();
 }
 
