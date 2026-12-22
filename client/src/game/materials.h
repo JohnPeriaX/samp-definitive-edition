@@ -58,6 +58,7 @@ bool pickup_size(uintptr_t actor, float scale);
 // on that one. Asked once per model. parts: this game draws it with an actor of several parts, which stays as it is.
 enum class Geometry { waiting, same, differs, parts };
 Geometry geometry(uintptr_t actor, int model);
+bool known_to_differ(int model);  // without looking: false as long as geometry() has not told
 
 // An object worn by a ped (SetPlayerAttachedObject): a mesh on a bone of the ped's skeleton, this game's mesh of the
 // model where it has one, else the original's with its textures. Called again when the ped's actor changes.

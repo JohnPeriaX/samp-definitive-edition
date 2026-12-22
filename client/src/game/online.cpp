@@ -116,10 +116,13 @@ constexpr ULONGLONG kCreateTimeoutMs = 4000;
 constexpr ULONGLONG kWalkEveryMs = 200;   // how often a moving char gets a fresh destination
 constexpr float kLookAhead = 0.5f;        // seconds of movement the destination leads the sync by
 
+constexpr int kNoTeam = 255;
+
 struct Remote {
     bool streamed = false;  // the server shows us this player
     int slot = -1;
     int skin = 0;
+    int team = kNoTeam;
     bool skin_changed = false;
     std::string name;
     uint32_t rgb = 0xFFFFFF;
@@ -142,6 +145,7 @@ struct Remote {
 
 std::string g_server_name;  // CP1251, for the score board
 net::ServerInfo g_info;     // what the server said at the join
+int g_team = kNoTeam;       // the local player's: only SetPlayerTeam sets it, not the spawn (samp.dll 14390)
 constexpr ULONGLONG kPausedAfterMs = 2500;  // no sync for this long: SA-MP's paused sign
 ULONGLONG g_script_at = 0;  // the last turn of the scripts: they stand still while the game is paused
 std::map<int, Remote> g_remotes;  // by player id
@@ -568,6 +572,13 @@ void apply_world(uint8_t id, const net::BitStream& data) {
         if (m.read(in) && m.player == me) orders::set_skill(static_cast<int>(m.skill), m.level);
         return;  // the skills of the others are their business: the game has one set for all player peds
     }
+    if (id == msg::PlayerTeam::kId) {
+        msg::PlayerTeam m;
+        if (!m.read(in)) return;
+        if (m.player == me) g_team = m.team;
+        else if (auto it = g_remotes.find(m.player); it != g_remotes.end()) it->second.team = m.team;
+        return;
+    }
     if (id == msg::PlayerDeath::kId) {
         msg::PlayerDeath m;
         Remote* r = m.read(in) ? streamed(m.player) : nullptr;
@@ -659,6 +670,13 @@ void apply_world(uint8_t id, const net::BitStream& data) {
 }
 
 }  // namespace
+
+bool in_session() { return g_session != nullptr; }
+
+bool same_team(int player) {
+    const auto it = g_remotes.find(player);
+    return g_team != kNoTeam && it != g_remotes.end() && it->second.team == g_team;
+}
 
 uintptr_t ped_of(int player) {
     const Remote* r = streamed(player);
@@ -794,6 +812,7 @@ void apply(const net::GameEvent& e) {
         if ((r.slot >= 0 || r.native) && r.skin != skin) r.skin_changed = true;
         r.streamed = true;
         r.skin = skin;
+        r.team = e.spawn.team;
         r.name = e.text;
         if (e.colour >> 8) r.rgb = e.colour >> 8;
         r.sync = net::FootSync();
@@ -869,6 +888,7 @@ void apply(const net::GameEvent& e) {
             r.streamed = false;
             riders::gone(r.rider);
         }
+        g_team = kNoTeam;
         tags::reset();
         vehicles::reset();
         localplayer::reset();
@@ -1045,21 +1065,6 @@ void log_me() {
 }
 
 // This game blurs what is not near the camera (depth of field) and smears it while the camera turns: SA did neither.
-// SA-MP's OnPlayerGiveDamage: every hit of the local player's weapons on another player.
-void report_hits() {
-    static std::vector<remote::Hit> hits;
-    remote::take_hits(hits);
-    if (!g_session || g_spawn != SpawnState::Done) return;
-    for (const remote::Hit& h : hits) {
-        for (const auto& [id, r] : g_remotes) {
-            if (r.native != h.player) continue;
-            g_session->send_damage(false, id, h.amount, h.weapon, 3);
-            DLOG("online: hit player %d for %.1f with weapon %d", id, h.amount, h.weapon);
-            break;
-        }
-    }
-}
-
 void classic_view() {
     static ULONGLONG at = 0;
     const ULONGLONG now = GetTickCount64();
@@ -1119,7 +1124,6 @@ void script_tick() {
     }
     { perf::Scope t(Part::Orders); orders::run(g_spawn == SpawnState::Done); }
     { perf::Scope t(Part::Local); if (g_session) localplayer::update(g_spawn == SpawnState::Done, *g_session); }
-    report_hits();
 }
 
 // The class selection asks, the server answers with events.

@@ -42,13 +42,4 @@ struct LocalInput {
 };
 LocalInput local_input();
 
-// What the local player's weapons took off the players' peds since the last call: SA-MP tells the server of each hit
-// (RPC 115, OnPlayerGiveDamage).
-struct Hit {
-    const Player* player = nullptr;
-    float amount = 0;
-    int weapon = 0;
-};
-void take_hits(std::vector<Hit>& out);
-
 }  // namespace sampde::remote

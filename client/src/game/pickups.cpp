@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "game/gamefiles.h"
+#include "game/mapactors.h"
 #include "game/materials.h"
 #include "game/memory.h"
 #include "game/native.h"
@@ -43,15 +44,24 @@ struct Pickup {
     ue::Ref dressed;        // the actor its mesh hangs on
     int dress_tries = 0;
     materials::Own mesh;
+    ue::Ref seen_to;        // the actor that has its size and no red light
+    ue::Ref unseen;         // the actor hidden until SA-MP's mesh hangs on it
 };
 
 std::map<int, Pickup> g_pickups;  // by the server's id
 int g_frames = 0;
 std::vector<int32_t> g_dropped;
 bool g_reset = false;
+DWORD g_thread = 0;  // the game's
+
+void show(Pickup& p) {
+    if (ue::there(p.unseen)) mapactors::keep_unseen(p.unseen.object, false);
+    p.unseen = {};
+}
 
 void drop(Pickup& p) {
     if (p.own) materials::take_off(p.mesh);
+    show(p);
     if (p.handle >= 0) g_dropped.push_back(p.handle);
     p.handle = -1;
 }
@@ -195,9 +205,36 @@ void dress(int id, Pickup& p) {
     }
     p.dressed = ue::ref_to(actor);
     p.dress_tries = 0;
+    show(p);
+}
+
+// The actor of a pickup has just come: it has SA's size and no red light from its first frame on, and one that is only
+// there to carry a model of SA-MP's is not seen before that one hangs on it.
+void see_to(int id, Pickup& p, uintptr_t object, uintptr_t actor) {
+    if (!ue::ready()) return;
+    p.seen_to = ue::ref_to(actor);
+    if (p.own) {
+        dress(id, p);
+        if (p.handle < 0) return;
+        if (!ue::same(p.dressed, actor)) {
+            mapactors::keep_unseen(actor, true);
+            p.unseen = ue::ref_to(actor);
+        }
+    }
+    if (g_light_class) put_out_red_lights(actor);
+    materials::pickup_size(actor, sa_scale(object));
 }
 
 }  // namespace
+
+void pictured(uintptr_t object, uintptr_t actor) {
+    if (GetCurrentThreadId() != g_thread) return;
+    for (auto& [id, p] : g_pickups) {
+        if (p.handle < 0 || object_of(p.handle) != object) continue;
+        see_to(id, p, object, actor);
+        return;
+    }
+}
 
 bool on_rpc(uint8_t id, const net::BitStream& data) {
     net::BitStream in = data;
@@ -227,6 +264,7 @@ bool on_rpc(uint8_t id, const net::BitStream& data) {
 }
 
 void update(net::Session& session) {
+    g_thread = GetCurrentThreadId();
     if (g_reset) {
         g_reset = false;
         for (auto& [id, p] : g_pickups) drop(p);
@@ -262,18 +300,15 @@ void update(net::Session& session) {
                 }
             }
             if (p.own) dress(id, p);
-            if (lights && g_light_class) {
-                const uintptr_t object = object_of(p.handle);
-                const uintptr_t actor = object ? mem::field<uintptr_t>(object, off::kEntityRwObject) : 0;
-                if (actor) {
-                    red += put_out_red_lights(actor);
-                    materials::pickup_size(actor, sa_scale(object));
-                }
+            const uintptr_t object = object_of(p.handle);
+            const uintptr_t actor = object ? mem::field<uintptr_t>(object, off::kEntityRwObject) : 0;
+            if (actor && !ue::same(p.seen_to, actor)) see_to(id, p, object, actor);
+            if (actor && lights && g_light_class) {
+                red += put_out_red_lights(actor);
+                materials::pickup_size(actor, sa_scale(object));
             }
             static int told = 0;  // which actor draws a pickup: the object's own, or one of the pickups' kind
             if (told < 6) {
-                const uintptr_t object = object_of(p.handle);
-                const uintptr_t actor = object ? mem::field<uintptr_t>(object, off::kEntityRwObject) : 0;
                 if (actor && ue::ready()) {
                     ++told;
                     const uintptr_t root = mem::field<uintptr_t>(actor, off::kUeRootComponent);

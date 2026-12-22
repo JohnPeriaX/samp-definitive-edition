@@ -184,6 +184,15 @@ constexpr uint8_t kEntityIsPed = 3;
 constexpr uintptr_t kFnPedPreCollision = 0x1224b40;
 constexpr char kSigPedPreCollision[] = "40 53 48 83 EC 20 44 0F B6 52 6A 45 0F B6 D8 41 80 E2 07 48 8B D9 41 80 FA 02 75";
 constexpr int kEntityIsVehicle = 2;
+// CPedDamageResponseCalculator::ComputeDamageResponse(this, CPed*, CPedDamageResponse&, bool speak): works out what a
+// hit does and takes it off the ped's armour and health.
+constexpr uintptr_t kFnDamageResponse = 0x119ae90;
+constexpr char kSigDamageResponse[] = "48 8B C4 48 89 58 18 48 89 70 20 55 57 41 56 48 8D 68 A1 48 81 EC A0 00 00 00 41 80 78 0A 00";
+constexpr uintptr_t kDamageBy = 0x0;         // the calculator: CEntity*, a ped or a vehicle, or none
+constexpr uintptr_t kDamageAmount = 0x8;     // float
+constexpr uintptr_t kDamagePart = 0xc;       // int32, ePedPieceTypes 3..9 = BODY_PART_*
+constexpr uintptr_t kDamageWeapon = 0x10;    // int32, eWeaponType
+constexpr uintptr_t kDamageWorkedOut = 0xa;  // the response: bool, nothing is done any more
 constexpr uintptr_t kVtTeleport = 0x70;          // void(this, const CVector*, bool reset rotation), stops it too
 constexpr uintptr_t kFnAddToMovingList = 0x115d580;  // void CPhysical::AddToMovingList(this)
 constexpr uintptr_t kFnUpdateActor = 0x112faa0;  // void(CEntity*): hands the matrix to the UE actor
@@ -258,7 +267,16 @@ constexpr uintptr_t kModelsForMissions[] = {0x50316b8, 0x50316d0, 0x50316cc};
 // a TArray, of a TArray of zones for each interior.
 constexpr uintptr_t kFnWorldZones = 0xbdbfb0;
 constexpr char kSigWorldZones[] = "40 55 41 54 41 55 48 8D AC 24 50 FC FF FF 48 81 EC B0 04 00 00";
+constexpr uintptr_t kWorldMapReady = 0x2a8;  // uint8: its lists are made
 constexpr uintptr_t kInteriorZones = 0x100;
+// void UWorld::AddToWorld(this, ULevel*, const FTransform*, bool within its share of the frame): a loaded level is put
+// into the world, over several frames; it is seen once its visible bit is set.
+constexpr uintptr_t kFnAddToWorld = 0x37145b0;
+constexpr char kSigAddToWorld[] = "48 89 5C 24 20 55 56 41 54 41 55 41 57 48 81 EC A0 00 00 00 4C 8B E9";
+constexpr uintptr_t kLevelFlags = 0x20c;  // uint8
+constexpr uint8_t kLevelVisible = 0x20;
+constexpr uintptr_t kFnUpdateLevelStreaming = 0x3716af0;  // void(UWorld*), before each frame is drawn
+constexpr char kSigUpdateLevelStreaming[] = "40 55 48 83 EC 40 48 8B E9 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 80 BD 0B 01 00 00 00";
 constexpr uintptr_t kAllocator = 0x5764130;      // FMalloc*
 constexpr uintptr_t kFnCreateAllocator = 0x1977070;
 constexpr uintptr_t kVtMalloc = 0x10;            // void*(this, size_t, uint32 alignment)
@@ -266,6 +284,11 @@ constexpr uintptr_t kVtFree = 0x30;              // void(this, void*)
 constexpr uintptr_t kEntryInfoPool = 0x572b5a8;  // CPool*
 constexpr uintptr_t kPtrNodeDoublePool = 0x572b548;
 constexpr uintptr_t kObjectPool = 0x572b588;
+// void* CObject::CreateRwObject(this): gives an object the actor that draws it, once its model is there and it is near.
+constexpr uintptr_t kFnObjectActor = 0x1213050;
+constexpr char kSigObjectActor[] = "48 89 5C 24 18 55 56 57 41 56 41 57 48 83 EC 20 48 0F BF 51 3A 4C 8D 3D";
+constexpr uintptr_t kObjectFlags = 0x1bc;  // uint32
+constexpr uint32_t kObjectIsPickup = 1;
 constexpr uintptr_t kObjectStride = 0x248;        // sizeof(CObject)
 constexpr uintptr_t kBuildingPool = 0x572b590;    // CPool<CBuilding>*: 14000 of 0x70, made in 0x1171130
 constexpr uintptr_t kBuildingSize = 0x70;
@@ -346,6 +369,8 @@ constexpr Unwanted kUnwanted[] = {
     {"CCheat::ApplyCheat", 0x1081050, "48 8B C4 55 53 41 54 41 57 48 8D 6C 24 98 48 81"},  // SA-MP has no cheats
     {"CHud::DrawVitalStats", 0x11f7310, "40 55 41 56 48 8D 6C 24 88 48 81 EC 78 01 00 00"},  // the stats on a held key
     {"CGameLogic::PassTime", 0x108c8f0, "48 89 5C 24 20 57 48 83 EC 30 0F B6 3D"},  // twelve hours for being wasted
+    // The player is hungry after 48 hours of the game's clock: from then on each new hour takes 1.6 of its health.
+    {"CPlayerInfo::WorkOutEnergyFromHunger", 0x1170500, "40 53 48 83 EC 60 80 3D ?? ?? ?? ?? 00 48 8B D9 0F 85"},
 };
 
 // CPopulation::Update makes the passers-by, but first it looks after what is there: parts that came off vehicles go

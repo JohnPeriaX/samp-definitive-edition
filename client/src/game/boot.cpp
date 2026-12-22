@@ -12,7 +12,9 @@
 #include "config.h"
 #include "game/bridge.h"
 #include "game/crowd.h"
+#include "game/damage.h"
 #include "game/films.h"
+#include "game/firstsight.h"
 #include "game/gamefiles.h"
 #include "game/grass.h"
 #include "game/limits.h"
@@ -26,6 +28,7 @@
 #include "game/singleplayer.h"
 #include "game/sky.h"
 #include "game/vehicles.h"
+#include "game/worldmap.h"
 #include "hooks.h"
 #include "log.h"
 #include "version.h"
@@ -412,10 +415,13 @@ void install(HMODULE exe, HMODULE self) {
     hooks::attach("CRunningScript::Process", at(off::kFnRunningScriptProcess), off::kSigRunningScriptProcess,
                   reinterpret_cast<void*>(&hk_script_process), reinterpret_cast<void**>(&o_script_process));
     limits::install();
+    worldmap::install();
     singleplayer::remove();
     remote::install();
     vehicles::install();
     crowd::install();
+    damage::install();
+    firstsight::install();
     sky::install();
     mapactors::install();
     grass::install();

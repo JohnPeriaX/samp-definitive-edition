@@ -18,8 +18,8 @@ void get_out();  // of the vehicle at once, the server moves the player somewher
 // is and would take that vehicle along: the server got a driver of it at the spawn, a "teleport into a vehicle" (104).
 void spawning(const net::SpawnInfo& s);
 void set_spawn_info(const net::SpawnInfo& s);  // where the game puts us back after a death
-bool dead();
-void life_set_by_server();  // the health or armour the server sends is no hurt to report  // from our death until the game has put us back
+bool dead();                // from our death until the game has put us back
+void life_set_by_server();  // the health or armour changes by the server's order
 
 // Every frame among the scripts. Tells the server about deaths, money, the drunk level, weapons and interiors.
 void update(bool in_world, net::Session& server);

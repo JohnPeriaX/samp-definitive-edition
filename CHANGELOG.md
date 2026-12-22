@@ -3,6 +3,14 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.65](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.65) - 2026-12-22
+
+- **No kicks for hits that never happened.** The hunger of the single-player story took 1.6 health after two days on the game's clock, and the client told the server of a hit by an unknown weapon. The hunger is off, and the server hears of real hits only, with the amounts SA-MP sends. Team mates do no harm, and hits on actors reach the server.
+- **Objects come with their materials.** The game's own look of an object was seen first and the server's materials a moment later. Now an object is seen when it is ready, the nearest first.
+- **Pickups have their size from the first frame.** An arrow was big for up to a second, then small.
+- **A server's interiors are real interiors.** They have the light of a room and a floor that is not see-through, and the town outside stays loaded while you are in: the way out takes a moment, not seconds.
+- **What the server removed from the map is not seen while the map loads.**
+
 ## [0.64](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.64) - 2026-12-22
 
 - **You choose your character yourself,** as in SA-MP: "<<", ">>" and "Spawn", or the arrow keys and Shift; F4 brings the choice back after the next death. Before, the client asked for the first class and the spawn on its own, and servers with a login threw the player out for it.

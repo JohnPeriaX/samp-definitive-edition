@@ -284,8 +284,8 @@ void report() {
 }
 
 // The map's Unreal actors.
-void hide_actors(ULONGLONG now, const ped::Vec3* player) {
-    const mapactors::Result r = mapactors::scan(false);
+void hide_actors(ULONGLONG now, const ped::Vec3* player, bool whole) {
+    const mapactors::Result r = mapactors::scan(whole);
     if (!r.ran) return;
     if (r.new_ones > 0 || r.shown_again > 0 || r.new_pieces > 0 || r.pieces_back > 0 || r.new_copies > 0 ||
         r.new_extras > 0 || r.extras_back > 0) {
@@ -372,10 +372,14 @@ bool removed_in_vain(int model, const ped::Vec3& at) {
 
 const std::vector<Gone>& gone() { return g_gone; }
 
+void look_now() {
+    if (!g_all.empty()) hide_actors(GetTickCount64(), nullptr, true);
+}
+
 void update(const ped::Vec3* player) {
     if (g_all.empty()) return;
     const ULONGLONG now = GetTickCount64();
-    hide_actors(now, player);
+    hide_actors(now, player, false);
     if (g_done < g_all.size()) {
         const size_t from = g_done;
         g_done = g_all.size();

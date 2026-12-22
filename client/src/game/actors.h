@@ -13,5 +13,6 @@ namespace sampde::actors {
 bool on_rpc(uint8_t id, const net::BitStream& data);  // true: one of its RPCs
 void update(bool in_world);                           // every frame while the scripts run
 void reset();                                         // the session is over: they go in the next update
+int id_of(uintptr_t ped);                             // -1: it is none of them
 
 }  // namespace sampde::actors

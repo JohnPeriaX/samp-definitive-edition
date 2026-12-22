@@ -20,4 +20,7 @@ void install_exit_hooks();
 uintptr_t ped_of(int player);
 int player_of(uintptr_t entity);
 
+bool in_session();
+bool same_team(int player);  // as the local player, set by the server's SetPlayerTeam: they do each other no harm
+
 }  // namespace sampde::online

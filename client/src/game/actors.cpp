@@ -242,4 +242,11 @@ void update(bool in_world) {
 
 void reset() { g_reset = true; }
 
+int id_of(uintptr_t ped) {
+    for (const auto& [id, a] : g_actors) {
+        if (ped && ped_of(a) == ped) return id;
+    }
+    return -1;
+}
+
 }  // namespace sampde::actors

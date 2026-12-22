@@ -78,7 +78,6 @@ struct Player {
     bool on_foot = true;      // this frame we move it
     bool dead = false;        // see kill: the game plays its death, the sync does not move it any more
     bool broken = false;      // the game failed on its ped: it is left alone and made again
-    float life = -1;          // health + armour as set from the sync, -1 = not yet
     uint16_t prev_keys = 0, prev_car_keys = 0;
     Input walk;               // this frame's input on foot, empty in a vehicle
     Input drive;              // and at the wheel
@@ -100,8 +99,6 @@ constexpr float kGravity = 0.008f;        // per tick
 constexpr float kPi = 3.14159265f;
 
 std::vector<Player*> g_players;
-std::vector<Hit> g_hits;
-constexpr int kLastWeapon = 46;  // a parachute; past it are the cars, falls and the like: no hits of SA-MP
 Player* g_active = nullptr;  // whose ProcessControl runs right now, or the one of their vehicle
 bool g_installed = false;
 LocalInput g_local;
@@ -296,16 +293,8 @@ void before_control(Player& p, uint64_t now) {
     const bool input = p.on_foot && !stale;
     p.walk.set(input ? p.last.keys : 0, p.prev_keys, input ? p.last.left_right : 0, input ? p.last.up_down : 0);
 
-    // A loss since the sync set them is the local player's doing when its weapon was the last to hurt the ped.
-    const float life = field<float>(p.ped, off::kPedHealth) + field<float>(p.ped, off::kPedArmour);
-    const uintptr_t me = ped::local();
-    const int weapon = ped::last_damage_weapon(p.ped);
-    if (p.life >= 0 && life < p.life - 0.01f && me && ped::last_damage_by(p.ped) == me && weapon >= 0 &&
-        weapon <= kLastWeapon && g_hits.size() < 64)
-        g_hits.push_back({&p, p.life - std::max(life, 0.0f), weapon});
     field<float>(p.ped, off::kPedHealth) = std::max(1.0f, static_cast<float>(p.last.health));
     field<float>(p.ped, off::kPedArmour) = p.last.armour;
-    p.life = field<float>(p.ped, off::kPedHealth) + p.last.armour;
     *reinterpret_cast<float*>(p.data + off::kPlayerDataSprint) = 1000.0f;  // its owner runs out of breath, not it
 
     if (!p.on_foot) return;
@@ -984,7 +973,6 @@ bool remove_ped_safely(Player* p) {
 void destroy(Player* p) {
     if (!p) return;
     g_players.erase(std::remove(g_players.begin(), g_players.end(), p), g_players.end());
-    g_hits.erase(std::remove_if(g_hits.begin(), g_hits.end(), [p](const Hit& h) { return h.player == p; }), g_hits.end());
     bool still_there = false;
     if (alive(p)) {
         const uintptr_t old = second_player();
@@ -1104,11 +1092,6 @@ void sync(Player* p, const net::PassengerSync& s, uint64_t received_us) {
 
 void set_busy(Player* p, bool busy) {
     if (p) p->busy = busy;
-}
-
-void take_hits(std::vector<Hit>& out) {
-    out.swap(g_hits);
-    g_hits.clear();
 }
 
 LocalInput local_input() { return net::now_us() - g_local_at < kInputStaleUs ? g_local : LocalInput(); }

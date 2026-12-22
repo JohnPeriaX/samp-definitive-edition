@@ -117,13 +117,13 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | Sync | `███████░░░` 9 / 13 |
 | Players | `████████░░` 20 / 25 |
 | Vehicles | `████████░░` 9 / 12 |
-| Objects and the world | `███████░░░` 14 / 20 |
+| Objects and the world | `████████░░` 15 / 20 |
 | Camera | `████████░░` 4 / 5 |
 | Interface | `█████████░` 11 / 12 |
 | Server settings | `█████░░░░░` 5 / 10 |
 | Keys and client commands | `███████░░░` 4 / 6 |
 | The game | `███████░░░` 5 / 7 |
-| **All** | **87 / 117** |
+| **All** | **88 / 117** |
 
 <details>
 <summary><b>Connection</b> (6 of 7)</summary>
@@ -220,6 +220,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `SetPlayerMapIcon`, `RemovePlayerMapIcon`
 - [x] `Create3DTextLabel`, `CreatePlayer3DTextLabel`, attached to players and vehicles
 - [x] `CreateActor` with animations, position, angle and health
+- [x] `OnPlayerGiveDamageActor`
 - [x] `CreateExplosion`
 - [x] `SetWeather`, `SetWorldTime`, `SetGravity`
 - [x] Building entrances, `DisableInteriorEnterExits`
@@ -227,7 +228,6 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [ ] Menus: `CreateMenu`, `ShowMenuForPlayer`, `OnPlayerSelectedMenuRow`
 - [ ] `EditObject`, `EditPlayerObject`, `SelectObject`, `EditAttachedObject`
 - [ ] `SetObjectNoCameraCol`
-- [ ] `OnPlayerGiveDamageActor`
 - [ ] Bribe and other pickups picked up from a vehicle
 
 </details>

@@ -21,6 +21,8 @@ struct Removal {
 
 bool install();  // what is hidden here the game cannot show again
 bool kept_hidden(uintptr_t actor);
+// An actor of the server's that is not ready to be seen: hidden, whatever the game wants, until it is told otherwise.
+void keep_unseen(uintptr_t actor, bool unseen);
 
 void add(const Removal& removal);  // removals are only added; every actor is judged again
 

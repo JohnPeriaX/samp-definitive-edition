@@ -29,12 +29,14 @@ bool place(int id, Place& out);  // also for an object whose model is missing; f
 uintptr_t find(int id);          // CObject*, 0 = it is not in the world
 int id_of(uintptr_t object);     // -1 = not one of the server's
 int made();                      // how many of them are in the world here
+void pictured(uintptr_t object, uintptr_t actor);  // the game has just given that object this actor to draw it
 
 struct Standing {
     int id;
     uintptr_t object;  // CObject*
 };
 void standing(std::vector<Standing>& out);  // those in the world that neither move nor hang on something
-bool waiting_near(const ped::Vec3& p, float radius);  // one of them there is not made yet, but will be
+// One of them there is not made yet or not ready to be seen, but will be.
+bool waiting_near(const ped::Vec3& p, float radius);
 
 }  // namespace sampde::objects

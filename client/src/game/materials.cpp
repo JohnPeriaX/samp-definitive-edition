@@ -931,6 +931,11 @@ Geometry geometry(uintptr_t actor, int model) {
     return job.result;
 }
 
+bool known_to_differ(int model) {
+    const auto it = g_geometry.find(model);
+    return it != g_geometry.end() && it->second == Geometry::differs;
+}
+
 bool pickup_size(uintptr_t actor, float scale) {
     if (g_broken || !actor || !ue::ready()) return false;
     if (!g_mesh_component) g_mesh_component = ue::find_class("StaticMeshComponent");

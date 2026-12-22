@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "game/car.h"
+#include "game/damage.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/objects.h"
@@ -215,21 +216,31 @@ void report_damage(uintptr_t me, net::Session& server) {
     server.send_vehicle_damage(id, d.panels, d.doors, d.lights, d.tyres);
 }
 
-// SA-MP sends RPC 115 for every hurt of the local player: what the health and armour lost, the weapon and who.
-// The game keeps no list of hits, so the loss is seen from one frame to the next. What the server sets is no hurt.
-constexpr int kTorso = 3;
 float g_life = -1.0f;  // health + armour after the last frame, -1 = not known
 bool g_life_set = false;
 
-void report_hurt(uintptr_t me, net::Session& server) {
-    const float life = ped::health(me) + ped::armour(me);
-    if (g_life >= 0.0f && !g_life_set && life < g_life - 0.01f) {
-        const int weapon = ped::last_damage_weapon(me);
-        const int who = online::player_of(ped::last_damage_by(me));
-        const float lost = g_life - std::max(life, 0.0f);
-        server.send_damage(true, who >= 0 ? who : 0xFFFF, lost, weapon >= 0 ? weapon : 255, kTorso);
-        DLOG("localplayer: hurt %.1f by weapon %d of player %d", lost, weapon, who);
+// What the local player took and dealt since the last frame. A loss without a hit is not told to the server, only to
+// the log: something of the story may still take health.
+void report_hits(uintptr_t me, net::Session& server) {
+    static std::vector<damage::Report> reports;
+    damage::take(reports);
+    bool hurt = false;
+    for (const damage::Report& r : reports) {
+        using Kind = damage::Report::Kind;
+        if (r.kind == Kind::Taken) {
+            if (g_dead) continue;
+            hurt = true;
+        }
+        if (r.kind == Kind::ToActor) server.send_damage_to_actor(r.other, r.amount, r.weapon, r.part);
+        else server.send_damage(r.kind == Kind::Taken, r.other, r.amount, r.weapon, r.part);
+        DLOG("localplayer: %s %d: %.1f by weapon %d in part %d",
+             r.kind == Kind::Taken ? "hurt by" : r.kind == Kind::Given ? "hit player" : "hit actor", r.other, r.amount,
+             r.weapon, r.part);
     }
+    if (g_dead) return;
+    const float life = ped::health(me) + ped::armour(me);
+    if (!hurt && g_life >= 0.0f && !g_life_set && life < g_life - 0.01f)
+        SLOG("localplayer: %.1f of the health went without a hit", g_life - life);
     g_life = life;
     g_life_set = false;
 }
@@ -425,12 +436,14 @@ void spawning(const net::SpawnInfo& s) {
 void update(bool in_world, net::Session& server) {
     const uintptr_t me = ped::local();
     if (!in_world || !me) {
+        std::vector<damage::Report> nobodys;
+        damage::take(nobodys);
         g_into = g_out_of = 0;
         g_life = -1.0f;
         g_holding = false;
         return;
     }
-    if (!g_dead) report_hurt(me, server);
+    report_hits(me, server);
     watch_death(me, server);
     if (g_dead) {
         g_life = -1.0f;

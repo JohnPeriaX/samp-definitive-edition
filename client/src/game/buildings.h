@@ -20,6 +20,7 @@ bool on_rpc(uint8_t id, net::BitStream in);  // false: not one of ours
 // scripts run, in the world or not: servers send their removals before the spawn. `player`: where the local player
 // is, for the log of what found nothing near him.
 void update(const ped::Vec3* player = nullptr);
+void look_now();  // the map has just put more of itself into the world: what is removed of it is never seen
 
 // A removal of that model at that place, of which this game draws nothing by itself: what was there is a part of
 // something else here, and stays.

@@ -5,10 +5,12 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <unordered_map>
 #include <vector>
 
 #include "game/buildings.h"
 #include "game/car.h"
+#include "game/mapactors.h"
 #include "game/materials.h"
 #include "game/memory.h"
 #include "game/native.h"
@@ -17,6 +19,7 @@
 #include "game/pool.h"
 #include "game/sampmodels.h"
 #include "game/vehicles.h"
+#include "game/world.h"
 #include "log.h"
 #include "net/messages.h"
 
@@ -33,6 +36,11 @@ constexpr uintptr_t kObjectSize = 0x248;    // CObject, see limits.cpp
 constexpr int kDressedPerFrame = 8;        // objects that get their materials in one frame
 constexpr int kTriedPerFrame = 100;        // and those only looked at, as their files or actors are not there yet
 constexpr long long kBusyMs = 3;            // and no more after this much time of a frame
+// What waits unseen for its materials near the camera (after a teleport, a map coming with the player) goes faster.
+constexpr float kNearCamera = 150.0f;
+constexpr int kDressedInHaste = 64;
+constexpr long long kHasteMs = 12;
+constexpr ULONGLONG kUnseenAtMostMs = 3000;  // then it is seen as it is, if it is of a model of this game's
 constexpr float kFrames = 50.0f;           // the game counts speeds per 1/50 s
 
 struct Object {
@@ -54,6 +62,8 @@ struct Object {
     ue::Ref dressed;                               // the actor they are on
     bool redress = false;
     int dress_tries = 0;
+    ue::Ref unseen;            // the actor hidden until it has them
+    ULONGLONG unseen_at = 0;
 
     bool own = false;     // a model of SA-MP's own
     bool original = false;  // one of this game's models, drawn with SA's mesh: it has a text, or this game's is off
@@ -63,6 +73,8 @@ struct Object {
 };
 
 std::map<int, Object> g_objects;
+std::unordered_map<int32_t, int> g_by_handle;  // the server's id by the game's handle
+DWORD g_thread = 0;                            // the game's
 std::vector<int32_t> g_dropped;  // the game's objects to delete in the next update
 bool g_reset = false;
 PlayerHandle g_player_handle = nullptr;
@@ -71,11 +83,32 @@ uintptr_t object_of(int32_t handle) {
     return pool::from_handle(mem::at<pool::Pool*>(off::kObjectPool), kObjectSize, handle);
 }
 
+// An object that is to look otherwise than the game makes it is not seen before it does: SA-MP has its materials and
+// its own models on it from the start.
+void hide_undressed(Object& o, uintptr_t actor) {
+    if (!o.own && o.materials.empty() && !materials::known_to_differ(o.model)) return;
+    if (ue::same(o.unseen, actor)) return;
+    mapactors::keep_unseen(actor, true);
+    o.unseen = ue::ref_to(actor);
+    o.unseen_at = GetTickCount64();
+}
+
+void show(Object& o) {
+    if (ue::there(o.unseen)) mapactors::keep_unseen(o.unseen.object, false);
+    o.unseen = {};
+}
+
+void forget_handle(Object& o) {
+    g_by_handle.erase(o.handle);
+    o.handle = -1;
+}
+
 void drop(Object& o) {
     if (o.own || o.original) materials::take_off(o.mesh);
     o.original = false;
+    show(o);
     if (o.handle >= 0) g_dropped.push_back(o.handle);
-    o.handle = -1;
+    forget_handle(o);
 }
 
 bool has_text(const Object& o) {
@@ -108,6 +141,7 @@ void dress(int id, Object& o, uintptr_t object, uintptr_t actor, int& dressed) {
         o.dressed = ue::ref_to(actor);
         o.redress = false;
         o.dress_tries = 0;
+        show(o);
         return;
     }
     if (!o.own && o.original && !original) materials::take_off(o.mesh);  // SA's mesh no more
@@ -140,7 +174,10 @@ void dress(int id, Object& o, uintptr_t object, uintptr_t actor, int& dressed) {
     o.dressed = ue::ref_to(actor);
     o.redress = false;
     o.dress_tries = 0;
+    show(o);
 }
+
+uintptr_t actor_of(uintptr_t object) { return object ? mem::field<uintptr_t>(object, off::kEntityRwObject) : 0; }
 
 Vec3 vec(const msg::Vec& v) { return {v.x, v.y, v.z}; }
 
@@ -212,11 +249,34 @@ bool attach(Object& o) {
     return true;
 }
 
+// For the log: how long a lot of objects took to get their materials, unseen until then.
+void tell_haste(bool haste, int dressed, ULONGLONG now) {
+    static ULONGLONG since = 0;
+    static int count = 0, told = 0;
+    if (haste) {
+        if (!since) since = now, count = 0;
+        count += dressed;
+        return;
+    }
+    if (since && count >= 10 && told++ < 60)
+        SLOG("objects: %d got their materials in %llu ms, unseen until then", count, static_cast<unsigned long long>(now - since));
+    since = 0;
+}
+
 }  // namespace
 
 void reset() { g_reset = true; }
 
 void set_player_handles(PlayerHandle fn) { g_player_handle = fn; }
+
+void pictured(uintptr_t object, uintptr_t actor) {
+    if (GetCurrentThreadId() != g_thread) return;
+    const int32_t handle = pool::handle_of(mem::at<pool::Pool*>(off::kObjectPool), kObjectSize, object);
+    const auto id = g_by_handle.find(handle);
+    if (id == g_by_handle.end()) return;
+    const auto it = g_objects.find(id->second);
+    if (it != g_objects.end() && it->second.handle == handle) hide_undressed(it->second, actor);
+}
 
 bool on_rpc(uint8_t id, net::BitStream in) {
     switch (id) {
@@ -337,6 +397,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
 }
 
 void update(bool) {
+    g_thread = GetCurrentThreadId();
     if (g_reset) {
         g_reset = false;
         for (auto& [id, o] : g_objects) drop(o);
@@ -346,24 +407,34 @@ void update(bool) {
     g_dropped.clear();
 
     const ULONGLONG now = GetTickCount64();
-    int made = 0, dressed = 0, tried = 0;
+    int made = 0;
+    struct Undressed {
+        float away;  // squared
+        int id;
+        uintptr_t object, actor;
+    };
+    static std::vector<Undressed> undressed;
+    undressed.clear();
+    bool haste = false;
+    const Vec3 eye = world::camera();
     // Loading a mesh or a material waits for the disk: past a few milliseconds the rest comes in the next frames.
     LARGE_INTEGER start, tick, freq;
     QueryPerformanceCounter(&start);
     QueryPerformanceFrequency(&freq);
-    const auto busy = [&] {
+    const auto busy = [&](long long ms) {
         QueryPerformanceCounter(&tick);
-        return (tick.QuadPart - start.QuadPart) * 1000 > freq.QuadPart * kBusyMs;
+        return (tick.QuadPart - start.QuadPart) * 1000 > freq.QuadPart * ms;
     };
     for (auto& [id, o] : g_objects) {
         if (o.missing) continue;
         if (o.handle >= 0 && !object_of(o.handle)) {  // the game took it away
             if (o.own || o.original) materials::take_off(o.mesh);
             o.original = false;
-            o.handle = -1;
+            show(o);
+            forget_handle(o);
         }
         if (o.handle < 0) {
-            if (made >= kMadePerFrame || (made && busy())) continue;
+            if (made >= kMadePerFrame || (made && busy(kBusyMs))) continue;
             o.own = sampmodels::is_one(o.model);
             if (o.own) {
                 const sampmodels::State state = sampmodels::prepare(o.model, o.distance);
@@ -400,6 +471,7 @@ void update(bool) {
                 SLOG("objects: the game made no object of model %d (pool full?)", o.model);
                 continue;
             }
+            g_by_handle[o.handle] = id;
             o.placed = false;
             o.attached = false;
             o.dressed = {};
@@ -410,6 +482,7 @@ void update(bool) {
                 o.mesh = {};
                 if (!sampmodels::solid(o.model)) native::Command(0x0382).i(o.handle).i(0).run();  // set_object_collision
             }
+            if (const uintptr_t actor = actor_of(object_of(o.handle))) hide_undressed(o, actor);
         }
         const bool on_something = o.vehicle != msg::kNobody || o.player != msg::kNobody || o.base != msg::kNobody;
         if (!on_something) {  // in its place first: how it lies says where its texts go
@@ -423,17 +496,27 @@ void update(bool) {
                 o.placed = true;
             }
         }
-        if (dressed < kDressedPerFrame && tried < kTriedPerFrame && !(tried && busy())) {
-            const uintptr_t object = object_of(o.handle);
-            const uintptr_t actor = object ? mem::field<uintptr_t>(object, off::kEntityRwObject) : 0;
-            if (actor && (o.redress || !ue::same(o.dressed, actor))) {
-                ++tried;
-                dress(id, o, object, actor, dressed);
-                if (o.handle < 0) continue;
-            }
+        const uintptr_t object = object_of(o.handle);
+        const uintptr_t actor = actor_of(object);
+        if (actor && (o.redress || !ue::same(o.dressed, actor))) {
+            const Vec3 at = ped::position(object);
+            const float dx = at.x - eye.x, dy = at.y - eye.y, dz = at.z - eye.z, away = dx * dx + dy * dy + dz * dz;
+            undressed.push_back({away, id, object, actor});
+            haste |= o.unseen.object && away < kNearCamera * kNearCamera;
         }
+        if (o.unseen.object && !o.own && now - o.unseen_at > kUnseenAtMostMs) show(o);
         if (on_something && !o.attached) o.attached = attach(o);
     }
+
+    // The nearest first.
+    std::sort(undressed.begin(), undressed.end(), [](const Undressed& a, const Undressed& b) { return a.away < b.away; });
+    int dressed = 0, tried = 0;
+    for (const Undressed& u : undressed) {
+        if (dressed >= (haste ? kDressedInHaste : kDressedPerFrame) || tried >= kTriedPerFrame) break;
+        if (tried++ && busy(haste ? kHasteMs : kBusyMs)) break;
+        dress(u.id, g_objects[u.id], u.object, u.actor, dressed);
+    }
+    tell_haste(haste, dressed, now);
 }
 
 bool place(int id, Place& out) {
@@ -465,7 +548,7 @@ uintptr_t find(int id) {
 
 bool waiting_near(const ped::Vec3& p, float radius) {
     for (const auto& [id, o] : g_objects) {
-        if (o.missing || o.handle >= 0 || o.vehicle != msg::kNobody || o.player != msg::kNobody) continue;
+        if (o.missing || (o.handle >= 0 && !o.unseen.object) || o.vehicle != msg::kNobody || o.player != msg::kNobody) continue;
         const float dx = o.pos.x - p.x, dy = o.pos.y - p.y, dz = o.pos.z - p.z;
         if (dx * dx + dy * dy + dz * dz < radius * radius) return true;
     }

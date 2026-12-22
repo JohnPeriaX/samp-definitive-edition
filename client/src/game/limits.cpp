@@ -17,7 +17,6 @@ using mem::field;
 
 constexpr int32_t kVehicleStructures = 256;  // one per loaded vehicle model, there are 212
 constexpr uint32_t kMatrices = 0x4000;
-constexpr int32_t kInteriors = 256;          // a server may use any number a byte holds
 
 struct Grown {
     const char* name;
@@ -31,12 +30,13 @@ constexpr Grown kGrown[] = {
     {"CObject", off::kObjectPool, 0x248, 1500, 10000},
 };
 
-// The game frees the arrays itself, so they come from its allocator (FMalloc).
 uintptr_t allocator() {
     uintptr_t& a = at<uintptr_t>(off::kAllocator);
     if (!a) mem::fn<void(__fastcall*)()>(off::kFnCreateAllocator)();
     return a;
 }
+
+}  // namespace
 
 uint8_t* allocate(size_t size) {
     const uintptr_t a = allocator();
@@ -49,6 +49,8 @@ void release(uint8_t* memory) {
     using FreeFn = void(__fastcall*)(uintptr_t self, void* memory);
     if (a) field<FreeFn>(field<uintptr_t>(a, 0), off::kVtFree)(a, memory);
 }
+
+namespace {
 
 // Gives an empty pool new arrays. False: no memory, the pool is as it was.
 bool set_size(pool::Pool& p, uintptr_t object_size, int32_t count) {
@@ -95,36 +97,9 @@ pool::Pool* __fastcall hk_structure_pool(pool::Pool* self) {
     return self;
 }
 
-struct ZoneList {  // TArray
-    uint8_t* data;
-    int32_t count, room;
-};
-
-using WorldZonesFn = void(__fastcall*)(uintptr_t self, float seconds, const float* position, uint8_t all);
-WorldZonesFn o_world_zones = nullptr;
-
-// An interior the game has no zones for gets an empty list: as with any place of an interior outside its zones,
-// nothing of the map is shown there.
-void __fastcall hk_world_zones(uintptr_t self, float seconds, const float* position, uint8_t all) {
-    ZoneList& zones = field<ZoneList>(self, off::kInteriorZones);
-    if (zones.count >= 0 && zones.count < kInteriors && (zones.data || !zones.count)) {
-        constexpr size_t kSize = sizeof(ZoneList);
-        if (uint8_t* data = allocate(kInteriors * kSize)) {
-            memset(data, 0, kInteriors * kSize);
-            if (zones.count) memcpy(data, zones.data, static_cast<size_t>(zones.count) * kSize);
-            if (zones.data) release(zones.data);
-            SLOG("limits: interiors %d -> %d", zones.count, kInteriors);
-            zones = {data, kInteriors, kInteriors};
-        }
-    }
-    o_world_zones(self, seconds, position, all);
-}
-
 }  // namespace
 
 void install() {
-    hooks::attach("world zones", &at<uint8_t>(off::kFnWorldZones), off::kSigWorldZones,
-                  reinterpret_cast<void*>(&hk_world_zones), reinterpret_cast<void**>(&o_world_zones));
     hooks::attach("CPools::Initialise", &at<uint8_t>(off::kFnPoolsInitialise), off::kSigPoolsInitialise,
                   reinterpret_cast<void*>(&hk_pools_initialise), reinterpret_cast<void**>(&o_pools_initialise));
     hooks::attach("CVehicleStructure pool", &at<uint8_t>(off::kFnVehicleStructurePool), off::kSigVehicleStructurePool,

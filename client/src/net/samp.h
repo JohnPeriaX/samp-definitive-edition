@@ -218,8 +218,9 @@ public:
     void send_death(int reason, int killer);  // reason: weapon, 255 = unknown; killer: player id or 0xFFFF
     void respawn();
     // RPC 115, OnPlayerTakeDamage (taken) or OnPlayerGiveDamage: SA-MP tells every hurt of the local player, and
-    // servers that count the health themselves believe in no death they did not see coming.
+    // servers that count the health themselves believe in no death they did not see coming. See game/damage.h.
     void send_damage(bool taken, int player, float amount, int weapon, int bodypart);
+    void send_damage_to_actor(int actor, float amount, int weapon, int bodypart);  // RPC 177, OnPlayerGiveDamageActor
     void send_stats(int32_t money, int32_t drunk_level);
     struct WeaponSlot {
         uint8_t weapon = 0;

@@ -81,6 +81,8 @@ add_library(samp_client SHARED
   client/src/game/car.cpp
   client/src/game/commands.cpp
   client/src/game/crowd.cpp
+  client/src/game/damage.cpp
+  client/src/game/firstsight.cpp
   client/src/game/enginesound.cpp
   client/src/game/firstperson.cpp
   client/src/game/follow.cpp
@@ -123,6 +125,7 @@ add_library(samp_client SHARED
   client/src/game/radar.cpp
   client/src/game/walkstyle.cpp
   client/src/game/world.cpp
+  client/src/game/worldmap.cpp
   client/src/game/gamefiles.cpp
   client/src/ui/assets.cpp
   client/src/ui/chat.cpp

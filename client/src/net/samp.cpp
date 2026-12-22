@@ -79,6 +79,7 @@ constexpr uint8_t kVehicleDeath = 136;
 constexpr uint8_t kVehicleDamage = 106;
 constexpr uint8_t kDeath = 53;
 constexpr uint8_t kGiveTakeDamage = 115;
+constexpr uint8_t kDamageActor = 177;
 constexpr uint8_t kInteriorChange = 118;
 constexpr uint8_t kPickedUp = 131;
 constexpr uint8_t kTextDrawClick = 83;
@@ -536,6 +537,16 @@ void Session::send_damage(bool taken, int player, float amount, int weapon, int 
     bs.write_u32(static_cast<uint32_t>(weapon));
     bs.write_u32(static_cast<uint32_t>(bodypart));
     queue_rpc(rpc::kGiveTakeDamage, std::move(bs));
+}
+
+void Session::send_damage_to_actor(int actor, float amount, int weapon, int bodypart) {
+    BitStream bs;
+    bs.write_bit(false);
+    bs.write_u16(static_cast<uint16_t>(actor));
+    bs.write_float(amount);
+    bs.write_u32(static_cast<uint32_t>(weapon));
+    bs.write_u32(static_cast<uint32_t>(bodypart));
+    queue_rpc(rpc::kDamageActor, std::move(bs));
 }
 
 void Session::respawn() {

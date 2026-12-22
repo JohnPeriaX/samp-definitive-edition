@@ -315,6 +315,13 @@ bool kept_hidden(uintptr_t actor) {
     return false;
 }
 
+void keep_unseen(uintptr_t actor, bool unseen) {
+    g_kept_thread = GetCurrentThreadId();
+    if (unseen) g_kept.insert_or_assign(actor, ue::ref_to(actor));
+    else g_kept.erase(actor);
+    ue::call(actor, "SetActorHiddenInGame", &unseen, 1);
+}
+
 namespace {
 
 void __fastcall hk_set_hidden(uintptr_t actor, uint8_t hidden) {
