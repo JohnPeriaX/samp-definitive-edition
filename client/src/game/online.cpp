@@ -32,6 +32,7 @@
 #include "game/native.h"
 #include "game/materials.h"
 #include "game/memory.h"
+#include "game/modeltable.h"
 #include "game/objects.h"
 #include "game/offsets.h"
 #include "game/pakindex.h"
@@ -413,6 +414,13 @@ void update_panels() {
         }
     } else {
         asked_at = shown_at = 0;
+    }
+    static ULONGLONG named_at = 0;
+    if (chat::typing() && now - named_at >= 1000) {  // a click on one of them in the chat copies it
+        named_at = now;
+        std::vector<std::string> names;
+        for (const net::PlayerRow& p : g_session->players()) names.push_back(p.name);
+        chat::set_names(std::move(names));
     }
     std::vector<int> picked;
     scoreboard::take_clicks(picked);
@@ -1092,6 +1100,8 @@ void classic_view() {
 }
 
 void script_tick() {
+    static bool mended = false;
+    if (!mended) mended = modeltable::mend();  // before the first object
     skins::prepare();
     log_me();
     classic_view();

@@ -10,6 +10,8 @@ struct ImVec2;
 
 namespace sampde::ui {
 
+bool copy(const std::wstring& text);  // to the clipboard of Windows
+
 // One line of text being typed, with a caret, a selection and the clipboard: the chat and the dialogs use it.
 // It has no lock of its own.
 class TextField {
@@ -23,6 +25,8 @@ public:
     size_t limit() const { return limit_; }
 
     void type(wchar_t c);  // control characters are ignored
+    std::wstring before() const;     // what stands in front of the next character
+    void put(size_t at, wchar_t c);  // another character in the place of the one there
     // Caret keys, Backspace, Delete, Ctrl+A/C/X/V. False: the key means nothing here. A hidden text is not copied.
     bool key(int vk, bool ctrl, bool shift, bool hidden = false);
 

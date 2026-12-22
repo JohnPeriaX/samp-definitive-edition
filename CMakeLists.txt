@@ -107,6 +107,7 @@ add_library(samp_client SHARED
   client/src/game/worn.cpp
   client/src/perf.cpp
   client/src/game/materials.cpp
+  client/src/game/matrules.cpp
   client/src/game/slots.cpp
   client/src/game/pictures.cpp
   client/src/game/runmesh.cpp
@@ -125,6 +126,7 @@ add_library(samp_client SHARED
   client/src/game/pickups.cpp
   client/src/game/radar.cpp
   client/src/game/radarmap.cpp
+  client/src/game/modeltable.cpp
   client/src/game/shapes.cpp
   client/src/game/walkstyle.cpp
   client/src/game/world.cpp
@@ -134,6 +136,7 @@ add_library(samp_client SHARED
   client/src/game/gamefiles.cpp
   client/src/ui/assets.cpp
   client/src/ui/chat.cpp
+  client/src/ui/chatwords.cpp
   client/src/ui/classselect.cpp
   client/src/ui/dialog.cpp
   client/src/ui/keyboard.cpp

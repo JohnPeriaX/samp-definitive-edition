@@ -26,21 +26,24 @@ std::wstring from_clipboard() {
     return out;
 }
 
-void to_clipboard(const std::wstring& text) {
-    if (text.empty() || !OpenClipboard(nullptr)) return;
+}  // namespace
+
+bool copy(const std::wstring& text) {
+    if (text.empty() || !OpenClipboard(nullptr)) return false;
     EmptyClipboard();
+    bool there = false;
     const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
     if (HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes)) {
         if (void* to = GlobalLock(mem)) {
             memcpy(to, text.c_str(), bytes);
             GlobalUnlock(mem);
         }
-        if (!SetClipboardData(CF_UNICODETEXT, mem)) GlobalFree(mem);
+        there = SetClipboardData(CF_UNICODETEXT, mem) != nullptr;
+        if (!there) GlobalFree(mem);
     }
     CloseClipboard();
+    return there;
 }
-
-}  // namespace
 
 void TextField::set(std::wstring text) {
     text_ = std::move(text);
@@ -70,6 +73,12 @@ void TextField::insert(const std::wstring& text) {
 
 void TextField::type(wchar_t c) {
     if (c >= 32 && c != 127) insert(std::wstring(1, c));
+}
+
+std::wstring TextField::before() const { return text_.substr(0, std::min(caret_, anchor_)); }
+
+void TextField::put(size_t at, wchar_t c) {
+    if (at < text_.size()) text_[at] = c;
 }
 
 // The next start of a word in front of or behind the place.
@@ -119,7 +128,7 @@ bool TextField::key(int vk, bool ctrl, bool shift, bool hidden) {
         } else if (vk == 'V') {
             insert(from_clipboard());
         } else if (vk == 'C' || vk == 'X') {
-            if (selected && !hidden) to_clipboard(text_.substr(std::min(caret_, anchor_), caret_ > anchor_ ? caret_ - anchor_ : anchor_ - caret_));
+            if (selected && !hidden) copy(text_.substr(std::min(caret_, anchor_), caret_ > anchor_ ? caret_ - anchor_ : anchor_ - caret_));
             if (vk == 'X' && !hidden) erase_selection();
         } else {
             return false;

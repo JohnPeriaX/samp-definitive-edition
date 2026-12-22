@@ -10,7 +10,8 @@ namespace sampde::overlay {
 struct Frame;
 }
 
-// SA-MP style chat: the last lines in the top left corner and the input line (T).
+// SA-MP style chat: the last lines in the top left corner and the input line (T). While that is open the mouse works in
+// it: the wheel and the bar at the left go back in the lines, a click copies one, or the player's name under the mouse.
 // The overlay draws it; if there is no overlay, our MAIN script draws the lines as script
 // text (GXT keys SAMPC0..SAMPC9, resolved by the CText::Get hook).
 namespace sampde::chat {
@@ -29,12 +30,20 @@ void submit(const std::string& text);  // as if the player had typed it, CP1251
 
 void open();    // the input line
 bool typing();  // it is open
+void set_names(std::vector<std::string> names);  // the players on the server
 
 // Game thread, for every message the game takes from its queue. True: the game must not see it.
 bool handle_message(const MSG& msg);
 
 // Render thread.
 void draw(const overlay::Frame& f);
+bool has_mouse();  // the mouse is on something of the chat: a click is not for what lies under it
+// As last drawn, for the tests: where the lines are, how far back the view is and can go.
+struct View {
+    float left = 0, top = 0, step = 0;
+    int rows = 0, page = 0, back = 0, most = 0;
+};
+View view();
 
 // Script text fallback: text for GXT key "SAMPC<n>", or nullptr if the key is not ours.
 const wchar_t* text_for_key(const char* key);

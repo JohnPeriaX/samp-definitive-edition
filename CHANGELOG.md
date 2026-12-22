@@ -3,6 +3,15 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.69](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.69) - 2026-12-22
+
+- **The game does not end when a server places wheel 1082.** The Definitive Edition's own table of models has one entry that does not fit its mesh, and making that object closed the game at once: walking into a tuning shop was enough. All 18 919 entries were compared with their files, this one is the only one.
+- **Chat with the mouse.** While you write there is a cursor, a scroll bar to the left of the lines as in SA-MP, and the wheel turns the lines. A click on a line copies it, a click on a name copies the name.
+- **Commands typed in the Russian layout work:** `.ьь` becomes `/mm` while you type. What follows the command stays as you write it.
+- **Servers' interiors are not too bright any more,** and their windows and lamps do not blind. A few materials of the Definitive Edition shine five times as bright as paper; on servers' objects they now shine as much as the game's own rooms can take.
+- **Light cones, glass and other half clear things on objects are see-through,** also when the server colours a solid material with a half clear colour. They were solid shapes.
+- **Ground textures on objects lie as in SA-MP.** The Definitive Edition lays them along the world, which stretched and moved them on walls, floors and small things.
+
 ## [0.68](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.68) - 2026-12-22
 
 - **Rooms and islands far outside the map are there.** The game took nothing that lies more than 3050 m from the middle of its map: what a server built out there had no picture and no floor, and cars fell through its roads.

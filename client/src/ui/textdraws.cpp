@@ -10,6 +10,7 @@
 #include <mutex>
 
 #include "log.h"
+#include "ui/chat.h"
 #include "ui/dialog.h"
 #include "ui/palette.h"
 #include "ui/overlay.h"
@@ -286,7 +287,8 @@ void before_frame() {
 void draw(const overlay::Frame& f) {
     if (!safont::ready()) return;
     const float w = f.width, h = f.height;
-    const bool selecting = g_selecting && !dialog::is_open() && !palette::is_open();  // a window on top has the mouse
+    // What lies on top has the mouse.
+    const bool selecting = g_selecting && !dialog::is_open() && !palette::is_open() && !chat::has_mouse();
 
     // SA-MP marks every one under the cursor; a click belongs to the last of them, the one on top.
     const ImVec2 cursor = ImGui::GetIO().MousePos;

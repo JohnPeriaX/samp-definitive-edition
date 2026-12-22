@@ -18,6 +18,7 @@
 
 #include "game/bones.h"
 #include "game/gamefiles.h"
+#include "game/matrules.h"
 #include "game/memory.h"
 #include "game/offsets.h"
 #include "game/pakindex.h"
@@ -130,12 +131,14 @@ uintptr_t make_dynamic(uintptr_t component, int slot, uintptr_t parent) {
     return 0;
 }
 
+struct Value {  // of K2_GetVectorParameterValue and SetVectorParameterValue
+    ue::Name name;
+    float rgba[4] = {1, 1, 1, 1};
+};
+static_assert(sizeof(Value) == 24);
+
 // Colours a material; one that darkens its picture (most of the bright ones do) goes on doing so.
 bool tint(uintptr_t dynamic, uint32_t argb) {
-    struct Value {
-        ue::Name name;
-        float rgba[4] = {1, 1, 1, 1};
-    };
     struct Base {
         ue::Ref material;
         Value value;
@@ -147,7 +150,6 @@ bool tint(uintptr_t dynamic, uint32_t argb) {
     if (it != bases.end() && ue::same(it->second.material, dynamic)) {
         p = it->second.value;
     } else {
-        static_assert(sizeof(Value) == 24);
         if (!ue::call(dynamic, "K2_GetVectorParameterValue", &p, sizeof(p))) std::fill(p.rgba, p.rgba + 4, 1.0f);
         if (bases.size() > 4000) bases.clear();
         bases[dynamic] = Base{ue::ref_to(dynamic), p};
@@ -155,6 +157,25 @@ bool tint(uintptr_t dynamic, uint32_t argb) {
     const float wanted[4] = {linear(argb >> 16), linear(argb >> 8), linear(argb), static_cast<float>(argb >> 24) / 255.0f};
     for (int i = 0; i < 4; ++i) p.rgba[i] *= wanted[i];
     return ue::call(dynamic, "SetVectorParameterValue", &p, sizeof(p));
+}
+
+// What shines by itself shines at most this much, in the server's colour: ColorMult does not reach the glow.
+void hold_down(uintptr_t dynamic, float most, uint32_t argb) {
+    Value p;
+    if (!ue::make_name("EmissiveMult", p.name) || !ue::call(dynamic, "K2_GetVectorParameterValue", &p, sizeof(p))) return;
+    const float by = matrules::turned_down(p.rgba[0], p.rgba[1], p.rgba[2], most);
+    const float colour[3] = {linear(argb >> 16), linear(argb >> 8), linear(argb)};
+    for (int i = 0; i < 3; ++i) p.rgba[i] *= by * colour[i];
+    ue::call(dynamic, "SetVectorParameterValue", &p, sizeof(p));
+}
+
+void set_number(uintptr_t dynamic, const char* parameter, float value) {
+    struct {
+        ue::Name name;
+        float value;
+    } p{{}, value};
+    static_assert(sizeof(p) == 12);
+    if (ue::make_name(parameter, p.name)) ue::call(dynamic, "SetScalarParameterValue", &p, sizeof(p));
 }
 
 bool set_texture(uintptr_t dynamic, const char* parameter, uintptr_t texture) {
@@ -217,13 +238,13 @@ bool seen_from_behind(uintptr_t mesh, int slot) {
     return false;
 }
 
-// The base to make a solid material anew from, where it has to be seen from both sides or through; empty: it does as it is.
-const char* other_base(uintptr_t material, bool both_sides, bool clear) {
-    if (!both_sides && !clear) return nullptr;
-    const std::string base = base_of(material);
-    const bool packed = base == "mi_env_p_base" || base == "mi_env_detail_p_base", solid = packed || base == "mi_env_base";
-    if (clear) return solid || base.rfind("mi_env_2sided", 0) == 0 || base.rfind("mi_env_masked", 0) == 0 ? "MI_Env_Trans_Base" : nullptr;
-    return packed ? "MI_Env_2sided_P_Base" : solid ? "MI_Env_2sided_Base" : nullptr;
+uintptr_t common(const std::string& base) {  // one of this game's bases, by its place among them
+    return load(pakindex::object_path("Common/Materials/" + base));
+}
+
+uint32_t less_solid(uint32_t argb, float opacity) {
+    const auto alpha = static_cast<uint32_t>(std::lround(static_cast<float>(argb >> 24) * opacity));
+    return (argb & 0x00FFFFFF) | std::min(alpha, 255u) << 24;
 }
 
 bool copy_parameters(uintptr_t dynamic, uintptr_t from) {
@@ -284,18 +305,25 @@ bool waits(const Look& look) {
 Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both_sides, std::string& how) {
     // SA-MP: any colour but 0 counts, with its opacity: 0x00FFFFFF makes it disappear.
     const bool tinted = look.colour != 0 && look.colour != 0xFFFFFFFF;
-    const bool clear = tinted && (look.colour >> 24) < 0xF0;
+    const matrules::Soft* soft = look.text || look.texture.empty() ? nullptr : matrules::soft(look.txd, look.texture);
+    const bool clear = soft || (tinted && (look.colour >> 24) < 0xF0);
     how = own_path(look);
     uintptr_t material = how.empty() ? 0 : load(how);
     if (!material && clear && !look.text && look.texture.empty()) material = material_in(component, slot);  // only the colour
     if (material) {
-        if (const char* name = other_base(material, both_sides, clear)) {
-            const uintptr_t base = load(std::string("/Game/Common/Materials/") + name + "." + name);
-            const uintptr_t dynamic = base ? make_dynamic(component, slot, base) : 0;
-            if (dynamic && copy_parameters(dynamic, material)) {
-                how += std::string(" on ") + name;
-                return !tinted || tint(dynamic, look.colour) ? Done::yes : Done::no;
+        const matrules::Change change = matrules::change(base_of(material), both_sides, clear);
+        const uintptr_t parent = change.parent ? common(change.parent) : change.any() ? material : 0;
+        const uintptr_t dynamic = parent ? make_dynamic(component, slot, parent) : 0;
+        if (dynamic && (!change.parent || copy_parameters(dynamic, material))) {
+            if (change.parent) how += std::string(" on ") + change.parent;
+            uint32_t colour = tinted ? look.colour : 0xFFFFFFFF;
+            if (change.own_surface) set_number(dynamic, "UV Tiling", 1);
+            if (change.glow > 0) hold_down(dynamic, change.glow, colour);
+            if (soft) {
+                if (soft->picture) set_texture(dynamic, "BaseColor", load(pakindex::object_path(soft->picture)));
+                colour = less_solid(colour, soft->opacity);
             }
+            return colour == 0xFFFFFFFF || tint(dynamic, colour) ? Done::yes : Done::no;
         }
         if (!tinted) return set_material(component, slot, material) ? Done::yes : Done::no;
     }
@@ -315,10 +343,10 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
             // A text's letters have soft edges, which a cut-out (masked) base takes away, and with them whole strokes
             // seen from afar: blended, as SA drew samp.dll's text pictures.
             const bool blended = clear || (look.text && picture->alpha);
-            material = load(blended            ? "/Game/Common/Materials/MI_Env_Trans_Base.MI_Env_Trans_Base"
-                            : picture->alpha   ? "/Game/Common/Materials/MI_Env_Masked_Base.MI_Env_Masked_Base"
-                            : both_sides       ? "/Game/Common/Materials/MI_Env_2sided_Base.MI_Env_2sided_Base"
-                                               : "/Game/Common/Materials/MI_Env_Base.MI_Env_Base");
+            material = common(blended          ? "MI_Env_Trans_Base"
+                              : picture->alpha ? "MI_Env_Masked_Base"
+                              : both_sides     ? "MI_Env_2sided_Base"
+                                               : "MI_Env_Base");
             // That base is seen from both sides (TwoSided), SA shows a face from its front only. A plate of SA has a
             // face for each side (as 7666, the car market's): lying on the ground, the lower one came up through the
             // clear parts of the upper one, a second text a little off the first. Its one-sided parent, with its
@@ -338,7 +366,7 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
     }
     uintptr_t dynamic = 0;
     if (one_sided) {
-        const uintptr_t front_only = load("/Game/Common/Materials/CoreMaterials/M_Env_Trans.M_Env_Trans");
+        const uintptr_t front_only = common("CoreMaterials/M_Env_Trans");
         dynamic = front_only ? make_dynamic(component, slot, front_only) : 0;
         if (dynamic && !copy_parameters(dynamic, material)) dynamic = 0;
         if (dynamic) how += " on M_Env_Trans";

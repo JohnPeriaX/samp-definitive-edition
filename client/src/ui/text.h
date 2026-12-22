@@ -30,6 +30,9 @@ std::wstring widen_utf8(const char* utf8_text);
 std::wstring widen_server(const std::string& server_text);
 
 float width(ImFont* font, float size, const Rich& text);
+std::string plain(const Rich& text);  // the letters alone
+// The character of a line this many pixels from its start: its first byte, npos behind the end.
+size_t byte_at(ImFont* font, float size, const std::string& utf8_text, float x);
 
 struct Paint {
     float edge = 0;         // pixels of black around the letters, for text straight over the game

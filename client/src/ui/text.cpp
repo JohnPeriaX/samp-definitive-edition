@@ -108,6 +108,27 @@ float width(ImFont* font, float size, const Rich& text) {
     return std::ceil(w);
 }
 
+std::string plain(const Rich& text) {
+    std::string all;
+    for (const Segment& s : text) all += s.text;
+    return all;
+}
+
+size_t byte_at(ImFont* font, float size, const std::string& utf8_text, float x) {
+    const char* const begin = utf8_text.c_str();
+    const char* const end = begin + utf8_text.size();
+    const float k = size / font->FontSize;
+    float at = 0;
+    for (const char* p = begin; p < end;) {
+        unsigned int c = 0;
+        const char* const next = p + std::max(1, ImTextCharFromUtf8(&c, p, end));
+        at += font->GetCharAdvance(static_cast<ImWchar>(c)) * k;
+        if (x < at) return static_cast<size_t>(p - begin);
+        p = next;
+    }
+    return std::string::npos;
+}
+
 float draw(ImDrawList* list, ImFont* font, float size, const ImVec2& pos, const Rich& text, const Paint& paint) {
     float x = std::round(pos.x);
     const float y = std::round(pos.y);

@@ -20,10 +20,13 @@ namespace {
 using mem::field;
 using ped::Vec3;
 
-// With these a texture is on the screen about as bright as it is: what faces up gets kAround + kAbove, a wall kAround
-// and some of kAbove, a ceiling kAround.
-constexpr float kAround = 0.62f;
-constexpr float kAbove = 1.2f;  // over pi, as Unreal counts a sun
+// This game's rooms are seen with the eye of its dark ones, 2^kEye of what is there, and everything in them that shines
+// by itself (bulbs, screens, signs) was made for that. The lights are as much stronger, so that a texture is on the
+// screen about as bright as it is: what faces up gets kAround + kAbove, a wall kAround and some of kAbove, a ceiling
+// kAround.
+constexpr float kEye = -1.83f, kStronger = 3.555f;  // 2^-kEye
+constexpr float kAround = 0.55f * kStronger;
+constexpr float kAbove = 1.05f * kStronger;  // over pi, as Unreal counts a sun
 constexpr float kAboveShine = 0.3f;
 
 // The engine's own plain cube map, the average of its colours, and what makes them grey.
@@ -61,7 +64,7 @@ void light_above(uintptr_t light) {
 // The eye stays as it is, whatever is looked at.
 void expose(uintptr_t volume) {
     const uintptr_t s = volume + off::kVolumeSettings;
-    field<float>(s, off::kExposureBias) = 0.0f;
+    field<float>(s, off::kExposureBias) = kEye;
     field<float>(s, off::kExposureMin) = field<float>(s, off::kExposureMax) = 1.0f;
 }
 

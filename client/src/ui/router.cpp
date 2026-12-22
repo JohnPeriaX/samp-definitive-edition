@@ -35,8 +35,8 @@ bool handle_message(const MSG& msg) {
 }
 
 bool wants_pointer() {
-    return (dialog::wants_pointer() || palette::wants_pointer() || scoreboard::is_open() || textdraws::selecting() ||
-            classselect::wants_pointer()) &&
+    return (dialog::wants_pointer() || palette::wants_pointer() || scoreboard::is_open() || chat::typing() ||
+            textdraws::selecting() || classselect::wants_pointer()) &&
            overlay::hud_visible();
 }
 

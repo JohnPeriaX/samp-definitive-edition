@@ -246,7 +246,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 <details>
 <summary><b>Interface</b> (11 of 12)</summary>
 
-- [x] Chat: SA-MP's layout, `{RRGGBB}` colours, timestamps, page and font size, input history
+- [x] Chat: SA-MP's layout, `{RRGGBB}` colours, timestamps, page and font size, input history, scroll bar and wheel; on top of it a click copies a line or a name, and commands typed in the Russian layout work (`.ьь` is `/mm`)
 - [x] `ShowPlayerDialog`: message box, input, list, password, tab list, tab list with headers
 - [x] Text draws and player text draws: all fonts, boxes, sprites, previews of models (with this game's own models)
 - [x] `SelectTextDraw`, `OnPlayerClickTextDraw`, `OnPlayerClickPlayerTextDraw`
@@ -306,7 +306,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 
 | Key | What it does |
 | --- | --- |
-| T | Write in the chat |
+| T | Write in the chat; the wheel turns the lines, a click copies a line or a name |
 | F6 | Open and close the chat line, what you typed stays |
 | Tab | Score board |
 | F1 | Help |
