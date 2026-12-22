@@ -1,7 +1,12 @@
 #include "game/radarmap.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "game/memory.h"
 #include "game/offsets.h"
+#include "game/ped.h"
+#include "game/vehicles.h"
 #include "hooks.h"
 #include "log.h"
 
@@ -26,6 +31,34 @@ void __fastcall hk_sprite(void* radar, const void* sprite, const float* at, cons
     o_sprite(radar, sprite, at, bgra, turn, size, a7, a8, a9, a10);
 }
 
+// The scale of the map follows the speed of the vehicle our player sits in: 180 m around up to 0.3, 350 m from 0.9. A
+// passenger's vehicle has its speed changed by every packet of the driver and by the physics in between, and the whole
+// map jumped with it. SA-MP has the game see no speed then (samp.dll 0x9fce0, FindPlayerSpeed; inlined here), so its
+// scale stands still. Here it goes along evenly with the speed the driver tells.
+constexpr float kEvenTicks = 25.0f;  // of 1/50 s
+using DrawMapFn = void(__fastcall*)();
+DrawMapFn o_draw_map = nullptr;
+
+void __fastcall hk_draw_map() {
+    static uintptr_t of = 0;
+    static float even = 0.0f;
+    const uintptr_t me = ped::local(), vehicle = me ? ped::vehicle(me) : 0;
+    if (!vehicle || mem::field<uintptr_t>(vehicle, off::kVehicleDriver) == me) {
+        of = 0;
+        return o_draw_map();
+    }
+    ped::Vec3& speed = mem::field<ped::Vec3>(vehicle, off::kPhysicalSpeed);
+    const ped::Vec3 own = speed;
+    float now = vehicles::told_speed(vehicle);
+    if (now < 0.0f) now = std::sqrt(own.x * own.x + own.y * own.y + own.z * own.z);
+    const float ticks = std::clamp(mem::at<float>(off::kTimeStep), 0.0f, 5.0f);
+    even = of == vehicle ? even + (now - even) * (1.0f - std::exp(-ticks / kEvenTicks)) : now;
+    of = vehicle;
+    speed = {even, 0.0f, 0.0f};
+    o_draw_map();
+    speed = own;
+}
+
 }  // namespace
 
 bool install() {
@@ -42,13 +75,15 @@ bool install() {
                                      off::kSigRadarInteriorPed, "\x66\x90", 2) &&
                         hooks::patch("radar: in interiors (hud)", &mem::at<uint8_t>(off::kFnRadarInInterior),
                                      off::kSigRadarInInterior, "\xB0\x01\xC3", 3);
+    const bool steady = hooks::attach("CRadar::DrawMap", &mem::at<uint8_t>(off::kFnDrawMap), off::kSigDrawMap,
+                                      reinterpret_cast<void*>(&hk_draw_map), reinterpret_cast<void**>(&o_draw_map));
     bool once = true;
     for (const off::RadarOnce& p : off::kRadarOnce)
         once = hooks::patch(p.name, &mem::at<uint8_t>(p.rva), p.signature, p.own, p.size) && once;
     const auto yes = [](bool b) { return b ? "yes" : "no"; };
-    SLOG("radar: squares by SA's size %s, with their alpha %s, in interiors %s, each mark once %s", yes(small), yes(faint),
-         yes(inside), yes(once));
-    return small && faint && sized && inside && once;
+    SLOG("radar: squares by SA's size %s, with their alpha %s, in interiors %s, each mark once %s, steady for passengers %s",
+         yes(small), yes(faint), yes(inside), yes(once), yes(steady));
+    return small && faint && sized && inside && once && steady;
 }
 
 }  // namespace sampde::radarmap

@@ -151,6 +151,7 @@ constexpr uintptr_t kEntityModel = 0x3a;         // int16
 constexpr uintptr_t kEntityArea = 0x57;          // uint8: interior id
 constexpr uintptr_t kPhysicalSpeed = 0x7c;       // vec3, game units per 1/50 s
 constexpr uintptr_t kPhysicalFlags = 0x78;       // uint32
+constexpr uint32_t kPhysicalUnderWater = 0x100;  // the script's "is the car sunk" (02BF, 0x10da4ef)
 constexpr uint32_t kPhysicalStaysPut = 0x2000;   // bDontApplySpeed, script command 04D7: nothing moves it
 constexpr uintptr_t kPedPlayerData = 0x5f0;      // CPlayerPedData*
 constexpr uintptr_t kPedType = 0x7e0;            // int32: 0 and 1 are players, the game looks them up in Players
@@ -865,6 +866,8 @@ constexpr RadarOnce kRadarOnce[] = {
 // takes the pieces of its map away, and with them the whole radar (UUI_Radar's IsActive is "has pieces", 0xb81430). SA
 // only leaves the map out in an interior (0x586d1a), the radar and its blips stay. Both jumps to state 1 nopped: the
 // radar stays, with the map under the interior.
+constexpr uintptr_t kFnDrawMap = 0x11c1790;  // void()
+constexpr char kSigDrawMap[] = "48 89 5C 24 10 48 89 74 24 18 4C 89 74 24 20 55 48 8D 6C 24 A9 48 81 EC 90 00 00 00";
 constexpr uintptr_t kRadarInteriorArea = 0x11c1a87;  // jne 0x11c1ad1, after cmp CGame::currArea, 0
 constexpr char kSigRadarInteriorArea[] = "75 48";
 constexpr uintptr_t kRadarInteriorPed = 0x11c1a9c;  // jne 0x11c1ad1, after cmp [player ped + 0x57], 0

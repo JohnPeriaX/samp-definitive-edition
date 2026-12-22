@@ -3,6 +3,14 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.72](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.72) - 2026-12-22
+
+- **Getting in as a passenger works at the first press.** G now does what SA-MP's key does: the player walks to the nearest vehicle whether it is locked, full or neither, tries the door, and sits down after three seconds at most (it was ten). A locked or full vehicle used to swallow the key without a word. Passengers also get out at once.
+- **Strobe lights** made by scripts blink without the vehicle twitching: a light that came on again had the whole vehicle repaired and broken again, several times a second. Shutting the door of a damaged car no longer does that either.
+- **A repaired wreck is whole again.** A vehicle that blew up on your screen and that the server repairs, or that another player goes on driving, is made anew instead of driving on burnt. A wreck nobody repairs goes after 15 seconds, as in SA-MP. The server's "health 300" is no longer undone by a packet its driver had sent before, which let such vehicles burn and blow up here only.
+- **The radar is steady for passengers**: its scale follows the speed the driver tells, evenly, instead of jumping with every packet.
+- **Only the last driver reports a destroyed vehicle**, one that sank too, as in SA-MP.
+
 ## [0.71](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.71) - 2026-12-22
 
 - **You run where you want to on floors built of objects.** The game lets the speed of a character that stands on an object change only slowly, as on ice: in everything a server has built you slid past your stop and ran half sideways out of a turn, and so did the other players. SA-MP switches that rule off, and now this client does too.

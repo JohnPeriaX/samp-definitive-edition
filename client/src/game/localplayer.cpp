@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include "game/actors.h"
@@ -29,9 +30,10 @@ namespace sampde::localplayer {
 namespace {
 
 constexpr ULONGLONG kWaitForVehicleMs = 10000;  // the server may put us into one that is still loading
-constexpr ULONGLONG kExitKeyMs = 300;           // the game lets only drivers out by itself
+constexpr ULONGLONG kExitKeyMs = 60;            // the game lets only drivers out by itself
 constexpr ULONGLONG kDamageEveryMs = 500;
-constexpr float kPassengerReach = 10.0f;        // metres to the vehicle, like SA-MP
+constexpr float kPassengerReach = 8.0f;         // metres to the middle of the vehicle, like SA-MP
+constexpr int kParachute = 46;
 constexpr uint16_t kKeyEnterExit = 0x10;
 
 struct Order {  // PutPlayerInVehicle
@@ -49,6 +51,7 @@ uintptr_t g_stopped = 0;             // the locked one we were kept from getting
 bool g_passenger_key = false;
 ULONGLONG g_exit_key_at = 0;
 bool g_exit_key = false;
+int g_drives = -1, g_drove = -1;      // the vehicle we drive and, once out of it, the last one we did
 int g_damage_of = -1;                // the vehicle g_damage belongs to
 car::Damage g_damage;
 ULONGLONG g_damage_at = 0;
@@ -145,7 +148,7 @@ void watch_tasks(uintptr_t me, net::Session& server) {
             const float d = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
             SLOG("localplayer: getting into vehicle %d as %s, %.1f m away%s", id, passenger ? "passenger" : "driver", d,
                  car::locked(into) ? ", locked" : "");
-            server.send_enter_vehicle(id, passenger);
+            if (!passenger) server.send_enter_vehicle(id, false);  // the passenger's key has told it already
         }
     }
     const uintptr_t out_of = ped::task_vehicle(me, off::kTaskLeaveVehicle);
@@ -153,18 +156,38 @@ void watch_tasks(uintptr_t me, net::Session& server) {
         g_out_of = out_of;
         const int id = vehicles::id_of(out_of);
         if (id >= 0) server.send_exit_vehicle(id);
+        if (id >= 0 && id == g_drives) g_drove = id;
     }
 }
 
-void passenger_key(uintptr_t me) {
+// As in SA-MP only the last one who drove a vehicle tells the server that it is lost, the driver when he is dead or out.
+void report_lost(uintptr_t me, net::Session& server) {
+    const uintptr_t c = ped::vehicle(me);
+    if (c && car::sitting(c, 0) == me) g_drives = vehicles::id_of(c);
+    else if (g_drives >= 0 || c) g_drove = std::exchange(g_drives, -1);
+    if (g_dead && g_drives >= 0) g_drove = g_drives;
+    if (g_drove < 0 || !vehicles::lost(g_drove)) return;
+    SLOG("localplayer: vehicle %d, which we drove, is lost", g_drove);
+    server.send_vehicle_death(g_drove);
+    g_drove = -1;
+}
+
+// As samp.dll does it (0x6d90, 0xa6cd0): the nearest vehicle, whatever it is, locked or full; the rest is the game's: it
+// takes the free passenger's door nearest to the player, tries a locked one in vain, and puts the player into the seat
+// when all that takes more than three seconds. Another press begins anew. The server hears of every press.
+void passenger_key(uintptr_t me, net::Session& server) {
     const bool down = input::down('G');
     const bool pressed = down && !g_passenger_key;
     g_passenger_key = down;
-    if (!pressed || ped::vehicle(me) || g_into) return;
+    if (!pressed || ped::vehicle(me)) return;
     const uintptr_t c = vehicles::nearest(ped::position(me), kPassengerReach);
-    if (!c || car::wrecked(c) || car::locked(c)) return;
-    // As SA-MP (samp.dll a6d5f): no seat is named, and the game takes the free passenger's door nearest to the player.
-    if (riders::free_passenger_seat(c) > 0) riders::enter(me, c, riders::kNearestSeat);
+    const int id = c ? vehicles::id_of(c) : -1;
+    DLOG("localplayer: passenger's key: vehicle %d%s%s%s", id, c && car::locked(c) ? ", locked" : "",
+         c && riders::free_passenger_seat(c) < 0 ? ", no seat free" : "", g_into ? ", getting in already" : "");
+    if (id < 0) return;
+    if (ped::weapon(me) == kParachute) native::Command(0x01B9).i(ped::handle_of(me)).i(0).run();  // set_current_char_weapon
+    riders::enter(me, c, riders::kNearestSeat);
+    server.send_enter_vehicle(id, true);
 }
 
 // SA lets go of a ledge on the key that gets out of vehicles (CTaskSimpleClimb::ProcessPed 0x680DC0: GetExitVehicle,
@@ -189,9 +212,13 @@ void exit_key(uintptr_t me) {
     const bool down = (remote::local_input().keys & kKeyEnterExit) != 0;
     const ULONGLONG now = GetTickCount64();
     let_go(me, down && !g_exit_key, now);
-    if (down && !g_exit_key) g_exit_key_at = now;
-    g_exit_key = down;
     const uintptr_t c = ped::vehicle(me);
+    if (down && !g_exit_key) {
+        g_exit_key_at = now;
+        DLOG("localplayer: enter/exit key: %s %d, seat %d%s%s", c ? "in vehicle" : "on foot", vehicles::id_of(c),
+             car::seat_of(c, me), g_into ? ", getting in" : "", g_out_of ? ", getting out" : "");
+    }
+    g_exit_key = down;
     if (!g_exit_key_at || now - g_exit_key_at < kExitKeyMs) return;
     g_exit_key_at = 0;
     if (c && car::seat_of(c, me) > 0 && !g_out_of && !g_into) riders::leave(me, c);
@@ -411,6 +438,7 @@ void reset() {
     g_leave = g_get_out = false;
     g_into = g_out_of = 0;
     g_put_in = g_trusted = g_stopped = 0;
+    g_drives = g_drove = -1;
     g_damage_of = -1;
     g_have_spawn_info = g_dead = g_weapons_known = false;
     g_aimed_player = g_aimed_actor = kNobody;
@@ -459,6 +487,7 @@ void update(bool in_world, net::Session& server) {
     }
     report_hits(me, server);
     watch_death(me, server);
+    report_lost(me, server);
     if (g_dead) {
         g_life = -1.0f;
         return;
@@ -469,12 +498,9 @@ void update(bool in_world, net::Session& server) {
     carry_out_orders(me);
     keep_out_of_locked(me);
     watch_tasks(me, server);
-    passenger_key(me);
+    passenger_key(me, server);
     exit_key(me);
     report_damage(me, server);
-    std::vector<int> wrecks;
-    vehicles::take_wrecks(wrecks);
-    for (const int id : wrecks) server.send_vehicle_death(id);
 }
 
 void fill(net::LocalState& s) {

@@ -18,7 +18,7 @@ constexpr uint64_t kEnterLate = 1200 * kMs;    // how long our copy may still cl
 constexpr uint64_t kLeaveMax = 2500 * kMs;
 constexpr uint64_t kStickCancels = 600 * kMs;  // its owner walks away instead of getting in
 constexpr uint64_t kWeSitThere = 1500 * kMs;   // the local player keeps the seat so long
-constexpr int32_t kWalkTimeMs = 10000;
+constexpr int32_t kWalkTimeMs = 3000;           // then the game puts the ped into the seat (samp.dll 0xa6cd0)
 
 bool getting_in(uintptr_t ped) {
     return ped::task_vehicle(ped, off::kTaskEnterAsDriver) || ped::task_vehicle(ped, off::kTaskEnterAsPassenger);

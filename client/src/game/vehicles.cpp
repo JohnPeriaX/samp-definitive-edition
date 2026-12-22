@@ -18,6 +18,7 @@
 #include "game/offsets.h"
 #include "game/pool.h"
 #include "game/radarmap.h"
+#include "game/wreck.h"
 #include "hooks.h"
 #include "log.h"
 #include "net/clock.h"
@@ -33,6 +34,7 @@ constexpr float kTickUs = 20000.0f;          // the game counts speed per 1/50 s
 constexpr float kStaleTicks = 150.0f;        // without a packet for so long the driver is gone or paused
 constexpr float kLift = 0.25f;               // SA-MP puts new cars a little above their place
 constexpr float kNearEnough = 200.0f;        // metres: a car farther off waits for its ground without asking
+constexpr float kSinksNear = 200.0f;         // metres: farther off one that is under water is not lost (samp.dll 0x1b8d0)
 constexpr float kDegreesPerRadian = 180.0f / 3.14159265f;
 constexpr int kGroundChecks = 8;             // parked cars looked at per frame
 constexpr float kHome = 1.5f;                // metres along the ground: farther off its place it was pushed away
@@ -62,11 +64,12 @@ struct Vehicle {
     bool impossible = false;    // this game has no such vehicle
     bool frozen = false;        // waits for the ground under it
     footing::Watch watch;
-    bool wreck_told = false;
+    Wreck wreck;
     bool arrives = false;       // the changes are how it was when it came
     int proof = -1;             // nothing harms it, -1 = not told yet
     Vec3 speed, turn_speed;     // kSpeed
     bool has_turn_speed = false;
+    std::vector<int> mods;       // the components it has by the server, for a new copy of it
     std::deque<int> components;  // still to be put on, or taken off when negative
     bool component_asked = false;
     ULONGLONG component_at = 0;
@@ -96,7 +99,6 @@ net::ServerInfo g_server;
 std::map<int, Vehicle> g_vehicles;
 std::vector<int32_t> g_doomed;  // handles the server does not know any more
 std::vector<uintptr_t> g_gliding;  // in this frame
-std::vector<int> g_wrecks;
 int g_ground_next = 0;          // where the round of the parked cars goes on
 
 uintptr_t car_of(const Vehicle& v) { return v.handle < 0 ? 0 : car::from_handle(v.handle); }
@@ -251,6 +253,8 @@ void keep_engine(const Vehicle& v, uintptr_t c, int id) {
 
 void queue_component(Vehicle& v, int component, bool add) {
     if (component < kFirstComponent || component > kLastComponent) return;
+    std::erase(v.mods, component);
+    if (add) v.mods.push_back(component);
     v.components.push_back(add ? component : -component);
 }
 
@@ -380,13 +384,32 @@ bool create(int id, Vehicle& v) {
     v.watch = {};
     v.first = true;
     v.made_at = GetTickCount64();
-    v.wreck_told = false;
+    v.wreck = {};
     v.arrives = true;
     v.proof = -1;
-    for (const uint8_t mod : info.mods) {
-        if (mod) queue_component(v, mod + 999, true);
-    }
+    v.components.assign(v.mods.begin(), v.mods.end());
     v.changes = kHealth | kColour | kPaintjob | kInterior | kDamage | kParams | (v.trailer >= 0 ? kTrailer : 0u);
+    return true;
+}
+
+// --- out of it ---------------------------------------------------------------------------------
+
+bool burnt(uintptr_t c) { return car::wrecked(c) || car::health(c) <= 0.0f; }
+
+// True: it is taken out of the world, for good or to be made anew.
+bool wreck_goes(int id, Vehicle& v, uintptr_t c, uintptr_t me) {
+    if (c && me && ped::vehicle(me) == c) return false;  // first our player has to die in there
+    const Wreck::Do what = v.wreck.look(c && burnt(c), GetTickCount64());
+    if (what == Wreck::Do::kNothing) return false;
+    const bool anew = what == Wreck::Do::kMakeAnew;
+    SLOG("vehicles: vehicle %d (model %u) had blown up here: %s", id, v.info.model,
+         anew ? "it is whole for the server, so it is made anew" : "the wreck goes");
+    if (c && !v.driven) {
+        const Vec3 p = car::position(c), front = rot::to_basis(car::rotation(c)).forward;
+        v.info.pos = {p.x, p.y, p.z};
+        v.info.angle = std::atan2(-front.x, front.y) * kDegreesPerRadian;
+    }
+    remove(v);
     return true;
 }
 
@@ -438,6 +461,7 @@ void follow_driver(int id, Vehicle& v, uintptr_t c, uint64_t now) {
     }
     if (v.fresh) {
         car::set_health(c, s.car_health);
+        v.wreck.told(s.car_health, true, GetTickCount64());
         if (car::siren(c) != s.siren) car::set_siren(c, s.siren);
         if (car::kind(c) == car::Kind::Plane && car::gear_up(c) != s.gear_up)
             native::Command(0x08E6).i(v.handle).i(s.gear_up ? 1 : 0).run();  // set_plane_undercarriage_up
@@ -511,7 +535,6 @@ void configure(const net::ServerInfo& server) { g_server = server; }
 void reset() {
     for (auto& [id, v] : g_vehicles) remove(v);
     g_vehicles.clear();
-    g_wrecks.clear();
     for (EngineWish& w : g_wishes) w = EngineWish{};
 }
 
@@ -532,6 +555,8 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         v.info = m;
         if (m.body_colour1 != 0xFFFFFFFF) v.info.colour1 = static_cast<uint8_t>(m.body_colour1);
         if (m.body_colour2 != 0xFFFFFFFF) v.info.colour2 = static_cast<uint8_t>(m.body_colour2);
+        for (const uint8_t mod : m.mods)
+            if (mod) queue_component(v, mod + 999, true);
         g_vehicles[m.id] = std::move(v);
         break;
     }
@@ -560,7 +585,11 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     case VehicleHealth::kId: {
         VehicleHealth m;
         if ((ok = m.read(in)))
-            if (Vehicle* v = change(m.id, kHealth)) v->info.health = m.health;
+            if (Vehicle* v = change(m.id, kHealth)) {
+                // Also over a packet of its driver that waits for this frame: the server had that before it said so.
+                v->info.health = v->sync.car_health = m.health;
+                v->wreck.told(m.health, false, GetTickCount64());
+            }
         break;
     }
     case VehicleParams::kId: {
@@ -701,8 +730,9 @@ void update(bool in_world) {
             v.blip = -1;
             v.blip_kind = kNoMarker;
         }
+        if (wreck_goes(id, v, c, me)) continue;
         if (!c) {
-            if (v.impossible || created) continue;
+            if (v.impossible || created || v.wreck.away()) continue;
             created = create(id, v);
             if (!(c = car_of(v))) continue;
         }
@@ -720,10 +750,6 @@ void update(bool in_world) {
         if (ours && v.frozen) {
             car::unfreeze(c);
             v.frozen = false;
-        }
-        if (car::wrecked(c) && !v.wreck_told) {
-            v.wreck_told = true;
-            if (!v.driven) g_wrecks.push_back(id);  // otherwise its driver tells the server
         }
         const Vec3 me_at = me ? ped::position(me) : Vec3{};
         mark(v, c, me ? &me_at : nullptr);
@@ -796,9 +822,20 @@ uintptr_t nearest(const Vec3& to, float within) {
     return best;
 }
 
-void take_wrecks(std::vector<int>& ids) {
-    ids.clear();
-    ids.swap(g_wrecks);
+float told_speed(uintptr_t vehicle) {
+    const Vehicle* v = get(id_of(vehicle));
+    if (!v || !v->driven) return -1.0f;
+    return std::sqrt(v->sync.vx * v->sync.vx + v->sync.vy * v->sync.vy + v->sync.vz * v->sync.vz);
+}
+
+bool lost(int id) {
+    const uintptr_t c = find(id), me = ped::local();
+    if (!c) return false;
+    if (burnt(c)) return true;
+    if (!me || car::kind(c) == car::Kind::Boat || !car::under_water(c)) return false;
+    const Vec3 p = car::position(c), at = ped::position(me);
+    const float x = p.x - at.x, y = p.y - at.y, z = p.z - at.z;
+    return x * x + y * y + z * z < kSinksNear * kSinksNear;
 }
 
 std::vector<Nearby> around(const Vec3& from, float within) {

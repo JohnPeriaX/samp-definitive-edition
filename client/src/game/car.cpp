@@ -60,15 +60,6 @@ bool gone(const Damage& d, int node) {
     }
 }
 
-// The game breaks single parts but mends only the whole vehicle.
-bool mends(const Damage& from, const Damage& to) {
-    for (int bit = 0; bit < 32; bit += 4)
-        if ((to.panels >> bit & 0xf) < (from.panels >> bit & 0xf)) return true;
-    for (int bit = 0; bit < 32; bit += 8)
-        if ((to.doors >> bit & 0xff) < (from.doors >> bit & 0xff)) return true;
-    return (from.lights & ~to.lights) != 0 || (from.tyres & ~to.tyres) != 0;
-}
-
 using SpawnPartFn = uintptr_t(__fastcall*)(uintptr_t car, int32_t node, uint32_t how);
 SpawnPartFn o_spawn_part = nullptr;
 
@@ -101,6 +92,8 @@ bool floats(uintptr_t car) {
 }
 
 bool wrecked(uintptr_t car) { return field<uint8_t>(car, off::kEntityStatus) >> 3 == off::kStatusWrecked; }
+
+bool under_water(uintptr_t car) { return (field<uint32_t>(car, off::kPhysicalFlags) & off::kPhysicalUnderWater) != 0; }
 
 Vec3 position(uintptr_t car) {
     const uintptr_t m = matrix(car);
@@ -217,7 +210,9 @@ void set_damage(uintptr_t car, const Damage& d, bool arrives) {
     }
     if (!has_parts(car)) return;
     const Damage before = damage(car);
-    if (before == d) return;
+    // Strobe lights of scripts break and mend the lights several times a second, and nothing else.
+    field<uint32_t>(car, off::kDamageLights) = d.lights;
+    if (before.panels == d.panels && before.doors == d.doors && before.tyres == d.tyres) return;
     if (mends(before, d)) fix(car);
     field<uint32_t>(car, off::kDamagePanels) = d.panels;
     memcpy(&field<uint8_t>(car, off::kDamageDoors), &d.doors, sizeof(d.doors));

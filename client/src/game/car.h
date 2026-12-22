@@ -23,6 +23,7 @@ int model(uintptr_t car);
 Kind kind(uintptr_t car);
 bool floats(uintptr_t car);   // boats and aircraft
 bool wrecked(uintptr_t car);
+bool under_water(uintptr_t car);
 
 Vec3 position(uintptr_t car);
 rot::Quat rotation(uintptr_t car);
@@ -51,11 +52,21 @@ bool towed(uintptr_t car);
 // SA-MP's damage status (RPC 106), which is how the game keeps it apart from the tyres.
 struct Damage {
     uint32_t panels = 0;  // 4 bits each: 4 side panels, windscreen, front and rear bumper
-    uint32_t doors = 0;   // 8 bits each: bonnet, boot, driver's and passenger's door
+    uint32_t doors = 0;   // 8 bits each: bonnet, boot, driver's and passenger's door; 1 open, 2 and 3 broken, 4 gone
     uint8_t lights = 0;   // 2 bits each
     uint8_t tyres = 0;    // a bit for a burst one: rear right, front right, rear left, front left
     bool operator==(const Damage&) const = default;
 };
+// Has `to` a part as new that was broken or gone in `from`? The game breaks single parts but mends only the whole
+// vehicle. A door that is shut again was not broken, and the lights do not count: the game looks at them in every frame.
+constexpr bool mends(const Damage& from, const Damage& to) {
+    for (int bit = 0; bit < 32; bit += 4)
+        if ((to.panels >> bit & 0xf) < (from.panels >> bit & 0xf)) return true;
+    constexpr auto broken = [](uint32_t doors, int bit) { return (doors >> bit & 0xff) / 2; };  // whole, broken, gone
+    for (int bit = 0; bit < 32; bit += 8)
+        if (broken(to.doors, bit) < broken(from.doors, bit)) return true;
+    return (from.tyres & ~to.tyres) != 0;
+}
 Damage damage(uintptr_t car);
 void set_damage(uintptr_t car, const Damage& d, bool arrives);  // (script) arrives: it was like that before we saw it
 void set_proof(uintptr_t car, bool proof);  // (script) against everything, tyres too

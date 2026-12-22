@@ -46,7 +46,9 @@ struct Nearby {
 std::vector<Nearby> around(const ped::Vec3& from, float within);
 bool colours(int id, int& colour1, int& colour2);  // as the server gave them; false: not one of its vehicles
 
-// Vehicles that blew up since the last call.
-void take_wrecks(std::vector<int>& ids);
+// How fast it goes by the last packet of its driver, in units per 1/50 s; -1: no other player drives it.
+float told_speed(uintptr_t vehicle);
+// It has blown up, or gone under near our player: the last one who drove it tells the server.
+bool lost(int id);
 
 }  // namespace sampde::vehicles
