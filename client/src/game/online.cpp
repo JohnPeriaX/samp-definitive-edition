@@ -756,6 +756,7 @@ void apply(const net::GameEvent& e) {
         buildings::configure(config().remove_buildings);
         objects::set_player_handles(&handle_of_player);
         sky::begin();
+        orders::start_skills();
         break;
     case K::World:
         apply_world(static_cast<uint8_t>(e.i[0]), e.data);

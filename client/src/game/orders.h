@@ -34,6 +34,7 @@ void play_sound(int sound);  // one of SA's, where the player is
 void animate(int32_t ped, const net::msg::ActorAnimation& a);
 void stop_animation(int32_t ped);
 void set_fighting_style(int32_t ped, int style);
+void start_skills();                   // what a player has before the server says something
 void set_skill(int skill, int level);  // our own player: WEAPONSKILL_*, 0..999
 void spawned(const net::SpawnInfo& s);   // SA-MP's spawn: no weapons but the ones of the spawn info
 void kill(int32_t ped);  // another player died: play its death

@@ -3,6 +3,12 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.71](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.71) - 2026-12-22
+
+- **You run where you want to on floors built of objects.** The game lets the speed of a character that stands on an object change only slowly, as on ice: in everything a server has built you slid past your stop and ran half sideways out of a turn, and so did the other players. SA-MP switches that rule off, and now this client does too.
+- **Skills as in SA-MP.** Everybody starts as the best driver, pilot and rider and with 999 for every weapon, which means two pistols at once, until the server says otherwise. With the skills of a new game planes tremble and bikes throw you off sooner.
+- **A gamepad does not lock on to people,** as in SA-MP: everybody aims himself.
+
 ## [0.70](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.70) - 2026-12-22
 
 - **Other players' helicopters and planes do not jump ahead any more.** The game holds an aircraft down to 50 km/h while the controls of its pilot are off, and for every pilot but you they were: the copy fell behind and was put 8 m and more ahead, about once a second. For the same reason other players' cars and bikes braked while a server kept you from moving. Aircraft whose packets are late come to rest softly instead of stopping dead.

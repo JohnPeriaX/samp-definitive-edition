@@ -208,6 +208,13 @@ constexpr uintptr_t kFnInAirAffects = 0x11a16b0;
 constexpr char kSigInAirAffects[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 8A E8 05 00 00";
 constexpr uintptr_t kFnCivilianControl = 0x1218050;  // CCivilianPed::ProcessControl(this), slot 0x50 of its class 0x4318808
 constexpr char kSigCivilianControl[] = "40 53 48 83 EC 20 80 B9 F8 05 00 00 03 48 8B D9 74 3C E8";
+// void CPed::UpdatePosition(this): turns the speed of its animation into the speed of the ped. On an object or a car the
+// place below lets it change by 0.01 a tick only (r9: what the ped stands on).
+constexpr uintptr_t kFnPedUpdatePosition = 0x121ceb0;
+constexpr uintptr_t kPedOnSomething = 0x121d20d;
+constexpr char kSigPedOnSomething[] = "49 39 B9 60 01 00 00 0F 85 3D 02 00 00 41 8B 41 78 A8 04 74 08 A8 08 0F 84";
+constexpr uintptr_t kPedAnimationSpeed = 0x77c;  // 2 floats: what the animation wants, along the ground
+constexpr uintptr_t kPedStandsOn = 0x798;        // CEntity*: an object or a vehicle under its feet, or none
 // CPedDamageResponseCalculator::ComputeDamageResponse(this, CPed*, CPedDamageResponse&, bool speak): works out what a
 // hit does and takes it off the ped's armour and health.
 constexpr uintptr_t kFnDamageResponse = 0x119ae90;
@@ -446,6 +453,9 @@ constexpr Unwanted kUnwanted[] = {
     {"CGameLogic::PassTime", 0x108c8f0, "48 89 5C 24 20 57 48 83 EC 30 0F B6 3D"},  // twelve hours for being wasted
     // The player is hungry after 48 hours of the game's clock: from then on each new hour takes 1.6 of its health.
     {"CPlayerInfo::WorkOutEnergyFromHunger", 0x1170500, "40 53 48 83 EC 60 80 3D ?? ?? ?? ?? 00 48 8B D9 0F 85"},
+    // void(ped, int next): the gamepad's aim jumps to a ped and stays on it. samp.dll 0.3.7-R1 empties both functions of
+    // it (0x60DC50, 0x60E530): everybody aims himself.
+    {"CPlayerPed::FindWeaponLockOnTarget", 0x1253e50, "89 54 24 10 55 53 56 57 41 54 41 56 41 57 48 8D 6C 24 F0 48 81 EC 10 01"},
 };
 
 // CPopulation::Update makes the passers-by, but first it looks after what is there: parts that came off vehicles go

@@ -42,6 +42,9 @@ void __fastcall hk_civilian_control(uintptr_t ped) {
     if (ours) stand_still(ped);
 }
 
+// Off the thing under its feet (r9), then on as on the ground: "xor r9d, r9d; jmp".
+constexpr uint8_t kAsOnTheGround[] = {0x45, 0x33, 0xC9, 0xE9, 0x42, 0x02, 0x00, 0x00};
+
 }  // namespace
 
 Watch::Do Watch::look(bool held, bool found, float floor, float feet) {
@@ -96,7 +99,11 @@ bool install() {
                                    reinterpret_cast<void*>(&hk_in_air), reinterpret_cast<void**>(&o_in_air));
     const bool still = hooks::attach("CCivilianPed::ProcessControl", &mem::at<uint8_t>(off::kFnCivilianControl), off::kSigCivilianControl,
                                      reinterpret_cast<void*>(&hk_civilian_control), reinterpret_cast<void**>(&o_civilian_control));
-    return line && air && still;
+    // samp.dll 0.3.7-R1 changes the same place ("xor eax, eax" at 0x5E1E70). Floors built of objects are what servers are
+    // made of: with the game's own rule everybody slides on them as on ice, past a stop and sideways through a turn.
+    const bool grip = hooks::patch("grip on objects", &mem::at<uint8_t>(off::kPedOnSomething), off::kSigPedOnSomething, kAsOnTheGround,
+                                   sizeof(kAsOnTheGround));
+    return line && air && still && grip;
 }
 
 }  // namespace sampde::footing

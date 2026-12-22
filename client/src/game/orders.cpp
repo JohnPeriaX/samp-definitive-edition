@@ -522,6 +522,17 @@ void set_fighting_style(int32_t handle, int style) {
     });
 }
 
+// samp.dll 0.3.7-R1: everybody is the best driver, pilot and rider there is (0x9c1c0), and starts with 999 for every
+// weapon (0x98630), which is two pistols at once. A new game has 0 for all of it: planes tremble, bikes throw one off.
+void start_skills() {
+    order("the skills to start with", [](uintptr_t, int32_t) {
+        for (const int stat : {160, 223, 229, 230})  // driving, flying, bikes, bicycles
+            native::Command(0x0629).i(stat).i(1000).run();  // set_int_stat
+        for (int stat = 69; stat <= 79; ++stat) native::Command(0x062A).i(stat).f(999.0f).run();
+        return true;
+    });
+}
+
 void set_skill(int skill, int level) {
     if (skill < 0 || skill > 10) return;
     const int stat = 69 + skill;
