@@ -6,5 +6,6 @@
 namespace sampde::worldmap {
 
 void install();  // before the game's first world
+void update();   // every frame
 
 }  // namespace sampde::worldmap

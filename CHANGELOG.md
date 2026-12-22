@@ -3,6 +3,11 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.66](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.66) - 2026-12-22
+
+- **Servers' interiors have light.** In 0.65 they were black: for a room without a light of its own the game has one that it cannot draw. The client now gives such rooms an even white light, so textures are about as bright as in SA-MP.
+- **A place of a server's under the open sky keeps the sky,** the sun and the time of day, also when the server calls it an interior.
+
 ## [0.65](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.65) - 2026-12-22
 
 - **No kicks for hits that never happened.** The hunger of the single-player story took 1.6 health after two days on the game's clock, and the client told the server of a hit by an unknown weapon. The hunger is off, and the server hears of real hits only, with the amounts SA-MP sends. Team mates do no harm, and hits on actors reach the server.

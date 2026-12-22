@@ -269,12 +269,26 @@ constexpr uintptr_t kFnWorldZones = 0xbdbfb0;
 constexpr char kSigWorldZones[] = "40 55 41 54 41 55 48 8D AC 24 50 FC FF FF 48 81 EC B0 04 00 00";
 constexpr uintptr_t kWorldMapReady = 0x2a8;  // uint8: its lists are made
 constexpr uintptr_t kInteriorZones = 0x100;
+constexpr uintptr_t kWorldMapSettings = 0x298;  // AWorldSettings*, an object of its world
+// ULevelStreaming* UGameplayStatics::GetStreamingLevel(any object of the world, FName as one number), and
+// void ULevelStreaming::SetShouldBeVisible(this, bool).
+constexpr uintptr_t kFnStreamingLevel = 0x329a7f0;
+constexpr char kSigStreamingLevel[] = "48 89 5C 24 08 48 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 60 33 FF 48 8B C2 48 C1 E8 20";
+constexpr uintptr_t kFnShowLevel = 0x33720f0;
+constexpr char kSigShowLevel[] = "40 53 48 83 EC 20 48 8B D9 0F B6 89 BA 00 00 00 0F B6 C1 C0 E8 03 24 01 3A D0";
 // void UWorld::AddToWorld(this, ULevel*, const FTransform*, bool within its share of the frame): a loaded level is put
 // into the world, over several frames; it is seen once its visible bit is set.
 constexpr uintptr_t kFnAddToWorld = 0x37145b0;
 constexpr char kSigAddToWorld[] = "48 89 5C 24 20 55 56 41 54 41 55 41 57 48 81 EC A0 00 00 00 4C 8B E9";
 constexpr uintptr_t kLevelFlags = 0x20c;  // uint8
 constexpr uint8_t kLevelVisible = 0x20;
+constexpr uintptr_t kLevelActors = 0x98;  // TArray<AActor*>
+constexpr uintptr_t kLightOfActor = 0x220;       // ALight, ASkyLight: its component
+constexpr uintptr_t kSkyLightUniform = 0x274;    // USkyLightComponent::bUseUniformBufferIrradiance, this game's own
+constexpr uintptr_t kVolumeSettings = 0x260;     // APostProcessVolume: FPostProcessSettings, with
+constexpr uintptr_t kExposureBias = 0x314;       // floats: AutoExposureBias,
+constexpr uintptr_t kExposureMin = 0x340;        // AutoExposureMinBrightness,
+constexpr uintptr_t kExposureMax = 0x344;        // AutoExposureMaxBrightness
 constexpr uintptr_t kFnUpdateLevelStreaming = 0x3716af0;  // void(UWorld*), before each frame is drawn
 constexpr char kSigUpdateLevelStreaming[] = "40 55 48 83 EC 40 48 8B E9 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 80 BD 0B 01 00 00 00";
 constexpr uintptr_t kAllocator = 0x5764130;      // FMalloc*

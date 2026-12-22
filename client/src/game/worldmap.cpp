@@ -12,6 +12,7 @@
 #include "game/memory.h"
 #include "game/offsets.h"
 #include "game/online.h"
+#include "game/roomlight.h"
 #include "hooks.h"
 #include "log.h"
 
@@ -83,6 +84,12 @@ struct {
     int calls = 0;             // the place is another, the interior not yet
 } g_last;
 
+struct {
+    int count = 0;      // the servers' interiors the player has been in
+    bool now = false;   // it is in one
+    uintptr_t map = 0;
+} g_visits;
+
 float apart(const float* a, const float* b) {
     const float d[3] = {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
     return std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -144,6 +151,9 @@ void __fastcall hk_stream(uintptr_t map, float seconds, const float* at, uint8_t
         if (before.count) memcpy(before.data, rooms.data(), static_cast<size_t>(before.count) * sizeof(Room));
         table.data[area] = before;
     }
+    if (own && (!g_visits.now || area != g_last.area || apart(at, g_last.at) > kFarOff)) ++g_visits.count;
+    g_visits.now = own;
+    g_visits.map = map;
     g_last.known = ours;
     memcpy(g_last.at, at, sizeof(g_last.at));
     g_last.area = area;
@@ -151,31 +161,37 @@ void __fastcall hk_stream(uintptr_t map, float seconds, const float* at, uint8_t
     g_last.calls = 0;
 }
 
-// What the server has removed of a level goes before the first frame that shows it.
+// What the server has removed of a level goes before the first frame that shows it, and the light for rooms is right in it.
 using AddFn = void(__fastcall*)(uintptr_t world, uintptr_t level, const void* transform, uint8_t limited);
 using UpdateFn = void(__fastcall*)(uintptr_t world);
 AddFn o_add = nullptr;
 UpdateFn o_update = nullptr;
-bool g_level_shown = false;
+std::vector<uintptr_t> g_shown;  // levels to be seen from the next frame on
 
 bool visible(uintptr_t level) { return level && (field<uint8_t>(level, off::kLevelFlags) & off::kLevelVisible); }
 
 void __fastcall hk_add(uintptr_t world, uintptr_t level, const void* transform, uint8_t limited) {
     const bool before = visible(level);
     o_add(world, level, transform, limited);
-    if (!before && visible(level)) g_level_shown = true;
+    if (!before && visible(level)) g_shown.push_back(level);
 }
 
 void __fastcall hk_update(uintptr_t world) {
     o_update(world);
-    if (!g_level_shown) return;
-    g_level_shown = false;
-    if (online::in_session()) buildings::look_now();
+    if (g_shown.empty()) return;
+    std::vector<uintptr_t> levels;
+    levels.swap(g_shown);
+    if (!online::in_session()) return;
+    for (const uintptr_t level : levels) roomlight::shown(level);
+    buildings::look_now();
 }
 
 }  // namespace
 
+void update() { roomlight::update(g_visits.now ? g_visits.count : 0, g_visits.map); }
+
 void install() {
+    roomlight::install();
     hooks::attach("world zones", &mem::at<uint8_t>(off::kFnWorldZones), off::kSigWorldZones,
                   reinterpret_cast<void*>(&hk_stream), reinterpret_cast<void**>(&o_stream));
     hooks::attach("UWorld::AddToWorld", &mem::at<uint8_t>(off::kFnAddToWorld), off::kSigAddToWorld,

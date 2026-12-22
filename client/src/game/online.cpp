@@ -51,6 +51,7 @@
 #include "game/walkstyle.h"
 #include "game/ue.h"
 #include "game/worn.h"
+#include "game/worldmap.h"
 #include "perf.h"
 #include "hooks.h"
 #include "log.h"
@@ -1113,6 +1114,7 @@ void script_tick() {
         const ped::Vec3 at = me ? ped::position(me) : ped::Vec3{};
         buildings::update(me ? &at : nullptr);
         grass::update();
+        worldmap::update();
     }
     { perf::Scope t(Part::Pickups); if (g_session) pickups::update(*g_session); }
     { perf::Scope t(Part::Entrances); entrances::update(); }
