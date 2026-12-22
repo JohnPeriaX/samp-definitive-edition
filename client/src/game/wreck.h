@@ -43,4 +43,28 @@ private:
     bool whole_ = false, away_ = false;
 };
 
+// Which vehicle this client reports as destroyed (RPC 136): only the one its player drove last, and that once.
+class LastDriven {
+public:
+    // Every frame; id: the vehicle the player drives, -1 while it drives none.
+    void drives(int id) {
+        if (id >= 0 && id == told_) return;  // still at the wheel of the wreck
+        told_ = -1;
+        if (id < 0) lets_go();
+        now_ = id;
+    }
+    void lets_go() {  // begins to get out, or dies at the wheel
+        if (now_ >= 0) last_ = now_;
+    }
+    int last() const { return last_; }
+    void told() {  // the server knows that last() is lost
+        told_ = last_;
+        if (now_ == told_) now_ = -1;
+        last_ = -1;
+    }
+
+private:
+    int now_ = -1, last_ = -1, told_ = -1;
+};
+
 }  // namespace sampde::vehicles

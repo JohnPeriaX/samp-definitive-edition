@@ -3,6 +3,10 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.73](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.73) - 2026-12-22
+
+- **A destroyed vehicle is reported once.** Whoever died at the wheel of a vehicle that blew up had 0.72 report it to the server again in every frame until the respawn, which a server may take for flooding. Now there is one report for each loss, and riding along with somebody else no longer makes the client forget which vehicle it drove last.
+
 ## [0.72](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.72) - 2026-12-22
 
 - **Getting in as a passenger works at the first press.** G now does what SA-MP's key does: the player walks to the nearest vehicle whether it is locked, full or neither, tries the door, and sits down after three seconds at most (it was ten). A locked or full vehicle used to swallow the key without a word. Passengers also get out at once.

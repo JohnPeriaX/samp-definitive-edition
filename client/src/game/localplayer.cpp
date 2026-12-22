@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <utility>
 #include <vector>
 
 #include "game/actors.h"
@@ -21,6 +20,7 @@
 #include "game/remote.h"
 #include "game/riders.h"
 #include "game/vehicles.h"
+#include "game/wreck.h"
 #include "debuglog.h"
 #include "input.h"
 #include "log.h"
@@ -51,7 +51,7 @@ uintptr_t g_stopped = 0;             // the locked one we were kept from getting
 bool g_passenger_key = false;
 ULONGLONG g_exit_key_at = 0;
 bool g_exit_key = false;
-int g_drives = -1, g_drove = -1;      // the vehicle we drive and, once out of it, the last one we did
+vehicles::LastDriven g_driven;
 int g_damage_of = -1;                // the vehicle g_damage belongs to
 car::Damage g_damage;
 ULONGLONG g_damage_at = 0;
@@ -156,20 +156,19 @@ void watch_tasks(uintptr_t me, net::Session& server) {
         g_out_of = out_of;
         const int id = vehicles::id_of(out_of);
         if (id >= 0) server.send_exit_vehicle(id);
-        if (id >= 0 && id == g_drives) g_drove = id;
+        if (id >= 0) g_driven.lets_go();
     }
 }
 
 // As in SA-MP only the last one who drove a vehicle tells the server that it is lost, the driver when he is dead or out.
 void report_lost(uintptr_t me, net::Session& server) {
     const uintptr_t c = ped::vehicle(me);
-    if (c && car::sitting(c, 0) == me) g_drives = vehicles::id_of(c);
-    else if (g_drives >= 0 || c) g_drove = std::exchange(g_drives, -1);
-    if (g_dead && g_drives >= 0) g_drove = g_drives;
-    if (g_drove < 0 || !vehicles::lost(g_drove)) return;
-    SLOG("localplayer: vehicle %d, which we drove, is lost", g_drove);
-    server.send_vehicle_death(g_drove);
-    g_drove = -1;
+    g_driven.drives(c && car::sitting(c, 0) == me ? vehicles::id_of(c) : -1);
+    const int id = g_driven.last();
+    if (id < 0 || !vehicles::lost(id)) return;
+    SLOG("localplayer: vehicle %d, which we drove, is lost", id);
+    server.send_vehicle_death(id);
+    g_driven.told();
 }
 
 // As samp.dll does it (0x6d90, 0xa6cd0): the nearest vehicle, whatever it is, locked or full; the rest is the game's: it
@@ -348,6 +347,7 @@ void watch_death(uintptr_t me, net::Session& server) {
     if (!g_dead) {
         if (!dying) return;
         g_dead = true;
+        g_driven.lets_go();
         g_restart_known = false;
         g_died_at = GetTickCount64();
         int reason = kUnknown, killer = kNobody;
@@ -438,7 +438,7 @@ void reset() {
     g_leave = g_get_out = false;
     g_into = g_out_of = 0;
     g_put_in = g_trusted = g_stopped = 0;
-    g_drives = g_drove = -1;
+    g_driven = {};
     g_damage_of = -1;
     g_have_spawn_info = g_dead = g_weapons_known = false;
     g_aimed_player = g_aimed_actor = kNobody;
