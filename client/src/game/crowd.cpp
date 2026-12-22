@@ -92,9 +92,14 @@ void __fastcall hk_pre_collision(uintptr_t ped, uintptr_t other, bool shift, boo
 }  // namespace
 
 bool install() {
+    // Another player's ped is the second player while the game's own code moves it (remote.cpp). One further than 20 m
+    // away was not let walk on: it slid along with still legs.
+    constexpr uint8_t kYes[] = {0xB0, 0x01, 0xC3};  // mov al, 1; ret
+    const bool apart = hooks::patch("two players far apart", &mem::at<uint8_t>(off::kFnMayWalkAway),
+                                    off::kSigMayWalkAway, kYes, sizeof(kYes));
     return hooks::attach("CPed::SpecialEntityPreCollisionStuff", &mem::at<uint8_t>(off::kFnPedPreCollision),
                          off::kSigPedPreCollision, reinterpret_cast<void*>(&hk_pre_collision),
-                         reinterpret_cast<void**>(&o_pre_collision));
+                         reinterpret_cast<void**>(&o_pre_collision)) && apart;
 }
 
 void update(bool in_world) {

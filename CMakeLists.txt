@@ -124,10 +124,13 @@ add_library(samp_client SHARED
   client/src/game/ue.cpp
   client/src/game/pickups.cpp
   client/src/game/radar.cpp
+  client/src/game/radarmap.cpp
+  client/src/game/shapes.cpp
   client/src/game/walkstyle.cpp
   client/src/game/world.cpp
   client/src/game/worldmap.cpp
   client/src/game/roomlight.cpp
+  client/src/game/outside.cpp
   client/src/game/gamefiles.cpp
   client/src/ui/assets.cpp
   client/src/ui/chat.cpp

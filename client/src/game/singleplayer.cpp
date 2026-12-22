@@ -47,6 +47,15 @@ void __fastcall hk_update_hud(uintptr_t widget) {
     level = real;
 }
 
+// The keys the game names on the screen: "Adjust Hydraulics R", "Zoom". SA-MP names none, and those of the vehicles
+// other players drive past would show as well. The radar, the money and the big texts are widgets of other kinds.
+using ShowWidgetFn = void(__fastcall*)(uintptr_t widget);
+ShowWidgetFn o_show_widget = nullptr;
+
+void __fastcall hk_show_widget(uintptr_t widget) {
+    if (!(mem::field<uint32_t>(widget, off::kWidgetFlags) & off::kWidgetNamesKey)) o_show_widget(widget);
+}
+
 }  // namespace
 
 void show_stars(int level) { g_stars = level; }
@@ -65,6 +74,8 @@ void remove() {
     // Online the time runs for everybody: choosing a weapon or a radio station does not slow the game down.
     hooks::patch("wheels: no slow motion", &mem::at<uint8_t>(off::kWheelSlowMotion), off::kSigWheelSlowMotion,
                  off::kNop8, sizeof(off::kNop8));
+    hooks::attach("CWidget: onto the screen", &mem::at<uint8_t>(off::kFnShowWidget), off::kSigShowWidget,
+                  reinterpret_cast<void*>(&hk_show_widget), reinterpret_cast<void**>(&o_show_widget));
     hooks::attach("CAEGlobalWeaponAudioEntity::ServiceAmbientGunFire", &mem::at<uint8_t>(off::kFnAmbientNoise),
                   off::kSigAmbientNoise, reinterpret_cast<void*>(&hk_ambient_noise),
                   reinterpret_cast<void**>(&o_ambient_noise));

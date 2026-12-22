@@ -13,6 +13,7 @@
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/pool.h"
+#include "game/radarmap.h"
 #include "hooks.h"
 #include "log.h"
 #include "net/clock.h"
@@ -30,6 +31,8 @@ constexpr float kLift = 0.25f;               // SA-MP puts new cars a little abo
 constexpr float kNearEnough = 200.0f;        // metres: a car farther off waits for its ground without asking
 constexpr int kGroundChecks = 8;             // parked cars looked at per frame
 constexpr ULONGLONG kSlowModelMs = 10000;
+constexpr ULONGLONG kFlyingMs = 2000;        // a helicopter whose pilot's first packet comes this soon was in the air
+constexpr float kMostTurn = 0.02f;           // of a followed vehicle, per tick and axis
 constexpr int kFirstComponent = 1000, kLastComponent = 1193;
 
 // What the server has changed since the last update.
@@ -59,6 +62,9 @@ struct Vehicle {
 
     net::CarSync sync;          // of its driver
     uint64_t sync_us = 0;
+    follow::Track track;
+    follow::Glider glider;
+    ULONGLONG made_at = 0;      // when it came into the world here
     bool driven = false;
     bool fresh = false, first = false;
 
@@ -71,26 +77,8 @@ struct Vehicle {
 // samp.dll's radar colour table.
 constexpr int kNoMarker = 0, kScanned = 2, kObjective = 3;  // the second is also the blip's display (2 radar, 3 both)
 constexpr float kScannerDistance = 200.0f;
-constexpr uint32_t kScannedColour = 0x89A4C440;
 constexpr uint32_t kObjectiveColour = 0xE2C063FF;
 std::vector<int32_t> g_doomed_blips;
-
-// SA draws an empty vehicle's square faint (alpha 0x40): a black one of size 2 around one of size 1 in its colour, so
-// on the radar one sees a small dot. The DE's sprites ignore alpha, so here only that dot is drawn, opaque: 0.3 of the
-// DE's square, 13 px on its 240 px radar at 1080p. The user: 0.33 (15 px) big, 0.16 (7 px) not seen at all, 0.25
-// (11 px) to be bigger, easier to see.
-constexpr float kScannedSquare = 0.3f;
-using RadarSpriteFn = void(__fastcall*)(void*, const void*, const float*, const uint8_t*, float, float, uint8_t, uint8_t,
-                                        const void*, const void*);
-RadarSpriteFn o_radar_sprite = nullptr;
-
-void __fastcall hk_radar_sprite(void* radar, const void* sprite, const float* at, const uint8_t* bgra, float turn,
-                                float size, uint8_t a7, uint8_t a8, const void* a9, const void* a10) {
-    if (bgra && bgra[0] == ((kScannedColour >> 8) & 0xFF) && bgra[1] == ((kScannedColour >> 16) & 0xFF) &&
-        bgra[2] == (kScannedColour >> 24))
-        size = kScannedSquare;
-    o_radar_sprite(radar, sprite, at, bgra, turn, size, a7, a8, a9, a10);
-}
 
 net::ServerInfo g_server;
 std::map<int, Vehicle> g_vehicles;
@@ -150,7 +138,7 @@ void mark(Vehicle& v, uintptr_t c, const Vec3* me_at) {
     add.i(v.handle).i(1).i(want).out().run();
     v.blip = add.out_int();
     if (v.blip < 0) return;
-    native::Command(0x0165).i(v.blip).i(static_cast<int32_t>(want == kObjective ? kObjectiveColour : kScannedColour)).run();
+    native::Command(0x0165).i(v.blip).i(static_cast<int32_t>(want == kObjective ? kObjectiveColour : radarmap::kScannedColour)).run();
     // SA's own 0161 leaves the size at 1 (a small square), 0187 for a player's ped makes it 3; the DE drew both alike.
     native::Command(0x0168).i(v.blip).i(want == kObjective ? 3 : 1).run();  // change_blip_scale
 }
@@ -377,6 +365,7 @@ bool create(int id, Vehicle& v) {
     car::freeze(c);
     v.frozen = true;
     v.first = true;
+    v.made_at = GetTickCount64();
     v.wreck_told = false;
     v.arrives = true;
     v.proof = -1;
@@ -398,17 +387,29 @@ void follow_driver(Vehicle& v, uintptr_t c, uint64_t now) {
         car::unfreeze(c);
         v.frozen = false;
     }
-    packet.motion = {{s.x, s.y, s.z}, rot::normalized(rot::conjugate({s.qw, s.qx, s.qy, s.qz})), {s.vx, s.vy, s.vz}};
+    packet.motion = v.track.last;
     packet.fresh = v.fresh;
     packet.first = v.first;
     const follow::Motion at = {car::position(c), car::rotation(c), car::speed(c)};
     const float ticks = mem::at<float>(off::kTimeStep);
+    const car::Kind kind = car::kind(c);
+    const bool glides = follow::glides(kind == car::Kind::Heli || kind == car::Kind::Plane, car::ground_loaded(c), v.track);
+    if (!glides) v.glider.on = false;
     const follow::Correction to =
-        car::ground_loaded(c) ? follow::correct(at, packet, ticks, car::floats(c)) : follow::glide(at, packet, ticks);
-    if (to.place) {
-        car::teleport(c, to.position);
+        glides ? follow::glide(at, v.track, v.first, static_cast<double>(now) / follow::kTickUs, ticks, v.glider)
+               : follow::correct(at, packet, ticks, car::floats(c));
+    if (to.place) car::teleport(c, to.position);
+    if (to.place || glides) {
         car::set_turn_speed(c, {});
+    } else {
+        // As samp.dll does: the synced rotation leads, the physics may only help.
+        const Vec3 t = car::turn_speed(c);
+        car::set_turn_speed(c, {std::clamp(t.x, -kMostTurn, kMostTurn), std::clamp(t.y, -kMostTurn, kMostTurn),
+                                std::clamp(t.z, -kMostTurn, kMostTurn)});
     }
+    // One that came into view with somebody at the controls has been flying for a while.
+    if (v.first && kind == car::Kind::Heli && car::engine(c) && GetTickCount64() - v.made_at < kFlyingMs)
+        car::rotor_at_speed(c);
     car::set_rotation(c, to.rotation);
     if (to.push) {
         car::set_speed(c, to.speed);
@@ -602,6 +603,9 @@ void driven(const net::CarSync& s, uint64_t received_us) {
     v->driven = true;
     v->fresh = true;
     v->sync = s;
+    if (v->first) v->track = {};
+    follow::add(v->track, {{s.x, s.y, s.z}, rot::normalized(rot::conjugate({s.qw, s.qx, s.qy, s.qz})), {s.vx, s.vy, s.vz}},
+                static_cast<double>(received_us) / follow::kTickUs);
     v->sync_us = received_us;
     // Where a new copy of it would have to start.
     v->info.pos = {s.x, s.y, s.z};
@@ -614,21 +618,7 @@ void undriven(int id) {
 
 void install() {
     car::install();
-    // Small faint squares for SA-MP's empty vehicles, as SA draws a blip of size 1 (see offsets.h).
-    const bool small = hooks::patch("radar: SA's sizes of the squares", &mem::at<uint8_t>(off::kRadarTraceSize),
-                                    off::kSigRadarTraceSize, off::kRadarTraceSizeOwn, 18);
-    const bool faint = hooks::patch("radar: the squares' alpha", &mem::at<uint8_t>(off::kRadarTraceAlpha),
-                                    off::kSigRadarTraceAlpha, off::kRadarTraceAlphaOwn, 5);
-    SLOG("vehicles: radar squares by SA's size %s, with their alpha %s", small ? "yes" : "no", faint ? "yes" : "no");
-    hooks::attach("radar: sprites", &mem::at<uint8_t>(off::kFnRadarSprite), off::kSigRadarSprite,
-                  reinterpret_cast<void*>(&hk_radar_sprite), reinterpret_cast<void**>(&o_radar_sprite));
-    const bool inside = hooks::patch("radar: in interiors (area)", &mem::at<uint8_t>(off::kRadarInteriorArea),
-                                     off::kSigRadarInteriorArea, "\x66\x90", 2) &&
-                        hooks::patch("radar: in interiors (ped)", &mem::at<uint8_t>(off::kRadarInteriorPed),
-                                     off::kSigRadarInteriorPed, "\x66\x90", 2) &&
-                        hooks::patch("radar: in interiors (hud)", &mem::at<uint8_t>(off::kFnRadarInInterior),
-                                     off::kSigRadarInInterior, "\xB0\x01\xC3", 3);
-    SLOG("vehicles: the radar stays in interiors %s", inside ? "yes" : "no");
+    radarmap::install();
     hooks::attach("CAutomobile::PlaceOnRoadProperly", &mem::at<uint8_t>(off::kFnPlaceOnRoad), off::kSigPlaceOnRoad,
                   reinterpret_cast<void*>(&hk_place_on_road), reinterpret_cast<void**>(&o_place_on_road));
 }

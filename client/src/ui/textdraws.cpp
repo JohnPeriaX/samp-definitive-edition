@@ -288,23 +288,25 @@ void draw(const overlay::Frame& f) {
     const float w = f.width, h = f.height;
     const bool selecting = g_selecting && !dialog::is_open() && !palette::is_open();  // a window on top has the mouse
 
-    // The one under the cursor: the last drawn, as it is on top.
-    int hovered = -1;
-    if (selecting) {
-        const ImVec2 cursor = ImGui::GetIO().MousePos;
+    // SA-MP marks every one under the cursor; a click belongs to the last of them, the one on top.
+    const ImVec2 cursor = ImGui::GetIO().MousePos;
+    const auto under_cursor = [&](const Def& d) {
+        return selecting && d.selectable && rect_of(d, w, h).contains(cursor.x, cursor.y);
+    };
+    if (selecting && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        int hit = -1;
         for (const auto& [id, d] : g_draws) {
-            if (d.selectable && rect_of(d, w, h).contains(cursor.x, cursor.y)) hovered = id;
+            if (under_cursor(d)) hit = id;
         }
-        if (hovered >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (hit >= 0) {
             std::lock_guard<std::mutex> lock(g_mutex);
-            g_clicks.push_back(static_cast<uint16_t>(hovered));
+            g_clicks.push_back(static_cast<uint16_t>(hit));
         }
     }
 
     safont::Queue letters;
     for (const auto& [id, d] : g_draws) {
-        const uint32_t colour = id == hovered ? static_cast<uint32_t>(g_hover) : d.letter_colour;
-        draw_one(f.draw, letters, d, w, h, colour);
+        draw_one(f.draw, letters, d, w, h, under_cursor(d) ? static_cast<uint32_t>(g_hover) : d.letter_colour);
     }
     const ULONGLONG now = GetTickCount64();
     for (int i = 0; i < kStyles; ++i) {

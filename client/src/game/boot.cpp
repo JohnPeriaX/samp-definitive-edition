@@ -25,6 +25,7 @@
 #include "game/online.h"
 #include "game/remote.h"
 #include "game/sacamera.h"
+#include "game/shapes.h"
 #include "game/singleplayer.h"
 #include "game/sky.h"
 #include "game/vehicles.h"
@@ -415,6 +416,7 @@ void install(HMODULE exe, HMODULE self) {
     hooks::attach("CRunningScript::Process", at(off::kFnRunningScriptProcess), off::kSigRunningScriptProcess,
                   reinterpret_cast<void*>(&hk_script_process), reinterpret_cast<void**>(&o_script_process));
     limits::install();
+    shapes::install();
     worldmap::install();
     singleplayer::remove();
     remote::install();

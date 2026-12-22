@@ -46,6 +46,7 @@ void set_armour(uintptr_t ped, float armour);
 // What hurt it last: the weapon (or 49 car, 51 explosion, 53 drowned, 54 fall...) and who.
 int last_damage_weapon(uintptr_t ped);
 uintptr_t last_damage_by(uintptr_t ped);  // a CEntity, 0 = nobody
+uintptr_t aims_at(uintptr_t ped);         // the ped under the crosshair of its gun, 0 = nobody
 int area(uintptr_t ped);  // interior id
 
 }  // namespace sampde::ped

@@ -1,5 +1,6 @@
 #include "game/car.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -152,7 +153,14 @@ Vec3 speed(uintptr_t car) { return field<Vec3>(car, off::kPhysicalSpeed); }
 
 void set_speed(uintptr_t car, const Vec3& v) { field<Vec3>(car, off::kPhysicalSpeed) = v; }
 
+Vec3 turn_speed(uintptr_t car) { return field<Vec3>(car, off::kPhysicalTurnSpeed); }
+
 void set_turn_speed(uintptr_t car, const Vec3& v) { field<Vec3>(car, off::kPhysicalTurnSpeed) = v; }
+
+void rotor_at_speed(uintptr_t heli) {
+    float& speed = field<float>(heli, off::kHeliRotorSpeed);
+    speed = std::max(speed, off::kHeliRotorFull);
+}
 
 float health(uintptr_t car) { return field<float>(car, off::kVehicleHealth); }
 

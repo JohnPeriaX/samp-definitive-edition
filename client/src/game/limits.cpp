@@ -17,6 +17,7 @@ using mem::field;
 
 constexpr int32_t kVehicleStructures = 256;  // one per loaded vehicle model, there are 212
 constexpr uint32_t kMatrices = 0x4000;
+constexpr uint32_t kSectors = 0x1000;  // of 50 m, from the middle of the map on
 
 struct Grown {
     const char* name;
@@ -110,6 +111,10 @@ void install() {
     if (hooks::patch("matrix memory", &at<uint8_t>(off::kMatrixMemory), off::kSigMatrixMemory, &bytes, sizeof(bytes)))
         hooks::patch("matrix count", &at<uint8_t>(off::kMatrixCount), off::kSigMatrixCount, &kMatrices,
                      sizeof(kMatrices));
+    // SA has no such limit, its lists for collisions go round every 16 sectors: servers build roads and islands
+    // beyond the 3050 m, and cars fell through them.
+    for (const off::SectorLimit& s : off::kSectorLimits)
+        hooks::patch(s.name, &at<uint8_t>(s.rva), s.signature, &kSectors, sizeof(kSectors));
 }
 
 }  // namespace sampde::limits

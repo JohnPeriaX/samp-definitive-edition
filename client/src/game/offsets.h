@@ -12,6 +12,15 @@ constexpr uint32_t kExeSizeOfImage = 0x5ca4400;
 
 // Globals
 constexpr uintptr_t kGameInstance = 0x5725750;  // UGameterface* (the UGameInstance)
+constexpr uintptr_t kArchives = 0x1d0;           // its TArray of IMGFile*: vgd-overrides, gta3, gta3_int, ...
+constexpr uintptr_t kArchiveFiles = 0x30;        // TArray of an IMGFile: FString name, TArray<uint8>, 0x20 bytes each
+// CColStore's loading of a file of shapes, bool(const uint8_t* data, int size, uint8_t slot): the second reads which
+// models it holds, before the slot is known. Both take a shape from vgd-overrides instead when it has one of that name
+// with any bytes.
+constexpr uintptr_t kFnLoadShapes = 0x113f6f0;
+constexpr char kSigLoadShapes[] = "4C 8B DC 55 41 54 41 55 41 56 41 57 49 8D 6B B8 48 81 EC 20 01 00 00";
+constexpr uintptr_t kFnLoadShapesFirst = 0x1137a20;
+constexpr char kSigLoadShapesFirst[] = "4C 8B DC 55 41 54 41 56 41 57 49 8D AB 28 FF FF FF 48 81 EC B8 01 00 00";
 constexpr uintptr_t kScriptSpace = 0x51beae0;   // CTheScripts::ScriptSpace: mainV1.scm image, $N at N*4
 constexpr uintptr_t kScmMainCode = 0xF1A8;      // offset of the MAIN code inside mainV1.scm
 
@@ -161,6 +170,7 @@ constexpr int kWeaponSlots = 13;
 constexpr uintptr_t kPedLastDamageWeapon = 0xa6c;  // int8, script command 031D
 constexpr uintptr_t kPedLastDamageBy = 0xa70;      // CEntity*, script command 051A
 constexpr uintptr_t kPedWeaponSlot = 0xa10;      // int8
+constexpr uintptr_t kPedAimsAt = 0xad0;          // CPed*: under the crosshair of the player's gun
 constexpr uintptr_t kPedIntelligence = 0x5e8;    // CPedIntelligence*
 constexpr uintptr_t kIntelligenceTasks = 0x8;    // CTaskManager inside it
 
@@ -183,6 +193,10 @@ constexpr uint8_t kEntityIsPed = 3;
 // 0x11698e0), which leave a pair alone that has "no collision".
 constexpr uintptr_t kFnPedPreCollision = 0x1224b40;
 constexpr char kSigPedPreCollision[] = "40 53 48 83 EC 20 44 0F B6 52 6A 45 0F B6 D8 41 80 E2 07 48 8B D9 41 80 FA 02 75";
+// CGameLogic::IsPlayerAllowedToGoInThisDirection: bool(CPed*, const CVector* direction, float). The two-player game
+// keeps its players within 20 m of each other: with two in CWorld::Players it says no to walking away.
+constexpr uintptr_t kFnMayWalkAway = 0x108bfa0;
+constexpr char kSigMayWalkAway[] = "48 89 5C 24 10 4C 8B 0D ?? ?? ?? ?? 0F 28 E2 4C 8B C2 4C 8B D9 4D 85 C9";
 constexpr int kEntityIsVehicle = 2;
 // CPedDamageResponseCalculator::ComputeDamageResponse(this, CPed*, CPedDamageResponse&, bool speak): works out what a
 // hit does and takes it off the ped's armour and health.
@@ -230,7 +244,8 @@ constexpr int kStatusRemote = 8;                 // a toy, driven from outside
 // CHeli's own ProcessControl part (vtable 0x268, 0x13b1db0) stops its engine and slows its rotor unless the status is
 // player (0), physics (3) or heli (8) and bit 3 of these flags is clear.
 constexpr uintptr_t kHeliFlags = 0xd10;           // uint8
-constexpr uintptr_t kHeliRotorSpeed = 0xbb4;      // float
+constexpr uintptr_t kHeliRotorSpeed = 0xbb4;      // float, comes up to
+constexpr float kHeliRotorFull = 0.22f;           // this in about ten seconds
 // CAutomobile::m_damageManager, see car::Damage
 constexpr uintptr_t kDamageTyres = 0x8ad;        // uint8[4]: front left, rear left, front right, rear right
 constexpr uintptr_t kDamageDoors = 0x8b1;        // uint8[6]: bonnet, boot, then the doors
@@ -283,6 +298,27 @@ constexpr char kSigAddToWorld[] = "48 89 5C 24 20 55 56 41 54 41 55 41 57 48 81 
 constexpr uintptr_t kLevelFlags = 0x20c;  // uint8
 constexpr uint8_t kLevelVisible = 0x20;
 constexpr uintptr_t kLevelActors = 0x98;  // TArray<AActor*>
+constexpr uintptr_t kStreamingLevel = 0x128;  // ULevelStreaming: its ULevel, 0 while it is not loaded
+// The parts of the world in the object that streams it: each has quarters, a quarter one map for the view from afar and
+// some for the view from near.
+constexpr uintptr_t kMapSections = 0xf0;        // TArray of kMapSectionSize each
+constexpr uintptr_t kMapSectionSize = 0xb0;
+constexpr uintptr_t kSectionQuarters = 0xa0;    // TArray of kMapQuarterSize each
+constexpr uintptr_t kMapQuarterSize = 0x1a8;
+constexpr uintptr_t kQuarterStreaming = 0x198;  // ULevelStreaming*
+constexpr uintptr_t kQuarterParts = 0xb0;       // TArray of kMapPartSize each
+constexpr uintptr_t kMapPartSize = 0x110;
+constexpr uintptr_t kPartStreaming = 0x108;     // ULevelStreaming*
+constexpr uintptr_t kActorComponents = 0x1a0;   // AActor::OwnedComponents, a TSet of pointers
+constexpr uintptr_t kComponentElement = 16;     // an element of it
+constexpr uintptr_t kComponentRegistered = 0x88;  // uint8, bit 0
+constexpr uintptr_t kComponentId = 0x26c;       // UPrimitiveComponent: uint32, its number for the views
+// void APlayerController::BuildHiddenComponentList(this, const FVector& eye, TSet<FPrimitiveComponentId>& out): what is
+// left out of the picture, asked for each one. And that set's Add(this, int32* slot, const FPrimitiveComponentId*).
+constexpr uintptr_t kFnHiddenParts = 0x3524900;
+constexpr char kSigHiddenParts[] = "48 89 5C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 81 EC 20 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 18 01 00 00";
+constexpr uintptr_t kFnHideInView = 0x1918290;
+constexpr char kSigHideInView[] = "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 30 48 8B D9 4D 8B F0 8B 49 34 48 8B F2 85 C9 74 2B 48 63 7B";
 constexpr uintptr_t kLightOfActor = 0x220;       // ALight, ASkyLight: its component
 constexpr uintptr_t kSkyLightUniform = 0x274;    // USkyLightComponent::bUseUniformBufferIrradiance, this game's own
 constexpr uintptr_t kVolumeSettings = 0x260;     // APostProcessVolume: FPostProcessSettings, with
@@ -368,6 +404,20 @@ constexpr uintptr_t kMatrixMemory = 0x11494d1;   // the operand of "mov edx, 8 +
 constexpr char kSigMatrixMemory[] = "48 DB 02 00 FF 50 10";
 constexpr uintptr_t kMatrixCount = 0x11494de;    // and of "mov ecx, 1800"
 constexpr char kSigMatrixCount[] = "08 07 00 00 48 8D 50 08";
+// CPhysical::Add(this) 0x115cc60: a thing whose box reaches sector 121 (of 50 m, counted from the middle of the map)
+// gets into no list, so nothing there collides. The operands of its four "cmp eax, 240".
+constexpr uintptr_t kFnPhysicalAdd = 0x115cc60;
+struct SectorLimit {
+    const char* name;
+    uintptr_t rva;
+    const char* signature;
+};
+constexpr SectorLimit kSectorLimits[] = {
+    {"sector limit, left", 0x115cdd3, "F0 00 00 00 0F 87 88 01 00 00"},
+    {"sector limit, top", 0x115cde3, "F0 00 00 00 0F 87 78 01 00 00"},
+    {"sector limit, right", 0x115cdf2, "F0 00 00 00 0F 87 69 01 00 00"},
+    {"sector limit, bottom", 0x115ce00, "F0 00 00 00 0F 87 5B 01 00 00"},
+};
 
 // What CGame::Process does for the life in the streets
 struct Unwanted {
@@ -393,6 +443,12 @@ constexpr uintptr_t kFnPopulation = 0x125aad0;
 constexpr char kSigPopulation[] = "40 53 48 83 EC 70 0F BF 0D ?? ?? ?? ?? 33 DB 85";
 constexpr uintptr_t kFnManagePopulation = 0x125b790;  // void CPopulation::ManagePopulation()
 constexpr char kSigManagePopulation[] = "48 8B C4 53 56 57 41 57 48 81 EC 88 00 00 00 0F B6 0D";
+
+// void(widget): makes the picture of a widget of the touch interface, which on a PC names its key.
+constexpr uintptr_t kFnShowWidget = 0xc30a80;
+constexpr char kSigShowWidget[] = "40 57 48 83 EC 40 48 8B 05 ?? ?? ?? ?? 48 8B F9 48 89 5C 24 50 48 89 74 24 58 33 F6 4C 89 74 24 60";
+constexpr uintptr_t kWidgetFlags = 0x6c;
+constexpr uint32_t kWidgetNamesKey = 0x10000;
 
 // The HUD's widget, every frame: void(this). Among other things it shows the stars of the local player's CWanted.
 constexpr uintptr_t kFnUpdateHud = 0x11e8200;
@@ -751,9 +807,31 @@ constexpr char kSigRadarTraceSize[] = "F3 44 0F 59 1D 94 58 A0 03 F3 44 0F 58 1D
 // mulss xmm11, [1/3 at 0x3f6ccc0]; a 9-byte nop: size / 3, a ped's 3 stays 1, a vehicle's 1 is a third, as SA-MP's
 // tiny squares (SA: a square of size + 1 around one of size)
 constexpr char kRadarTraceSizeOwn[] = "\xF3\x44\x0F\x59\x1D\x44\xA3\xDA\x02\x66\x0F\x1F\x84\x00\x00\x00\x00\x00";
-// The radar's sprites (UUI_Radar in rcx): a blip's square or triangle, an icon. r8 the place, r9 the colour (FColor,
-// BGRA), the 6th argument the size (above: 0x11c2acf). It keeps 50 of them at most, the farthest go.
+// AGTARadar::AddSprite (the radar's actor in rcx): a blip's square or triangle, an icon. rdx its name, r8 the place, r9
+// the colour (FColor, BGRA), the 6th argument the size (above: 0x11c2acf). The round radar keeps 50 of them, which its
+// widget has pictures for; then the one farthest from the middle of the disc goes, and that middle lies ahead of the
+// player. The map of the menu keeps them all.
 constexpr uintptr_t kFnRadarSprite = 0xb84ad0;
+constexpr uintptr_t kRadarIsMap = 0x5e0;  // uint8 of the actor: it draws the map of the menu now
+// CRadar::DrawBlips goes over the blips for the priorities 1, 2 and 3, and SA's DisplayThisBlip says yes to an ordinary
+// one each time: SA only drew it over itself. Here every time is another of the 50: a blip on an entity went in three
+// times, one on a place twice. Now each once: an entity's jumps go to the test for priority 3 that the spotlights
+// have, a place's test is "priority == 2, or 3 for a shop" (lea eax, [rdx + 2]; cmp al, sil; a 6-byte nop).
+constexpr uintptr_t kFnDrawBlips = 0x11c1eb0;  // void(bool, bool)
+struct RadarOnce {
+    const char* name;
+    uintptr_t rva;
+    const char* signature;
+    const char* own;
+    size_t size;
+};
+constexpr RadarOnce kRadarOnce[] = {
+    {"radar: entities once", 0x11c2280, "74 35 48 8B 05", "\x74\x2F", 2},
+    {"radar: entities once, not in a room", 0x11c2290, "75 25 48 0F BE 03", "\x75\x1F", 2},
+    {"radar: entities once, by their picture", 0x11c24a0, "B7 22 1C 01 C9 22 1C 01", "\xB1\x22\x1C\x01", 4},
+    {"radar: places once", 0x11c21e5, "40 80 FE 03 41 8B C6 0F 94 C0 3B D0 0F 85 D2 00 00 00",
+     "\x8D\x42\x02\x40\x3A\xC6\x66\x0F\x1F\x44\x00\x00", 12},
+};
 // CRadar::DrawMap (0x11c1790): with CGame::currArea or the player's area not 0 the radar goes to its state 1, which
 // takes the pieces of its map away, and with them the whole radar (UUI_Radar's IsActive is "has pieces", 0xb81430). SA
 // only leaves the map out in an interior (0x586d1a), the radar and its blips stay. Both jumps to state 1 nopped: the

@@ -13,6 +13,7 @@
 #include <string>
 
 #include "debuglog.h"
+#include "net/aimrate.h"
 #include "net/bitstream.h"
 #include "net/clock.h"
 #include "net/messages.h"
@@ -28,7 +29,11 @@ constexpr uint8_t kServerTimeRpc = 60;  // open.mp SendGameTimeUpdate: int32 ms
 constexpr uint32_t kVersion037 = 4057;  // LegacyClientVersion_037
 constexpr const char* kVersionString = "0.3.7-R2";
 constexpr uint32_t kStatusColour = 0xA9C4E4;  // SA-MP client messages
-constexpr uint64_t kReconnectMs = 5000;
+constexpr uint32_t kInfoColour = 0x88AA62;    // and its own remarks
+constexpr uint64_t kReconnectMs = 3000;
+// After a restart it was told of, SA-MP's client waits for the server for good, also when the connection was closed
+// meanwhile. This one looks whether the server is back.
+constexpr uint64_t kLookAgainMs = 10000;
 constexpr uint32_t kSyncMovingMs = 30;   // SA-MP's default onfoot_rate, the server sends its own
 constexpr uint32_t kSyncFastestMs = 20;
 constexpr uint64_t kSyncIdleMs = 250;
@@ -48,6 +53,7 @@ constexpr uint8_t kResetMoney = 20;
 constexpr uint8_t kResetWeapons = 21;
 constexpr uint8_t kGiveWeapon = 22;
 constexpr uint8_t kSetTime = 29;
+constexpr uint8_t kModeRestart = 40;
 constexpr uint8_t kSetArmour = 66;
 constexpr uint8_t kSetSpawnInfo = 68;
 constexpr uint8_t kGameText = 73;
@@ -217,6 +223,29 @@ bool read_passenger_sync(BitStream& in, uint16_t& player, PassengerSync& s) {
     return true;
 }
 
+// PlayerAimSync::write and PlayerBulletSync::write (open.mp Shared/NetCode/core.hpp).
+bool read_aim_sync(BitStream& in, uint16_t& player, AimSync& s) {
+    if (!in.skip_bits(8) || !in.read_u16(player) || !in.read_u8(s.camera_mode)) return false;
+    for (float* v : {&s.fx, &s.fy, &s.fz, &s.x, &s.y, &s.z, &s.pitch}) {
+        if (!in.read_float(*v)) return false;
+    }
+    uint8_t both = 0;
+    if (!in.read_u8(both) || !in.read_u8(s.aspect)) return false;
+    s.zoom = both & 0x3F;
+    s.weapon = both >> 6;
+    return true;
+}
+
+bool read_bullet_sync(BitStream& in, uint16_t& player, BulletSync& s) {
+    if (!in.skip_bits(8) || !in.read_u16(player) || !in.read_u8(s.hit) || !in.read_u16(s.id)) return false;
+    for (float(*place)[3] : {&s.from, &s.to, &s.offset}) {
+        for (float& v : *place) {
+            if (!in.read_float(v)) return false;
+        }
+    }
+    return in.read_u8(s.weapon);
+}
+
 uint8_t percent(float v) { return static_cast<uint8_t>(std::clamp(v, 0.0f, 255.0f)); }
 
 uint8_t weapon_byte(const LocalState& local) {
@@ -241,9 +270,35 @@ BitStream foot_packet(const LocalState& local) {
     for (float v : {local.vx, local.vy, local.vz}) s.write_float(v);
     for (int k = 0; k < 3; ++k) s.write_float(0.0f);  // surfing offset
     s.write_u16(0);  // surfing id
-    s.write_u16(0);  // animation id
-    s.write_u16(0);  // animation flags
+    s.write_u16(local.anim_id);
+    s.write_u16(local.anim_flags);
     return s;
+}
+
+BitStream aim_packet(const AimSync& a) {
+    BitStream s;
+    s.write_u8(id::kAimSync);
+    s.write_u8(a.camera_mode);
+    for (float v : {a.fx, a.fy, a.fz, a.x, a.y, a.z, a.pitch}) s.write_float(v);
+    s.write_u8(static_cast<uint8_t>((a.zoom & 0x3F) | a.weapon << 6));
+    s.write_u8(a.aspect);
+    return s;
+}
+
+BitStream bullet_packet(const BulletSync& b) {
+    BitStream s;
+    s.write_u8(id::kBulletSync);
+    s.write_u8(b.hit);
+    s.write_u16(b.id);
+    for (const float(*place)[3] : {&b.from, &b.to, &b.offset}) {
+        for (float v : *place) s.write_float(v);
+    }
+    s.write_u8(b.weapon);
+    return s;
+}
+
+bool same_bytes(const BitStream& a, const BitStream& b) {
+    return a.bytes() == b.bytes() && memcmp(a.data(), b.data(), a.bytes()) == 0;
 }
 
 BitStream car_packet(const LocalState& local) {
@@ -306,12 +361,18 @@ bool same(const LocalState& a, const LocalState& b) {
     const CarSync &c = a.car, &d = b.car;
     return a.keys == b.keys && a.left_right == b.left_right && a.up_down == b.up_down && a.weapon == b.weapon &&
            a.special_action == b.special_action && a.extra_key == b.extra_key && a.vehicle == b.vehicle &&
+           a.anim_id == b.anim_id && a.anim_flags == b.anim_flags &&
            a.seat == b.seat && a.drive_by == b.drive_by && c.siren == d.siren && c.gear_up == d.gear_up &&
            c.trailer == d.trailer && close(a.health, b.health, 0.5f) && close(a.armour, b.armour, 0.5f) &&
            close(a.x, b.x, 0.01f) && close(a.y, b.y, 0.01f) && close(a.z, b.z, 0.01f) &&
            close(a.heading, b.heading, 0.5f) && close(c.x, d.x, 0.01f) && close(c.y, d.y, 0.01f) &&
            close(c.z, d.z, 0.01f) && close(c.qw, d.qw, 0.002f) && close(c.qx, d.qx, 0.002f) &&
            close(c.qy, d.qy, 0.002f) && close(c.qz, d.qz, 0.002f) && close(c.car_health, d.car_health, 0.5f);
+}
+
+// Another key than in the last packet: SA-MP tells at once then, whatever the rate (samp.dll 0x4120).
+bool other_keys(const LocalState& a, const LocalState& b) {
+    return a.keys != b.keys || a.left_right != b.left_right || a.up_down != b.up_down;
 }
 
 // What the network does, for the debug log: once a second the network thread writes it out.
@@ -415,6 +476,12 @@ void FootSync::set_heading(float degrees) {
     qw = std::cos(half);
     qx = qy = 0.0f;
     qz = -std::sin(half);
+}
+
+void AimSync::set_view(float fov, float ratio) {
+    // samp.dll cuts both numbers down to whole ones and then to the bits there is room for.
+    zoom = static_cast<uint8_t>(static_cast<int>((fov - 35.0f) / 35.0f * 63.0f) & 0x3F);
+    aspect = static_cast<uint8_t>(static_cast<int>((ratio - 1.0f) * 255.0f));
 }
 
 std::string make_client_key() {
@@ -562,12 +629,18 @@ void Session::send_stats(int32_t money, int32_t drunk_level) {
     queue_packet(std::move(bs));
 }
 
-void Session::send_weapons(const WeaponSlot (&slots)[13]) {
+void Session::send_shot(const BulletSync& shot) {
+    std::lock_guard<std::mutex> lock(mu_);
+    shot_out_.push_back(bullet_packet(shot));
+}
+
+void Session::send_weapons(const WeaponSlot (&slots)[13], uint32_t changed, int player, int actor) {
     BitStream bs;
     bs.write_u8(kWeaponsUpdate);
-    bs.write_u16(0xFFFF);  // the player we aim at
-    bs.write_u16(0xFFFF);  // the actor we aim at
+    bs.write_u16(static_cast<uint16_t>(player));
+    bs.write_u16(static_cast<uint16_t>(actor));
     for (uint8_t k = 0; k < 13; ++k) {
+        if (!(changed >> k & 1)) continue;
         bs.write_u8(k);
         bs.write_u8(slots[k].weapon);
         bs.write_u16(slots[k].ammo);
@@ -666,9 +739,13 @@ void Session::run() {
     uint16_t my_id = 0xFFFF;
     uint64_t reconnect_at = now_ms();
     bool first_attempt = true;
+    bool restarting = false;  // the server's mode ended and no new one has begun
     uint64_t next_sync = 0;
     uint64_t idle_until = 0;
     uint32_t foot_rate = kSyncMovingMs, car_rate = kSyncMovingMs;  // ms between our syncs, the server says
+    ServerInfo server;
+    uint64_t aim_looked_at = 0, aim_told_at = 0;  // the last look at our aim, and the last time it or a sync went out
+    BitStream last_aim;
     std::bitset<256> unhandled;       // RPCs already reported in the log
     std::bitset<256> bad_sync;        // packets of other players that did not parse, the same
     LocalState last_sent;
@@ -688,7 +765,8 @@ void Session::run() {
     };
     // A packet about another player.
     NetFigures figures;
-    auto on_sync = [&](uint8_t pid, GameEvent::Kind kind, const uint8_t* data, size_t size, auto read) {
+    auto on_sync = [&](uint8_t pid, GameEvent::Kind kind, const uint8_t* data, size_t size, auto read,
+                       bool place = true) {
         BitStream bs(data, size);
         uint16_t from = 0xFFFF;
         GameEvent e = event(kind);
@@ -698,7 +776,7 @@ void Session::run() {
             return;
         }
         if (from == my_id) return;
-        figures.got_sync(from, now_ms());
+        if (place) figures.got_sync(from, now_ms());
         e.i[0] = from;
         e.time_us = now_us();
         push(std::move(e));
@@ -724,6 +802,14 @@ void Session::run() {
         BitStream first;
         first.write_u32(0);
         send_rpc(rpc::kRequestClass, first);
+    };
+    auto forget = [&] {
+        players.clear();
+        publish_players();
+        have_spawn = false;
+        spawn_sent = spawn_asked = false;
+        force_class = false;
+        spectating = false;
     };
     auto leave = [&](const char* reason) {
         phase = Phase::Over;
@@ -761,6 +847,7 @@ void Session::run() {
                 NLOG("samp: InitGame did not parse fully");
                 info = ServerInfo();
             }
+            server = info;
             foot_rate = std::clamp<uint32_t>(info.foot_rate, kSyncFastestMs, 200);
             car_rate = std::clamp<uint32_t>(info.car_rate, kSyncFastestMs, 200);
             NLOG("samp: name tags %d up to %.0f m%s, markers %u, CJ walk %d, zone names %d, entrances %d, sync every "
@@ -769,6 +856,7 @@ void Session::run() {
                  info.player_markers, info.cj_walk, info.zone_names, info.interior_markers, info.foot_rate, info.car_rate,
                  info.weapon_rate);
             phase = Phase::InGame;
+            restarting = false;
             players.clear();
             {
                 PlayerRow me;
@@ -780,7 +868,7 @@ void Session::run() {
             publish_players();
             NLOG("samp: joined '%s' as player %u", server_name.c_str(), my_id);
             my_id_ = my_id;
-            chat(kStatusColour, "Connected to %s", server_name.c_str());
+            chat(kStatusColour, "Connected to {B9C9BF}%.64s", server_name.c_str());
             GameEvent j = event(GameEvent::Kind::Joined);
             j.text = server_name;
             j.server = info;
@@ -794,6 +882,13 @@ void Session::run() {
             choose_class();
             break;
         }
+        case rpc::kModeRestart:  // the connection stays, a new InitGame follows when the next mode is up
+            NLOG("samp: the server's mode restarts");
+            forget();
+            leave("restart");
+            restarting = true;
+            chat(kInfoColour, "The server is restarting..");
+            break;
         case rpc::kClientMessage: {
             uint32_t colour = 0;
             std::string text;
@@ -1117,12 +1212,7 @@ void Session::run() {
         if (reconnect_at && now >= reconnect_at) {
             reconnect_at = 0;
             phase = Phase::Connecting;
-            players.clear();
-            publish_players();
-            have_spawn = false;
-            spawn_sent = spawn_asked = false;
-            force_class = false;
-            spectating = false;
+            forget();
             my_id = 0xFFFF;
             my_id_ = -1;
             accepted_ = false;
@@ -1165,14 +1255,19 @@ void Session::run() {
                 break;
             }
             case id::kConnectionAttemptFailed:
-                chat(kStatusColour, "The server didn't respond. Retrying...");
+                chat(kStatusColour, "The server didn't respond. Retrying..");
                 break;
             case id::kNoFreeIncomingConnections:
                 chat(kStatusColour, "The server is full. Retrying...");
                 break;
             case id::kDisconnectionNotification:
                 chat(kStatusColour, "Server closed the connection.");
-                leave("closed");
+                // Its world stays around the player, who walks on in it, as in SA-MP.
+                if (phase == Phase::InGame || phase == Phase::Spawned || phase == Phase::Dead)
+                    push(event(GameEvent::Kind::Closed));
+                else if (phase != Phase::Over)
+                    leave("closed");
+                if (restarting) reconnect_at = now + kLookAgainMs;
                 break;
             case id::kConnectionBanned:
                 chat(kStatusColour, "You are banned from this server.");
@@ -1183,8 +1278,10 @@ void Session::run() {
                 leave("password");
                 break;
             case id::kConnectionLost:
-                chat(kStatusColour, "Lost connection to the server. Reconnecting...");
+                chat(kStatusColour, "Lost connection to the server. Reconnecting..");
+                forget();
                 leave("lost");
+                chat(kInfoColour, "The server is restarting..");
                 reconnect_at = now + kReconnectMs;
                 break;
             case id::kMarkersSync: {
@@ -1204,6 +1301,15 @@ void Session::run() {
             case id::kPassengerSync:
                 on_sync(pid, GameEvent::Kind::PlayerRide, p.data.data() + skip, p.data.size() - skip,
                         [](BitStream& in, uint16_t& from, GameEvent& e) { return read_passenger_sync(in, from, e.ride); });
+                break;
+            case id::kAimSync:
+                on_sync(pid, GameEvent::Kind::PlayerAim, p.data.data() + skip, p.data.size() - skip,
+                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_aim_sync(in, from, e.aim); }, false);
+                break;
+            case id::kBulletSync:
+                on_sync(pid, GameEvent::Kind::PlayerShot, p.data.data() + skip, p.data.size() - skip,
+                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_bullet_sync(in, from, e.shot); },
+                        false);
                 break;
             case id::kRpc: {
                 BitStream bs(p.data.data() + skip, p.data.size() - skip);
@@ -1236,7 +1342,7 @@ void Session::run() {
         std::vector<std::string> outgoing;
         std::vector<DialogResponse> responses;
         std::vector<Rpc> rpcs;
-        std::vector<BitStream> out_packets;
+        std::vector<BitStream> out_packets, shots;
         {
             std::lock_guard<std::mutex> lock(mu_);
             spawned = spawned_;
@@ -1247,6 +1353,7 @@ void Session::run() {
             respawn_ = false;
             if (std::exchange(force_class_, false)) force_class = true;
             out_packets.swap(packet_out_);
+            shots.swap(shot_out_);
             have_local = have_local_;
             local_at = local_at_;
             local = local_;
@@ -1255,11 +1362,15 @@ void Session::run() {
             responses.swap(dialog_out_);
             rpcs.swap(rpc_out_);
         }
-        if (rak.state() != RakClient::State::Connected) continue;
-
+        const bool connected = rak.state() == RakClient::State::Connected;
         if (died && phase == Phase::Spawned) {
             phase = Phase::Dead;
             NLOG("samp: we died");
+        }
+        if (!connected) {  // in the world the server left behind: the player spawns where it did the last time
+            if (respawn && phase == Phase::Dead && have_spawn) spawn_again();
+            if (spawned && phase == Phase::Dead) phase = Phase::Spawned;
+            continue;
         }
         if (respawn && phase == Phase::Dead) {
             if (force_class) {  // the server asks for a class again, its answer leads to the spawn
@@ -1287,6 +1398,12 @@ void Session::run() {
             send_rpc(rpc::kDialogResponse, bs);
             NLOG("samp: dialog %d answered: button %d, item %d", r.id, r.response, r.list_item);
         }
+        if (server.lag_comp && phase == Phase::Spawned) {
+            for (const BitStream& b : shots) {
+                ++figures.out[id::kBulletSync];
+                rak.send(b, Reliability::UnreliableSequenced);
+            }
+        }
         for (const Rpc& r : rpcs) {
             if (r.id == rpc::kRequestSpawn) spawn_asked = true;
             send_rpc(r.id, r.data);
@@ -1306,9 +1423,14 @@ void Session::run() {
             }
         }
         // A spectator tells where its camera is: the server streams the world around it.
-        if ((phase == Phase::Spawned || (spectating && phase != Phase::Over)) && have_local && now >= next_sync &&
-            now - local_at < kPausedAfterMs) {
-            if (!busy(local) && same(local, last_sent) && now < idle_until) continue;
+        if (!(phase == Phase::Spawned || (spectating && phase != Phase::Over)) || !have_local ||
+            now - local_at >= kPausedAfterMs)
+            continue;
+        const bool drives = !spectating && local.vehicle >= 0 && local.seat == 0;
+        bool told = false;
+        if ((now >= next_sync || (local.vehicle < 0 && other_keys(local, last_sent))) &&
+            (busy(local) || !same(local, last_sent) || now >= idle_until)) {
+            told = true;
             next_sync = now + (local.vehicle >= 0 ? car_rate : foot_rate);
             idle_until = now + kSyncIdleMs;
             last_sent = local;
@@ -1322,7 +1444,17 @@ void Session::run() {
                                                          : passenger_packet(local);
             ++figures.out[packet.data()[0]];
             rak.send(packet, Reliability::UnreliableSequenced, 1);
+            if (packet.data()[0] == id::kPlayerSync) aim_told_at = now;
         }
+        const uint64_t wait = aim_wait(local, spectating, server);
+        if (!local.has_aim || (drives && wait == 0 ? !told : now - aim_looked_at <= wait)) continue;
+        aim_looked_at = now;
+        BitStream aim = aim_packet(local.aim);
+        if (now - aim_told_at <= kAimAgainMs && same_bytes(aim, last_aim)) continue;
+        aim_told_at = now;
+        ++figures.out[id::kAimSync];
+        rak.send(aim, Reliability::UnreliableSequenced, 1);
+        last_aim = std::move(aim);
     }
     rak.disconnect();
 }

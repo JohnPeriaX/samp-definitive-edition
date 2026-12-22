@@ -46,6 +46,17 @@ struct Removal {
     int found = 0;  // entities it has put away
 };
 
+// Lamps for a park path (model 1215) that this game's own map has in the air and on roads, where the original has a
+// street lamp, a parasol or a fence and no such lamp for metres. Their actors are called after no model.
+constexpr char kStrayLamp[] = "streetlight_bollardpark";
+constexpr int kStrayLampModel = 1215;
+constexpr float kStrayRadius = 1.0f;
+constexpr Vec3 kStrayLamps[] = {
+    {147.95f, -1927.73f, 3.55f}, {1005.21f, -2273.36f, 16.09f}, {2547.25f, 1218.93f, 10.06f},
+    {1465.66f, 661.60f, 14.27f}, {1217.26f, 1789.74f, 12.71f},
+};
+bool g_strays_added = false;
+
 std::vector<Removal> g_all;
 std::vector<std::string> g_names;        // of the removals' models, "" for any
 std::unordered_set<size_t> g_described;  // removals near the player already in the log
@@ -315,11 +326,27 @@ void hide_actors(ULONGLONG now, const ped::Vec3* player, bool whole) {
     }
 }
 
+void add(const Removal& r, const std::string& name) {
+    if (g_all.empty()) {
+        for (int model = 0; model < kModels; ++model) mapactors::know_model(model_name(model), model);
+        mapactors::set_nearest(&nearest_entity);
+    }
+    const size_t index = g_all.size();
+    g_all.push_back(r);
+    g_names.push_back(name);
+    mapactors::add({name, r.at, r.radius, r.model});
+    if (r.model < 0) g_any_model.push_back(index);
+    else g_by_model[r.model].push_back(index);
+}
+
 }  // namespace
 
 void configure(bool on) {
     if (on != g_on) SLOG("buildings: the removals are %s", on ? "on" : "off (samp-de.ini, remove_buildings=0)");
     g_on = on;
+    if (!on || g_strays_added) return;
+    g_strays_added = true;
+    for (const Vec3& at : kStrayLamps) add({kStrayLampModel, at, kStrayRadius}, kStrayLamp);
 }
 
 bool on_rpc(uint8_t id, net::BitStream in) {
@@ -339,22 +366,9 @@ bool on_rpc(uint8_t id, net::BitStream in) {
              r.at.z);
         return true;
     }
-    if (g_all.empty()) {
-        for (int model = 0; model < kModels; ++model) mapactors::know_model(model_name(model), model);
-        mapactors::set_nearest(&nearest_entity);
-    }
-    const size_t index = g_all.size();
-    g_all.push_back(r);
-    mapactors::Removal a;
-    a.name = r.model < 0 ? std::string() : model_name(r.model);
-    if (r.model >= 0 && a.name.empty()) a.name = "#missing";  // this game has no such model: no actor is it
-    a.at = r.at;
-    a.radius = r.radius;
-    a.model = r.model;
-    g_names.push_back(a.name);
-    mapactors::add(a);
-    if (r.model < 0) g_any_model.push_back(index);
-    else g_by_model[r.model].push_back(index);
+    std::string name = r.model < 0 ? std::string() : model_name(r.model);
+    if (r.model >= 0 && name.empty()) name = "#missing";  // this game has no such model: no actor is it
+    add(r, name);
     return true;
 }
 

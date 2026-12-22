@@ -68,6 +68,33 @@ struct PassengerSync {
     float x = 0, y = 0, z = 0;
 };
 
+// Where a player's camera is and looks, and how its weapon aims (packet 203). The numbers are the ones samp.dll sends.
+struct AimSync {
+    uint8_t camera_mode = 4;           // SA's eCamMode: 4 behind the player, 53 aiming, 7 sniper scope
+    float fx = 0, fy = 1, fz = 0;      // the way the camera looks
+    float x = 0, y = 0, z = 0;         // where it is
+    float pitch = 0;                   // how far up the ped looks with its weapon, radians
+    uint8_t zoom = 63;                 // 0..63: a view of 35..70 degrees
+    enum : uint8_t { kEmpty, kLastBullet, kLoaded, kReloading };
+    uint8_t weapon = kEmpty;           // the weapon in its hands
+    uint8_t aspect = 85;               // the screen's width / height, 0..255: 1..2
+
+    float fov() const { return 35.0f + 35.0f * static_cast<float>(zoom) / 63.0f; }
+    float ratio() const { return 1.0f + static_cast<float>(aspect) / 255.0f; }
+    void set_view(float fov, float ratio);
+};
+
+// One shot of a player (packet 206): what it hit.
+struct BulletSync {
+    enum : uint8_t { kNothing, kPlayer, kVehicle, kObject, kPlayerObject };
+    uint8_t hit = kNothing;
+    uint16_t id = 0xFFFF;              // of what was hit
+    float from[3] = {};                // where the line of the shot starts: the camera or the hand, not the muzzle
+    float to[3] = {};                  // where it ended
+    float offset[3] = {};              // the same from the middle of what was hit, turned with it
+    uint8_t weapon = 0;
+};
+
 // Server settings that come with the join (RPC InitGame).
 struct ServerInfo {
     bool name_tags = true;
@@ -112,13 +139,16 @@ struct GameEvent {
         ResetMoney,    //
         GameText,      // text, i[0] = time ms, i[1] = style
         Joined,        // text = server name, server = its settings
-        Left,          // the session ended: text = reason
+        Left,          // the session ended, nothing of the server's stays: text = reason
+        Closed,        // the server closed the connection while we were in its world, which stays as it is
         Dialog,        // i[0] = id (-1 hides), i[1] = style, text = body, strings = title, button 1, 2
         PlayerAdd,     // another player streamed in: i[0] = id, spawn = team, skin, position, rot; colour; text = name
         PlayerRemove,  // i[0] = id: streamed out or left
         PlayerSync,    // i[0] = id, foot
         PlayerDrive,   // i[0] = id, car
         PlayerRide,    // i[0] = id, ride
+        PlayerAim,     // i[0] = id, aim
+        PlayerShot,    // i[0] = id, shot
         PlayerSkin,    // i[0] = id, i[1] = skin
         World,         // any other RPC of net/messages.h: i[0] = its id, data = its payload
         Markers,       // packet ID_MARKERS_SYNC: data = what follows its id
@@ -133,6 +163,8 @@ struct GameEvent {
     FootSync foot;
     CarSync car;
     PassengerSync ride;
+    AimSync aim;
+    BulletSync shot;
     ServerInfo server;
     BitStream data;
     uint64_t time_us = 0;  // PlayerSync, PlayerDrive and PlayerRide: when the packet came, see net/clock.h
@@ -147,8 +179,12 @@ struct LocalState {
     uint16_t keys = 0;
     int16_t left_right = 0, up_down = 0;
     uint8_t weapon = 0;
-    uint8_t special_action = 0;  // 1 = crouching
+    uint8_t special_action = 0;  // SPECIAL_ACTION_*, 1 = crouching
     uint8_t extra_key = 0;       // 1 = Y, 2 = N, 3 = H
+    uint16_t anim_id = 0, anim_flags = 0;  // the animation it plays, see net/animations.h
+    AimSync aim;
+    bool has_aim = false;
+    bool turret = false;         // it drives one with a gun of its own: its aim goes out with every packet
 
     int vehicle = -1;            // the server vehicle it sits in
     uint8_t seat = 0;            // 0 = it drives
@@ -226,7 +262,9 @@ public:
         uint8_t weapon = 0;
         uint16_t ammo = 0;
     };
-    void send_weapons(const WeaponSlot (&slots)[13]);
+    // The slots that changed since the last time (bit n: slot n), and the player and the actor we aim at, 0xFFFF: none.
+    void send_weapons(const WeaponSlot (&slots)[13], uint32_t changed, int player, int actor);
+    void send_shot(const BulletSync& shot);  // before the damage it does: the server checks one against the other
     void send_interior(int interior);       // the player went through an entrance by itself
     void send_pickup(int pickup);           // it picked up one of the server's pickups
     void send_textdraw_click(int textdraw); // 0xFFFF: the selection was cancelled
@@ -271,6 +309,7 @@ private:
     };
     std::vector<Rpc> rpc_out_;
     std::vector<BitStream> packet_out_;
+    std::vector<BitStream> shot_out_;
     std::vector<PlayerRow> rows_;  // the network thread's list of players, copied for players()
     bool died_ = false;    // the game thread reported our death
     bool respawn_ = false;  // and that the game has put us back

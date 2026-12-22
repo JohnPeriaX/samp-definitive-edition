@@ -120,6 +120,11 @@ int last_damage_weapon(uintptr_t ped) { return field<int8_t>(ped, off::kPedLastD
 
 uintptr_t last_damage_by(uintptr_t ped) { return field<uintptr_t>(ped, off::kPedLastDamageBy); }
 
+uintptr_t aims_at(uintptr_t ped) {
+    const uintptr_t who = field<uintptr_t>(ped, off::kPedAimsAt);
+    return who && handle_of(who) >= 0 ? who : 0;
+}
+
 int area(uintptr_t ped) { return field<uint8_t>(ped, off::kEntityArea); }
 
 }  // namespace sampde::ped

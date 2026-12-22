@@ -634,7 +634,7 @@ void apply_world(uint8_t id, const net::BitStream& data) {
     }
     if (id == msg::TextDrawSelect::kId) {
         msg::TextDrawSelect m;
-        if (m.read(in)) textdraws::select(m.on, m.hover_colour);
+        if (m.read(in)) textdraws::select(m.on, _byteswap_ulong(m.hover_colour));
         return;
     }
     if (id == msg::WorldTime::kId) {
@@ -880,6 +880,8 @@ void apply(const net::GameEvent& e) {
         loading::network(loading::Net::Failed);
         g_cmds.clear();
         queue(bridge::kCmdView);
+        scoreboard::close();
+        sky::begin();
         g_spawn = SpawnState::None;
         g_been_in_world = false;
         classselect::end();
@@ -902,6 +904,11 @@ void apply(const net::GameEvent& e) {
         radar::reset();
         walkstyle::reset();
         entrances::reset();
+        break;
+    case K::Closed:
+        SLOG("online: the server closed the connection, its world stays");
+        loading::network(loading::Net::Failed);
+        scoreboard::close();
         break;
     case K::Markers:
         radar::on_markers(e.data);

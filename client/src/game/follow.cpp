@@ -15,8 +15,13 @@ constexpr float kIgnore = 0.05f;       // errors this small are left to the phys
 constexpr float kPull = 0.06f;         // part of the error added to the speed
 constexpr float kTurn = 0.25f;         // part of the turn made up for, per tick
 constexpr float kMaxLead = 5.0f;       // ticks a packet that waited for its frame is carried on
-constexpr float kGlidePull = 0.1f;
-constexpr float kGlideMaxLead = 12.5f;
+constexpr float kRare = 12.0f;         // ticks between packets the physics cannot fill
+constexpr float kShortestLead = 12.5f, kLongestLead = 75.0f;  // ticks the last packet carries it on
+constexpr float kOnlyMoving = 0.1f;    // per tick, 18 km/h: from here on the way tells the time and the turn
+constexpr float kMostLate = 10.0f;     // ticks off its time: a break, not the network's ups and downs
+constexpr float kLongestTurn = 1.5f;   // radians between two packets: more may have been the other way round
+
+float longest_lead(const Track& t) { return std::clamp(t.every * 1.5f, kShortestLead, kLongestLead); }
 
 float pull(float speed, float error) { return std::fabs(error) > kIgnore ? speed + error * kPull : speed; }
 
@@ -24,36 +29,158 @@ Vec3 ahead(const Motion& m, float ticks) {
     return {m.position.x + m.speed.x * ticks, m.position.y + m.speed.y * ticks, m.position.z + m.speed.z * ticks};
 }
 
-rot::Quat turn(const rot::Quat& from, const rot::Quat& to, float ticks) {
-    return rot::slerp(from, to, 1.0f - std::pow(1.0f - kTurn, std::clamp(ticks, 0.0f, 5.0f)));
+rot::Quat turn(const rot::Quat& from, const rot::Quat& to, float share, float ticks) {
+    return rot::slerp(from, to, 1.0f - std::pow(1.0f - share, std::clamp(ticks, 0.0f, 5.0f)));
+}
+
+// A rotation as an axis as long as the angle, the short way, and back.
+Vec3 axis_of(rot::Quat q) {
+    if (q.w < 0) q = {-q.w, -q.x, -q.y, -q.z};
+    const float s = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z);
+    const float k = s > 1e-5f ? 2 * std::atan2(s, q.w) / s : 2.0f;
+    return {q.x * k, q.y * k, q.z * k};
+}
+
+rot::Quat about(const Vec3& axis) {
+    const float angle = std::sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z);
+    const float k = angle > 1e-5f ? std::sin(angle / 2) / angle : 0.5f;
+    return rot::normalized({std::cos(angle / 2), axis.x * k, axis.y * k, axis.z * k});
+}
+
+Vec3 plus(const Vec3& a, const Vec3& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec3 minus(const Vec3& a, const Vec3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+
+// A spring with just as much damping as it needs, for `ticks`: `off` the place, `speed` against it; w: how fast.
+void settle(Vec3& off, Vec3& speed, float w, float ticks) {
+    const float fade = std::exp(-w * ticks);
+    const auto one = [&](float& o, float& s) {
+        const float way = (s + w * o) * ticks;
+        o = (o + way) * fade;
+        s = (s - w * way) * fade;
+    };
+    one(off.x, speed.x), one(off.y, speed.y), one(off.z, speed.z);
 }
 
 }  // namespace
 
-Correction glide(const Motion& now, const Packet& packet, float ticks) {
+void add(Track& t, const Motion& m, double now) {
+    if (!t.any) {
+        t = {};
+        t.any = true;
+        t.last = m;
+        t.came = t.due = now;
+        return;
+    }
+    const float passed = static_cast<float>(std::clamp(now - t.came, 0.0, 1000.0));
+    // A pause counts at once: better too long a guess than one that stops too early.
+    const float a = std::clamp(passed, 1.0f, 2 * kLongestLead);
+    t.every += (a - t.every) * (a > t.every ? 0.5f : 0.2f);
+    // Packets come early and late, up to a metre or two at speed. How long the driver took is in the way itself.
+    float took = passed;
+    const Vec3 way = {m.position.x - t.last.position.x, m.position.y - t.last.position.y, m.position.z - t.last.position.z};
+    const Vec3 mean = {(m.speed.x + t.last.speed.x) / 2, (m.speed.y + t.last.speed.y) / 2, (m.speed.z + t.last.speed.z) / 2};
+    const float squared = mean.x * mean.x + mean.y * mean.y + mean.z * mean.z;
+    if (squared > kOnlyMoving * kOnlyMoving) {
+        const float by_way = (way.x * mean.x + way.y * mean.y + way.z * mean.z) / squared;
+        if (by_way > 0 && std::fabs(by_way - passed) < kMostLate) took = by_way;
+    }
+    t.before = t.last;
+    t.last = m;
+    t.between = passed > 2 * kLongestLead ? 0 : took;
+    t.came = now;
+    t.due += took;
+    t.due = std::fabs(now - t.due) > kMostLate ? now : t.due + (now - t.due) * 0.1;
+}
+
+namespace {
+
+// Where the driver is `time` ticks after the last packet: on in the same curve, faster or slower by the same rate, but
+// not into the other direction. turning: how it turns there.
+Motion carried_on(const Track& t, float time, Vec3& turning) {
+    Motion m = t.last;
+    turning = {};
+    const float rate = t.between > 0.5f ? 1 / t.between : 0.0f;
+    const float change = std::min(time, t.between);  // nobody turns or brakes for ever
+    const auto going_on = [&](float from, float to, float after) {
+        const float then = to + (to - from) * rate * after;
+        return then * to <= 0 ? 0.0f : then;
+    };
+    const float was = std::hypot(t.before.speed.x, t.before.speed.y), is = std::hypot(m.speed.x, m.speed.y);
+    const bool moving = was > kOnlyMoving && is > kOnlyMoving;
+    const float course = std::atan2(m.speed.y, m.speed.x);
+    float turned = moving ? course - std::atan2(t.before.speed.y, t.before.speed.x) : 0.0f;
+    turned = std::remainder(turned, 6.2831853f);
+    if (std::fabs(turned) > kLongestTurn) turned = 0;
+    const auto speed_at = [&](float after) -> Vec3 {
+        after = std::min(after, change);
+        const float z = going_on(t.before.speed.z, t.last.speed.z, after);
+        if (!moving)
+            return {going_on(t.before.speed.x, t.last.speed.x, after), going_on(t.before.speed.y, t.last.speed.y, after), z};
+        const float now = going_on(was, is, after), angle = course + turned * rate * after;
+        return {std::cos(angle) * now, std::sin(angle) * now, z};
+    };
+    constexpr int kSteps = 6;
+    const float step = time / kSteps;
+    for (int i = 0; i < kSteps && time > 0; ++i) {
+        const Vec3 v = speed_at((static_cast<float>(i) + 0.5f) * step);
+        m.position = {m.position.x + v.x * step, m.position.y + v.y * step, m.position.z + v.z * step};
+    }
+    if (time < 0) m.position = ahead(t.last, time);
+    m.speed = speed_at(std::max(time, 0.0f));
+    if (rate > 0 && rot::angle(t.before.rotation, t.last.rotation) < kLongestTurn) {
+        const Vec3 all = axis_of(rot::product(t.last.rotation, rot::conjugate(t.before.rotation)));
+        const float share = std::max(change, 0.0f) * rate;
+        m.rotation = rot::product(about({all.x * share, all.y * share, all.z * share}), t.last.rotation);
+        if (time <= change) turning = {all.x * rate, all.y * rate, all.z * rate};
+    }
+    return m;
+}
+
+}  // namespace
+
+Correction glide(const Motion& now, const Track& track, bool first, double time, float ticks, Glider& glider) {
     Correction c;
-    const Motion& to = packet.motion;
-    const bool late = packet.age > kGlideMaxLead;  // wait for the next one at the last guess
-    const Vec3 goal = ahead(to, std::clamp(packet.age, 0.0f, kGlideMaxLead));
-    const Vec3 error = {goal.x - now.position.x, goal.y - now.position.y, goal.z - now.position.z};
+    ticks = std::clamp(ticks, 0.1f, 5.0f);
+    const float lead = longest_lead(track), age = static_cast<float>(std::clamp(time - track.due, -5.0, 1000.0));
+    Vec3 turning;
+    Motion goal = carried_on(track, std::min(age, lead), turning);
+    if (age > lead) goal.speed = turning = {};  // wait for the next one at the last guess
+    const Vec3 error = minus(now.position, goal.position);
+    const auto length = [](const Vec3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); };
+    // One that stopped or started between two packets is off by a good part of that way.
+    const float jump = std::max(kJumpXY, std::max(length(track.last.speed), length(track.before.speed)) * track.every * 0.75f);
     c.push = true;
-    c.rotation = turn(now.rotation, to.rotation, ticks);
-    const Vec3 speed = late ? Vec3() : to.speed;
-    if (packet.first || std::fabs(error.x) > kJumpXY || std::fabs(error.y) > kJumpXY || std::fabs(error.z) > kJumpXY) {
+    if (first || std::fabs(error.x) > jump || std::fabs(error.y) > jump || std::fabs(error.z) > jump) {
         c.place = true;
-        c.position = goal;
-        c.rotation = to.rotation;
-        c.speed = speed;
+        c.position = goal.position;
+        c.rotation = goal.rotation;
+        c.speed = goal.speed;
+        glider = {goal.speed, turning, goal.speed, turning, track.came, true};
         return c;
     }
-    c.speed = {speed.x + error.x * kGlidePull, speed.y + error.y * kGlidePull, speed.z + error.z * kGlidePull};
+    if (!glider.on) glider = {now.speed, {}, goal.speed, turning, track.came, true};
+    // Against the curve: the same as in the last frame, or, with a new packet, against the new curve.
+    const bool same = glider.packet == track.came;
+    Vec3 speed = minus(glider.speed, same ? glider.way_speed : goal.speed);
+    Vec3 turn_speed = minus(glider.turn, same ? glider.way_turn : turning);
+    Vec3 off = error, twisted = axis_of(rot::product(now.rotation, rot::conjugate(goal.rotation)));
+    // About as slow as the packets come.
+    const float w = std::clamp(3.0f / std::max(track.every, 1.0f), 0.05f, 0.35f);
+    settle(off, speed, w, ticks);
+    settle(twisted, turn_speed, w, ticks);
+    const Vec3 way = minus(off, error);  // what is to go in this frame, on top of the curve's own
+    c.speed = {goal.speed.x + way.x / ticks, goal.speed.y + way.y / ticks, goal.speed.z + way.z / ticks};
+    c.rotation = rot::product(about(twisted), goal.rotation);
+    glider = {plus(speed, goal.speed), plus(turn_speed, turning), goal.speed, turning, track.came, true};
     return c;
 }
+
+bool glides(bool aircraft, bool ground, const Track& track) { return aircraft || !ground || track.every > kRare; }
 
 Correction correct(const Motion& now, const Packet& packet, float ticks, bool floats) {
     Correction c;
     const Motion& to = packet.motion;
-    c.rotation = turn(now.rotation, to.rotation, ticks);
+    c.rotation = turn(now.rotation, to.rotation, kTurn, ticks);
     if (!packet.fresh && !packet.first) return c;
 
     const Vec3 goal = ahead(to, std::clamp(packet.age, 0.0f, kMaxLead));

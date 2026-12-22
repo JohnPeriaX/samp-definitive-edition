@@ -207,7 +207,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Objects and the world</b> (14 of 20)</summary>
+<summary><b>Objects and the world</b> (15 of 20)</summary>
 
 - [x] `CreateObject`, `CreatePlayerObject`, `DestroyObject`
 - [x] `MoveObject`, `StopObject`, `SetObjectPos`, `SetObjectRot`

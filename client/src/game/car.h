@@ -33,7 +33,9 @@ void teleport(uintptr_t car, const Vec3& p);      // far away: also stops it
 
 Vec3 speed(uintptr_t car);  // game units per 1/50 s
 void set_speed(uintptr_t car, const Vec3& v);
+Vec3 turn_speed(uintptr_t car);
 void set_turn_speed(uintptr_t car, const Vec3& v);
+void rotor_at_speed(uintptr_t heli);  // turns as fast as in flight, at once
 
 float health(uintptr_t car);
 void set_health(uintptr_t car, float v);
@@ -59,7 +61,7 @@ void set_proof(uintptr_t car, bool proof);  // (script) against everything, tyre
 void install();  // what set_damage needs
 
 // Frozen vehicles do not fall through a world whose collision is not loaded yet.
-bool ground_loaded(uintptr_t car);  // also asks the game to load it
+bool ground_loaded(uintptr_t car);  // the game loads it by itself around the player and script vehicles that are not frozen
 void freeze(uintptr_t car);
 void unfreeze(uintptr_t car);
 void wake(uintptr_t car);           // a parked one does not move by itself

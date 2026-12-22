@@ -560,7 +560,7 @@ struct AttachedObject {  // SetPlayerAttachedObject
 struct TextDrawSelect {  // SelectTextDraw / CancelSelectTextDraw
     static constexpr uint8_t kId = 83;
     bool on = false;
-    uint32_t hover_colour = 0;
+    uint32_t hover_colour = 0;  // 0xRRGGBBAA, not like the colours of the text draws themselves
     bool read(BitStream& in);
 };
 struct Scores {  // the answer to our request for the score board

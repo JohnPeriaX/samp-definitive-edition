@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 
 #include "log.h"
 #include "ui/overlay.h"
@@ -229,7 +230,30 @@ const char* key_text(const std::string& action) {
 struct Glyph {
     uint16_t sa = 0;      // SA's glyph: its width, and its picture where the face lacks the letter; 0 and 0xd0 are blanks
     uint16_t letter = 0;  // UTF-16 in this game's face, 0 for none
+    int face = 0;         // the font whose face has it
+    bool star = false;    // the star of the wanted level
 };
+
+// Two fonts share a sheet of SA's, and the second takes most of its signs from the first one's part: a "<" of
+// pricedown is the subtitles' one. The other sheet's signs are the menu font's, for the gothic letters as well; it has
+// a star in the place of "]" and nothing in that of "[". Both have one "*", which looks like the second font's "&".
+// This game's faces have pictures of their own there: its pricedown an infinity sign for "<" and a star for "*".
+void sign(Glyph& g, int font) {
+    constexpr uint16_t kAnd = 0x0a, kSecondFont = 0x5b;
+    const bool gothic_sheet = font == 0 || font == 2;
+    if (g.letter == '*') g.letter = '&';
+    if (gothic_sheet && g.letter == ']') {
+        g.letter = '*';
+        g.face = 3;
+        g.star = true;
+    } else if (gothic_sheet && g.letter == '[') {
+        g.sa = 0;
+    } else if (g.sa == kAnd || g.sa >= kSecondFont) {
+        g.face = gothic_sheet ? 2 : 3;
+    } else {
+        g.face = gothic_sheet && !(font == 0 && g.letter == '?') ? 2 : gothic_sheet ? 0 : 1;
+    }
+}
 
 uint16_t capital_of(uint16_t u) {
     if ((u >= 'a' && u <= 'z') || (u >= 0x430 && u < 0x450)) return static_cast<uint16_t>(u - 0x20);
@@ -247,7 +271,9 @@ Glyph glyph_of(char letter, int font) {
         g.sa = sa_glyph(c, font);
         g.letter = c > 0x20 && c < 0x7f && c != '_' ? c : 0;
     }
+    g.face = font;
     if (font >= 2) g.letter = capital_of(g.letter);  // SA's menu and pricedown fonts have capitals only
+    if (g.letter && g.letter < 0x80 && !std::isalnum(g.letter)) sign(g, font);
     return g;
 }
 
@@ -448,17 +474,31 @@ float usual_scale(ImFont* face, int font) {
     return known.usual;
 }
 
+// A face as a line of some height needs it.
+struct Drawn {
+    ImFont* face = nullptr;
+    float usual = 0;  // see FaceScale
+    float k = 0;      // pixels of the screen per pixel of the face, down; 0: the face cannot be used
+    float e_top = 0;  // where the face's E starts
+
+    Drawn(int font, float scale_y) : face(overlay::sa_face(font)) {
+        const ImFontGlyph* e = face ? face->FindGlyphNoFallback('E') : nullptr;
+        if (!e || e->Y1 <= e->Y0) return;
+        usual = usual_scale(face, font);
+        if (usual > 0) k = (kLetterBottom[font] - kLetterTop[font]) * scale_y / (e->Y1 - e->Y0);
+        e_top = e->Y0;
+    }
+};
+
+// The star of the wanted level in SA's 32 x 20 units of a letter, measured on its sheet.
+constexpr float kStar[4] = {1.0f, 1.9f, 31.0f, 16.4f};
+
 // One line as RenderFontBuffer draws it, with this game's faces of SA's fonts; SA's own picture of a letter the face
 // has not got. A shade, a pass of the outline or the shadow, keeps its colour; else the codes change it.
 void draw_line(ImDrawList* dl, const std::string& text, float x, float y, const Style& s, uint32_t colour, bool shade) {
     ImTextureID tex = reinterpret_cast<ImTextureID>(g_font_tex[texture_of(s.font)].view);
     const int font = std::clamp(s.font, 0, 3);
-    ImFont* face = overlay::sa_face(font);
-    const ImFontGlyph* e = face ? face->FindGlyphNoFallback('E') : nullptr;
-    const float usual = e && e->Y1 > e->Y0 ? usual_scale(face, font) : 0.0f;
-    // Pixels of the screen per pixel of the face, down, and where the face's E starts.
-    const float k = usual > 0 ? (kLetterBottom[font] - kLetterTop[font]) * s.scale_y / (e->Y1 - e->Y0) : 0.0f;
-    const float e_top = e ? e->Y0 : 0.0f;
+    std::optional<Drawn> faces[4];
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     for (size_t at = 0; at < text.size();) {
         if (text[at] == '~') {
@@ -473,22 +513,30 @@ void draw_line(ImDrawList* dl, const std::string& text, float x, float y, const 
             }
             continue;
         }
-        const Glyph g = glyph_of(text[at++], s.font);
+        const Glyph g = glyph_of(text[at++], font);
         const float left = x;
         x += advance(s, g.sa);
         // The game leaves out a letter whose corner is off the screen: of a text at y -1 only the shadow is seen.
         if (g.sa == 0 || g.sa == 0xd0 || !(colour >> 24)) continue;
         if (left < 0 || left > screen.x || y < 0 || y > screen.y) continue;
-        const ImFontGlyph* fg = k > 0 && g.letter ? face->FindGlyphNoFallback(static_cast<ImWchar>(g.letter)) : nullptr;
+        if (!faces[g.face]) faces[g.face].emplace(g.face, s.scale_y);
+        const Drawn& d = *faces[g.face];
+        const ImFontGlyph* fg = d.k > 0 && g.letter ? d.face->FindGlyphNoFallback(static_cast<ImWchar>(g.letter)) : nullptr;
+        if (fg && fg->Visible && g.star) {
+            dl->AddImage(d.face->ContainerAtlas->TexID, ImVec2(left + kStar[0] * s.scale_x, y + kStar[1] * s.scale_y),
+                         ImVec2(left + kStar[2] * s.scale_x, y + kStar[3] * s.scale_y), ImVec2(fg->U0, fg->V0),
+                         ImVec2(fg->U1, fg->V1), colour);
+            continue;
+        }
         if (fg && fg->AdvanceX > 0) {
             const float width = g_metrics[metric_of(s.font)][std::min<uint16_t>(g.sa, 0xd1)];  // of the letter, proportional
-            const float across = std::clamp(width / fg->AdvanceX, usual * 0.75f, usual * 1.35f);
+            const float across = std::clamp(width / fg->AdvanceX, d.usual * 0.75f, d.usual * 1.35f);
             const float kx = across * s.scale_x;
             const float x0 = left + (width - fg->AdvanceX * across) * 0.5f * s.scale_x;
-            const float top = y + kLetterTop[font] * s.scale_y;  // of an E
+            const float top = y + kLetterTop[g.face] * s.scale_y;  // of an E
             if (fg->Visible)
-                dl->AddImage(face->ContainerAtlas->TexID, ImVec2(x0 + fg->X0 * kx, top + (fg->Y0 - e_top) * k),
-                             ImVec2(x0 + fg->X1 * kx, top + (fg->Y1 - e_top) * k), ImVec2(fg->U0, fg->V0),
+                dl->AddImage(d.face->ContainerAtlas->TexID, ImVec2(x0 + fg->X0 * kx, top + (fg->Y0 - d.e_top) * d.k),
+                             ImVec2(x0 + fg->X1 * kx, top + (fg->Y1 - d.e_top) * d.k), ImVec2(fg->U0, fg->V0),
                              ImVec2(fg->U1, fg->V1), colour);
             continue;
         }

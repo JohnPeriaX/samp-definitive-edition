@@ -3,6 +3,19 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.68](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.68) - 2026-12-22
+
+- **Rooms and islands far outside the map are there.** The game took nothing that lies more than 3050 m from the middle of its map: what a server built out there had no picture and no floor, and cars fell through its roads.
+- **Nothing of the outside is seen from a server's interior.** Servers make floors half see-through on purpose; under them the town and the sea came through. The town stays loaded, so the way out is as short as before.
+- **Helicopters and vehicles far away move smoothly.** A server sends their places once or twice a second only, and the helicopter sank and jumped back in between. Now they fly on in the curve they were in.
+- **Marks stay on the radar when the camera turns.** The game has room for 50 there and entered every mark two or three times. Empty vehicles are easier to see on the map of the menu.
+- **Other players do not slide on still legs.** The game kept two players within 20 m of each other, and another player's character was the second one to it.
+- **Text draws have SA-MP's signs:** "<<", "[", "]" and "*" of the Definitive Edition's fonts are other pictures. Under the mouse every text draw takes the colour the server gave, in the right order of red, green and blue.
+- **The end of a connection is SA-MP's.** Closed by the server: the world stays and you walk on in it. The server restarts: everything of it goes, and the client waits for it at the place SA-MP shows then.
+- **Desks and a few other things collide as in the original.** The clerks of a bank stood on their desks.
+- The game's own hints for vehicles do not come up any more, on foot least of all.
+- Five street lamps the Definitive Edition has in the air and on roads by mistake are gone.
+
 ## [0.67](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.67) - 2026-12-22
 
 - **Skins, vehicles, weapons and things in servers' menus are the Definitive Edition's own.** Their pictures came from the files of the original game. Now they show the models of this game with its materials, light, paint, glass, wheels, hats and glasses, and the original game is not needed for them.

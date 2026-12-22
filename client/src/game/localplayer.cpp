@@ -7,6 +7,7 @@
 #include <cstring>
 #include <vector>
 
+#include "game/actors.h"
 #include "game/car.h"
 #include "game/damage.h"
 #include "game/memory.h"
@@ -53,7 +54,7 @@ car::Damage g_damage;
 ULONGLONG g_damage_at = 0;
 
 constexpr ULONGLONG kStatsEveryMs = 1000;    // like SA-MP
-constexpr ULONGLONG kWeaponsEveryMs = 500;
+constexpr ULONGLONG kWeaponsEveryMs = 100;
 constexpr ULONGLONG kDiesWithinMs = 2000;    // without health, until the game takes care of it
 constexpr int kNobody = 0xFFFF;
 // Weapon ids of SA-MP's death reasons.
@@ -67,6 +68,7 @@ ULONGLONG g_died_at = 0;       // 0: the game has been told to let us die
 ULONGLONG g_stats_at = 0, g_weapons_at = 0;
 net::Session::WeaponSlot g_weapons_sent[off::kWeaponSlots];
 bool g_weapons_known = false;
+int g_aimed_player = kNobody, g_aimed_actor = kNobody, g_weapon_in_hand = 0;  // as told the server
 int g_interior = 0;  // the one the server knows of: 0 until we tell it, as in SA-MP
 
 void carry_out_orders(uintptr_t me) {
@@ -355,20 +357,31 @@ void report_stats(uintptr_t me, net::Session& server) {
         g_stats_at = now;
         server.send_stats(money(), orders::drunk_level());
     }
-    if (now - g_weapons_at < kWeaponsEveryMs) return;
+    // Whom we aim at (GetPlayerTargetPlayer, GetPlayerTargetActor) and what we carry: SA-MP looks ten times a second,
+    // and at once when it is another target or another weapon in hand.
+    const uintptr_t target = ped::aims_at(me);
+    const int player = target ? online::player_of(target) : -1, actor = target ? actors::id_of(target) : -1;
+    const int aimed_player = player >= 0 ? player : kNobody, aimed_actor = actor >= 0 ? actor : kNobody;
+    const int in_hand = ped::weapon(me);
+    const bool retarget = aimed_player != g_aimed_player || aimed_actor != g_aimed_actor;
+    if (now - g_weapons_at < kWeaponsEveryMs && !retarget && in_hand == g_weapon_in_hand) return;
     g_weapons_at = now;
+    g_weapon_in_hand = in_hand;
     net::Session::WeaponSlot slots[off::kWeaponSlots];
-    bool changed = !g_weapons_known;
+    uint32_t changed = 0;
     for (int i = 0; i < off::kWeaponSlots; ++i) {
         const ped::Weapon w = ped::weapon_in_slot(me, i);
         slots[i].weapon = static_cast<uint8_t>(std::clamp(w.type, 0, 255));
         slots[i].ammo = static_cast<uint16_t>(std::clamp(w.ammo, 0, 65535));
-        changed = changed || slots[i].weapon != g_weapons_sent[i].weapon || slots[i].ammo != g_weapons_sent[i].ammo;
+        if (!g_weapons_known || slots[i].weapon != g_weapons_sent[i].weapon || slots[i].ammo != g_weapons_sent[i].ammo)
+            changed |= 1u << i;
     }
-    if (!changed) return;
+    if (!changed && !retarget) return;
     std::copy(std::begin(slots), std::end(slots), std::begin(g_weapons_sent));
     g_weapons_known = true;
-    server.send_weapons(slots);
+    g_aimed_player = aimed_player;
+    g_aimed_actor = aimed_actor;
+    server.send_weapons(slots, changed, aimed_player, aimed_actor);
 }
 
 // The interior drawn changed: the player went through an entrance, or the server moved it. The server wants to hear
@@ -400,6 +413,7 @@ void reset() {
     g_put_in = g_trusted = g_stopped = 0;
     g_damage_of = -1;
     g_have_spawn_info = g_dead = g_weapons_known = false;
+    g_aimed_player = g_aimed_actor = kNobody;
     g_interior = 0;
 }
 

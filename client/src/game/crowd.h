@@ -10,6 +10,7 @@
 //  - Two others never push each other: their places come from the server.
 //  - The local player bumps into the others as always, but where that keeps it from walking on, or where it stands inside
 //    one (a spawn), it goes through those around it until it is out again.
+// Nor do they have to stay near each other, as the game's own two players do.
 // Nothing of it is sent: the server gets the player's own place as before. Game thread only.
 namespace sampde::crowd {
 

@@ -110,6 +110,8 @@ def connecting_view(a):
     a.op(0x01B4, PLAYER_CHAR, 0)          # set_player_control off
     a.op(0x0337, PLAYER_ACTOR, 0)         # set_char_visible off
     a.op(0x04D7, PLAYER_ACTOR, 1)         # freeze_char_position on
+    a.op(0x0860, PLAYER_ACTOR, 0)         # link_char_to_interior, set_interior: the view is outside, wherever the
+    a.op(0x04BB, 0)                       # player was; in an interior the game keeps the sky and the land hidden
     a.op(0x00A1, PLAYER_ACTOR, *VIEW_LOOK)  # park the player under the view (streaming focus)
     a.op(0x0826, 0)                       # display_hud off
     a.op(0x0581, 0)                       # display_radar off

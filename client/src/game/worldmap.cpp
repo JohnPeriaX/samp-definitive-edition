@@ -12,6 +12,7 @@
 #include "game/memory.h"
 #include "game/offsets.h"
 #include "game/online.h"
+#include "game/outside.h"
 #include "game/roomlight.h"
 #include "hooks.h"
 #include "log.h"
@@ -75,6 +76,7 @@ constexpr float kFarOff = 30000.0f;
 constexpr ULONGLONG kMoveWithinMs = 400;    // the server's order for the place comes this soon after the interior's
 constexpr int kInteriorWithinCalls = 3;     // ... and the interior's after the place's
 constexpr float kRound = 100000.0f;         // the room made for a server's interior: this far each way
+constexpr int32_t kInteriorWithSea = 5;     // the only one SA draws it in
 
 struct {
     bool known = false;
@@ -190,8 +192,15 @@ void __fastcall hk_update(uintptr_t world) {
 
 void update() { roomlight::update(g_visits.now ? g_visits.count : 0, g_visits.map); }
 
+Interior interior() {
+    const int32_t area = mem::at<int32_t>(off::kCurrentArea);
+    if (!g_last.known || area <= 0 || area != g_last.area) return {};
+    return {g_visits.map, area, area == kInteriorWithSea};
+}
+
 void install() {
     roomlight::install();
+    outside::install();
     hooks::attach("world zones", &mem::at<uint8_t>(off::kFnWorldZones), off::kSigWorldZones,
                   reinterpret_cast<void*>(&hk_stream), reinterpret_cast<void**>(&o_stream));
     hooks::attach("UWorld::AddToWorld", &mem::at<uint8_t>(off::kFnAddToWorld), off::kSigAddToWorld,
