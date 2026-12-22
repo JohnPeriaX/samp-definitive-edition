@@ -2,7 +2,6 @@ import { invoke, shell } from "@tauri-apps/api";
 import { getVersion } from "@tauri-apps/api/app";
 import { type } from "@tauri-apps/api/os";
 import { t } from "i18next";
-import axios from "axios";
 import { getUpdateInfo } from "../api/apis";
 import { OwnUpdate, useAppState } from "../states/app";
 import { useMessageBox } from "../states/messageModal";
@@ -11,6 +10,7 @@ import { chunk } from "./array";
 import { updateLauncher } from "./launcherUpdate";
 import { Log } from "./logger";
 import { PING_TIMEOUT_VALUE, queryServer } from "./query";
+import { latestRelease } from "./release";
 import {
   APIResponseServer,
   SAMPDLLVersions,
@@ -118,33 +118,13 @@ export const fetchServers = async (cached: boolean = true): Promise<void> => {
 // This build adds GTA: San Andreas - The Definitive Edition to the open.mp launcher. It lives in the samp-de
 // repository (launcher/) and updates itself from its releases, which carry it as omp-launcher-<version>-setup.exe
 // (the official releases would leave the Definitive Edition out); the omp plugin's updates stay open.mp's.
-export const DEFINITIVE_BUILD = "1.7.0-de.3";
-const DEFINITIVE_BUILD_RELEASES =
-  "https://api.github.com/repos/PainFrenemy2/samp-definitive-edition/releases/latest";
-const LAUNCHER_ASSET = /^omp-launcher-([0-9A-Za-z.-]+)-setup\.exe$/;
+export const DEFINITIVE_BUILD = "1.7.0-de.4";
 
 const definitiveBuildUpdate = async (): Promise<OwnUpdate | undefined> => {
-  try {
-    const { data } = await axios.get(DEFINITIVE_BUILD_RELEASES, {
-      timeout: 5000,
-      headers: { Accept: "application/vnd.github+json" },
-    });
-    const asset = (data?.assets ?? []).find(
-      (a: any) => typeof a?.name === "string" && LAUNCHER_ASSET.test(a.name)
-    );
-    if (!asset) return undefined;
-    const digest: string = typeof asset.digest === "string" ? asset.digest : "";
-    return {
-      tag: (asset.name as string).match(LAUNCHER_ASSET)![1],
-      download: data.html_url as string,
-      url: asset.browser_download_url as string,
-      size: asset.size as number,
-      sha256: digest.startsWith("sha256:") ? digest.slice(7).toLowerCase() : "",
-    };
-  } catch (e) {
-    Log.debug("Failed to fetch the launcher's releases:", e);
-    return undefined;
-  }
+  const release = await latestRelease();
+  if (!release?.launcher) return undefined;
+  const { version, url, size, sha256 } = release.launcher;
+  return { tag: version, download: release.page, url, size, sha256 };
 };
 
 export const fetchUpdateInfo = async () => {

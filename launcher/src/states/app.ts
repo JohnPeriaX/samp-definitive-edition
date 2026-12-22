@@ -8,7 +8,7 @@ export interface OwnUpdate {
   download: string; // the release's page
   url: string; // the setup
   size: number;
-  sha256: string; // empty when GitHub does not give it
+  sha256: string; // empty when nobody gives it
 }
 
 export interface UpdateInfo {

@@ -390,6 +390,8 @@ yarn release
 ```
 
 The setup comes out as `launcher\src-tauri\target\i686-pc-windows-msvc\release\bundle\nsis\omp-launcher_<version>_x86-setup.exe`.
+Every release also carries `latest.json` (`installer\latest.ps1` writes it), which the launcher reads to update the client and
+itself.
 
 ### The setup
 

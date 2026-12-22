@@ -45,7 +45,7 @@ export const updateLauncher = async (update: OwnUpdate): Promise<boolean> => {
     setTimeout(hideMessageBox, 60000);
     return true;
   } catch (e) {
-    Log.debug("Launcher update:", e);
+    Log.info(`The launcher's update did not work: ${e}`);
     hideMessageBox();
     return false;
   }

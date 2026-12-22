@@ -1,7 +1,6 @@
 // GTA San Andreas - The Definitive Edition with the samp-de client: finding the game, keeping the client up to
 // date from its GitHub releases and starting the game for a server.
 import { fs, invoke, path } from "@tauri-apps/api";
-import axios from "axios";
 import { t } from "i18next";
 import { download } from "tauri-plugin-upload-api";
 import { useJoinServerPrompt } from "../states/joinServerPrompt";
@@ -11,17 +10,8 @@ import { useSettings } from "../states/settings";
 import { useSettingsModal } from "../states/settingsModal";
 import { getIpAddress } from "./helpers";
 import { Log } from "./logger";
+import { latestRelease } from "./release";
 import { Server } from "./types";
-
-export const DEFINITIVE_CLIENT_RELEASES =
-  "https://api.github.com/repos/PainFrenemy2/samp-definitive-edition/releases/latest";
-
-interface ClientRelease {
-  tag: string;
-  url: string;
-  size: number;
-  sha256: string; // empty when GitHub does not give it
-}
 
 export const findDefinitivePath = async (): Promise<string> => {
   try {
@@ -55,24 +45,6 @@ export const isDefinitivePath = async (dePath: string): Promise<boolean> =>
     .then(() => true)
     .catch(() => false);
 
-const latestClient = async (): Promise<ClientRelease | undefined> => {
-  const { data } = await axios.get(DEFINITIVE_CLIENT_RELEASES, {
-    timeout: 10000,
-    headers: { Accept: "application/vnd.github+json" },
-  });
-  const asset = (data?.assets ?? []).find(
-    (a: any) => a?.name === "version.dll"
-  );
-  if (!asset || typeof data.tag_name !== "string") return undefined;
-  const digest: string = typeof asset.digest === "string" ? asset.digest : "";
-  return {
-    tag: data.tag_name,
-    url: asset.browser_download_url,
-    size: asset.size,
-    sha256: digest.startsWith("sha256:") ? digest.slice(7).toLowerCase() : "",
-  };
-};
-
 const sha256Hex = async (bytes: Uint8Array) => {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest))
@@ -80,11 +52,9 @@ const sha256Hex = async (bytes: Uint8Array) => {
     .join("");
 };
 
-// Installs the client, or a newer one when GitHub has it. "" = fine (also when GitHub cannot be reached and a
-// client is there); otherwise an error code for errorText.
-export const updateDefinitiveClient = async (
+const updateClient = async (
   dePath: string,
-  onProgress?: (done: number, total: number) => void
+  onProgress?: (percent: number) => void
 ): Promise<string> => {
   let installed = "";
   try {
@@ -95,14 +65,9 @@ export const updateDefinitiveClient = async (
     return String(e);
   }
 
-  let latest: ClientRelease | undefined;
-  try {
-    latest = await latestClient();
-  } catch (e) {
-    Log.debug("samp-de releases:", e);
-  }
+  const latest = (await latestRelease())?.client;
   if (!latest) return installed ? "" : "no_release";
-  if (installed === latest.tag) return "";
+  if (installed === latest.version) return "";
 
   const file = await path.join(
     await path.appLocalDataDir(),
@@ -116,15 +81,26 @@ export const updateDefinitiveClient = async (
         recursive: true,
       }
     );
-    await download(latest.url, file, (progress, total) =>
-      onProgress?.(progress, total)
-    );
+    // Each call tells one more piece, not how much there is by now.
+    let done = 0;
+    let told = -1;
+    await download(latest.url, file, (piece, total) => {
+      done += piece;
+      const percent = total
+        ? Math.min(100, Math.floor((done / total) * 100))
+        : 0;
+      if (percent !== told) onProgress?.((told = percent));
+    });
     const bytes = await fs.readBinaryFile(file);
-    if (latest.size && bytes.length !== latest.size) return "bad_file";
-    if (latest.sha256 && (await sha256Hex(bytes)) !== latest.sha256)
-      return "bad_file";
+    if (
+      (latest.size && bytes.length !== latest.size) ||
+      (latest.sha256 && (await sha256Hex(bytes)) !== latest.sha256)
+    ) {
+      Log.info(`samp-de: the file of client ${latest.version} is damaged`);
+      return installed ? "" : "bad_file";
+    }
   } catch (e) {
-    Log.debug("samp-de download:", e);
+    Log.info(`samp-de: client ${latest.version} was not downloaded: ${e}`);
     return installed ? "" : "download_failed";
   }
 
@@ -132,13 +108,28 @@ export const updateDefinitiveClient = async (
     await invoke("install_definitive_client", {
       path: dePath,
       file,
-      tag: latest.tag,
+      tag: latest.version,
     });
+    Log.info(`samp-de: client ${latest.version} is installed`);
     return "";
   } catch (e) {
+    Log.info(`samp-de: client ${latest.version} was not installed: ${e}`);
     // A client that is there still plays when the game holds the old one or Windows says no.
     return installed && e === "game_running" ? "" : String(e);
   }
+};
+
+let running: Promise<string> | undefined;
+
+// Installs the client, or a newer one when GitHub has it. "" = fine (also when GitHub cannot be reached and a
+// client is there); otherwise an error code for errorText.
+export const updateDefinitiveClient = async (
+  dePath: string,
+  onProgress?: (percent: number) => void
+): Promise<string> => {
+  await running; // the one of the launcher's start may still be on its way
+  running = updateClient(dePath, onProgress);
+  return running;
 };
 
 // At the launcher's start: the client is installed, or updated, for a Definitive Edition that is set, without waiting
@@ -204,7 +195,17 @@ export const startDefinitive = async (
     return fail("not_found");
   }
 
-  const updated = await updateDefinitiveClient(dePath);
+  // A new client is some megabytes: tell what the game waits for.
+  let telling = false;
+  const updated = await updateDefinitiveClient(dePath, (percent) => {
+    telling = true;
+    showMessageBox({
+      title: t("definitive_error_title"),
+      description: t("definitive_status_downloading", { percent }),
+      buttons: [],
+    });
+  });
+  if (telling) hideMessageBox();
   if (updated) return fail(updated);
 
   try {

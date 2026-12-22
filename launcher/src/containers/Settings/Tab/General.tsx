@@ -82,12 +82,8 @@ const General = () => {
     if (deBusy) return;
     setDEBusy(true);
     setDEStatus(t("definitive_status_updating"));
-    const error = await updateDefinitiveClient(dePath, (done, total) =>
-      setDEStatus(
-        t("definitive_status_downloading", {
-          percent: total ? Math.round((done / total) * 100) : 0,
-        })
-      )
+    const error = await updateDefinitiveClient(dePath, (percent) =>
+      setDEStatus(t("definitive_status_downloading", { percent }))
     );
     setDEBusy(false);
     if (error) setDEStatus(definitiveErrorText(error));
