@@ -96,6 +96,7 @@ constexpr float kSnapXY = 2.0f;           // beyond this it is put there instead
 constexpr float kSnapZ = 1.0f;
 constexpr float kFarAway = 30.0f;
 constexpr float kGravity = 0.008f;        // per tick
+constexpr float kFalls = -0.03f;          // its owner has no ground under the feet: four ticks of falling
 constexpr float kPi = 3.14159265f;
 
 std::vector<Player*> g_players;
@@ -148,6 +149,8 @@ uintptr_t& second_player() { return at<uintptr_t>(off::kPlayers + off::kPlayerIn
 // Controls of the second pad are off except while an on-foot player runs: the reads we do not answer ourselves
 // give 0 then, instead of the local player's keys.
 uint16_t& second_pad_off() { return at<uint16_t>(off::kPads + off::kPadSize + off::kPadDisabled); }
+// Cars and bikes ask the first one, whoever drives them: while it is off they brake, and go 50 km/h at most.
+uint16_t& first_pad_off() { return at<uint16_t>(off::kPads + off::kPadDisabled); }
 uint8_t& second_player_state() { return at<uint8_t>(off::kPlayers + off::kPlayerInfoSize + off::kPlayerInfoState); }
 
 float wrap(float radians) {
@@ -342,6 +345,8 @@ bool run_control(Player& p, ControlFn original, uintptr_t object, float heading)
     const uintptr_t old = second;
     second = p.ped;
     second_pad_off() = p.on_foot ? 0 : 1;
+    const uint16_t ours_off = first_pad_off();
+    if (!p.on_foot) first_pad_off() = 0;
     g_active = &p;
     DWORD failure = 0;
     __try {
@@ -349,6 +354,7 @@ bool run_control(Player& p, ControlFn original, uintptr_t object, float heading)
     } __except (failure = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
     }
     g_active = nullptr;
+    first_pad_off() = ours_off;
     second_pad_off() = 1;
     second = old;
     leave(saved);
@@ -495,7 +501,7 @@ struct AsPlayers {
     AsPlayers& operator=(const AsPlayers&) = delete;
 };
 
-void vehicle_control(uintptr_t vehicle, ControlFn original) {
+void drive(uintptr_t vehicle, ControlFn original) {
     Player* p = g_active ? nullptr : find(field<uintptr_t>(vehicle, off::kVehicleDriver));
     const uintptr_t second = second_player();
     if (!p || (second && second != p->ped)) {
@@ -513,6 +519,18 @@ void vehicle_control(uintptr_t vehicle, ControlFn original) {
     const rot::Vec3 front = rot::to_basis(car::rotation(vehicle)).forward;
     const AsPlayers as_players(vehicle);
     run_control(*p, original, vehicle, std::atan2(-front.x, front.y));
+}
+
+// The game does everything for a vehicle that glides, but its speed stays: weight, lift and drag are in its driver's
+// packets already, and a helicopter or plane whose pilot's pad is off (all those of other players) is held down to 0.28
+// per tick, 50 km/h (CHeli 0x13b1cb7, CPlane 0x13b75eb): it fell behind and was put 8 m and more ahead, again and again.
+void vehicle_control(uintptr_t vehicle, ControlFn original) {
+    const bool glides = vehicles::gliding(vehicle);
+    const Vec3 speed = car::speed(vehicle);
+    drive(vehicle, original);
+    if (!glides) return;
+    car::set_speed(vehicle, speed);
+    car::set_turn_speed(vehicle, {});
 }
 
 template <size_t N>
@@ -1049,6 +1067,11 @@ void peds(std::vector<uintptr_t>& out) {
     out.clear();
     for (const Player* p : g_players)
         if (alive(p) && !p->broken) out.push_back(p->ped);
+}
+
+bool may_fall(uintptr_t ped) {
+    const Player* p = find(ped);
+    return !p || p->dead || !p->on_foot || p->last.vz < kFalls;
 }
 
 void sync(Player* p, const net::FootSync& s, uint64_t received_us) {

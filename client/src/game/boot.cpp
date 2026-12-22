@@ -15,6 +15,7 @@
 #include "game/damage.h"
 #include "game/films.h"
 #include "game/firstsight.h"
+#include "game/footing.h"
 #include "game/gamefiles.h"
 #include "game/grass.h"
 #include "game/limits.h"
@@ -422,6 +423,7 @@ void install(HMODULE exe, HMODULE self) {
     remote::install();
     vehicles::install();
     crowd::install();
+    footing::install();
     damage::install();
     firstsight::install();
     sky::install();

@@ -3,6 +3,13 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.70](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.70) - 2026-12-22
+
+- **Other players' helicopters and planes do not jump ahead any more.** The game holds an aircraft down to 50 km/h while the controls of its pilot are off, and for every pilot but you they were: the copy fell behind and was put 8 m and more ahead, about once a second. For the same reason other players' cars and bikes braked while a server kept you from moving. Aircraft whose packets are late come to rest softly instead of stopping dead.
+- **A server's NPCs wait for their floor.** Servers send them before the room they stand in, or stand them where the game has loaded no ground: they fell out of the world. Now each one stays at its place until there is something solid under it, and goes back there when that is taken away. Nobody can push them away either, as in SA-MP.
+- **Parked vehicles do the same.** Those with nothing under them, in car parks that only a server knows, fell through the map, and the game piled them up on the nearest road.
+- **The sky is there behind a server's interior** instead of black, in the colours of the hour and the weather, as in SA-MP.
+
 ## [0.69](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.69) - 2026-12-22
 
 - **The game does not end when a server places wheel 1082.** The Definitive Edition's own table of models has one entry that does not fit its mesh, and making that object closed the game at once: walking into a tuning shop was enough. All 18 919 entries were compared with their files, this one is the only one.

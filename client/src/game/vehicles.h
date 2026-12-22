@@ -20,6 +20,8 @@ bool on_rpc(uint8_t id, net::BitStream in);  // false: not one of ours
 // Another player drives it, once per packet. They stop when the vehicle has nobody at the wheel any more.
 void driven(const net::CarSync& s, uint64_t received_us);
 void undriven(int id);
+// It goes along its driver's way at the speed update() gave it for this frame: the game's own physics must leave that be.
+bool gliding(uintptr_t vehicle);
 
 // Creates, removes, repaints and moves them. Every frame while the scripts run, before anything else that
 // touches a vehicle.

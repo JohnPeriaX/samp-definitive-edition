@@ -14,6 +14,7 @@
 #include "game/online.h"
 #include "game/outside.h"
 #include "game/roomlight.h"
+#include "game/roomsky.h"
 #include "hooks.h"
 #include "log.h"
 
@@ -190,7 +191,10 @@ void __fastcall hk_update(uintptr_t world) {
 
 }  // namespace
 
-void update() { roomlight::update(g_visits.now ? g_visits.count : 0, g_visits.map); }
+void update() {
+    roomlight::update(g_visits.now ? g_visits.count : 0, g_visits.map);
+    roomsky::update();
+}
 
 Interior interior() {
     const int32_t area = mem::at<int32_t>(off::kCurrentArea);
@@ -200,6 +204,7 @@ Interior interior() {
 
 void install() {
     roomlight::install();
+    roomsky::install();
     outside::install();
     hooks::attach("world zones", &mem::at<uint8_t>(off::kFnWorldZones), off::kSigWorldZones,
                   reinterpret_cast<void*>(&hk_stream), reinterpret_cast<void**>(&o_stream));

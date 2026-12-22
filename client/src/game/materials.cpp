@@ -188,6 +188,15 @@ bool set_texture(uintptr_t dynamic, const char* parameter, uintptr_t texture) {
     return ue::call(dynamic, "SetTextureParameterValue", &p, sizeof(p));
 }
 
+uintptr_t texture_from(uintptr_t component, const pictures::Picture& picture) {
+    struct {
+        uintptr_t world;
+        ue::Array<const uint8_t> file;
+        uintptr_t out;
+    } p{component, {picture.png.data(), static_cast<int32_t>(picture.png.size()), static_cast<int32_t>(picture.png.size())}, 0};
+    return ue::call(ue::default_object("KismetRenderingLibrary"), "ImportBufferAsTexture2D", &p, sizeof(p)) ? p.out : 0;
+}
+
 // A picture as a texture of Unreal. Unreal lets it go once no material uses it: then it is made again.
 uintptr_t texture_of(uintptr_t component, const std::string& key, const pictures::Picture& picture) {
     static std::unordered_map<std::string, ue::Ref> made;
@@ -196,15 +205,11 @@ uintptr_t texture_of(uintptr_t component, const std::string& key, const pictures
         if (ue::there(it->second)) return it->second.object;
         made.erase(it);
     }
-    struct {
-        uintptr_t world;
-        ue::Array<const uint8_t> file;
-        uintptr_t out;
-    } p{component, {picture.png.data(), static_cast<int32_t>(picture.png.size()), static_cast<int32_t>(picture.png.size())}, 0};
-    if (!ue::call(ue::default_object("KismetRenderingLibrary"), "ImportBufferAsTexture2D", &p, sizeof(p)) || !p.out) return 0;
+    const uintptr_t texture = texture_from(component, picture);
+    if (!texture) return 0;
     if (made.size() > 1000) made.clear();
-    made[key] = ue::ref_to(p.out);
-    return p.out;
+    made[key] = ue::ref_to(texture);
+    return texture;
 }
 
 // What a material is made from: the first of this game's bases above it, as "mi_env_2sided_p_base".
@@ -992,6 +997,43 @@ void take_off(Own& own) {
     if (!own.mesh.object || g_broken || !ue::ready()) return;
     Job job{own.actor.object, 0, nullptr, Result::not_ready, 0, &own};
     if (!guarded(&job, &take_off_inner)) SLOG("materials: a mesh of SA-MP's did not come off its actor");
+}
+
+bool hang(uintptr_t actor, const runmesh::Mesh& mesh, const float (&at)[3], Backdrop& out) {
+    out = {};
+    if (g_broken || !ue::ready() || !actor) return false;
+    Transform place;
+    std::copy(at, at + 3, place.translation);
+    const uintptr_t component = add_mesh(actor, mesh, &place);
+    if (!component) return false;
+    out.mesh = ue::ref_to(component);
+    uint8_t no_shadow = 0;
+    ue::call(component, "SetCastShadow", &no_shadow, sizeof(no_shadow));
+    return true;
+}
+
+// With the material Unreal shows its own windows in: no light changes it, it is seen from both sides.
+bool shine(Backdrop& what, const pictures::Picture& picture, float brightness) {
+    if (g_broken || !ue::ready() || !ue::there(what.mesh)) return false;
+    if (!ue::there(what.paint)) {
+        const uintptr_t window = load("/Engine/EngineMaterials/Widget3DPassThrough_Opaque.Widget3DPassThrough_Opaque");
+        const uintptr_t dynamic = window ? make_dynamic(what.mesh.object, 0, window) : 0;
+        Value tint;
+        std::fill(tint.rgba, tint.rgba + 3, brightness);
+        if (!dynamic || !ue::make_name("TintColorAndOpacity", tint.name) || !ue::call(dynamic, "SetVectorParameterValue", &tint, sizeof(tint)))
+            return false;
+        what.paint = ue::ref_to(dynamic);
+    }
+    const uintptr_t texture = texture_from(what.mesh.object, picture);
+    return texture && set_texture(what.paint.object, "SlateUI", texture);
+}
+
+void take_off(Backdrop& what) {
+    if (!g_broken && ue::ready() && ue::there(what.mesh)) {
+        uintptr_t itself = what.mesh.object;
+        ue::call(itself, "K2_DestroyComponent", &itself, sizeof(itself));
+    }
+    what = {};
 }
 
 }  // namespace sampde::materials

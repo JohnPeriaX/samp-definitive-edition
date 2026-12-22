@@ -46,6 +46,7 @@ bool gear_up(uintptr_t car);  // planes
 bool locked(uintptr_t car);
 void set_area(uintptr_t car, int area);
 uintptr_t trailer(uintptr_t car);  // the one it pulls, 0 = none
+bool towed(uintptr_t car);
 
 // SA-MP's damage status (RPC 106), which is how the game keeps it apart from the tyres.
 struct Damage {
@@ -62,6 +63,7 @@ void install();  // what set_damage needs
 
 // Frozen vehicles do not fall through a world whose collision is not loaded yet.
 bool ground_loaded(uintptr_t car);  // the game loads it by itself around the player and script vehicles that are not frozen
+float depth(uintptr_t car);         // metres from its middle down to the lowest point of its shape
 void freeze(uintptr_t car);
 void unfreeze(uintptr_t car);
 void wake(uintptr_t car);           // a parked one does not move by itself

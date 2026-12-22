@@ -9,6 +9,7 @@
 #include "game/objects.h"
 #include "game/offsets.h"
 #include "game/ped.h"
+#include "game/roomsky.h"
 #include "game/ue.h"
 #include "game/world.h"
 #include "hooks.h"
@@ -136,6 +137,7 @@ void shown(uintptr_t level) {
         const std::string& kind = ue::name_of(ue::class_of(actor));
         if (kind == "PostProcessVolume") {
             expose(actor);
+            roomsky::hang(actor);
         } else if (kind == "SkyLight" || kind == "DirectionalLight") {
             const uintptr_t light = field<uintptr_t>(actor, off::kLightOfActor);
             if (!light) continue;

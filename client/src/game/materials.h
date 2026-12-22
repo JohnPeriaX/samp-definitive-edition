@@ -5,7 +5,9 @@
 #include <string>
 #include <vector>
 
+#include "game/pictures.h"
 #include "game/rotation.h"
+#include "game/runmesh.h"
 #include "game/ue.h"
 #include "net/messages.h"
 
@@ -72,6 +74,15 @@ struct Wearing {
 };
 Result wear(uintptr_t actor, const Wearing& what, Worn& worn);
 void take_off(Worn& worn);
+
+// A mesh behind everything that shines by itself in the colours of a picture, whatever the light is. It is hung on an
+// actor and goes with it, but stands at a place of its own (Unreal's centimetres).
+struct Backdrop {
+    ue::Ref mesh, paint;
+};
+bool hang(uintptr_t actor, const runmesh::Mesh& mesh, const float (&at)[3], Backdrop& out);
+bool shine(Backdrop& what, const pictures::Picture& picture, float brightness);
+void take_off(Backdrop& what);
 
 // The slots (their names lower case, as the mesh has them) that SA's material `index` of a model is in, from the
 // textures of the model's materials in the original (per geometry, "" for one without): those named after its texture

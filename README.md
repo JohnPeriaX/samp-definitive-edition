@@ -219,7 +219,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `SetPlayerCheckpoint`, `SetPlayerRaceCheckpoint` and disabling them
 - [x] `SetPlayerMapIcon`, `RemovePlayerMapIcon`
 - [x] `Create3DTextLabel`, `CreatePlayer3DTextLabel`, attached to players and vehicles
-- [x] `CreateActor` with animations, position, angle and health
+- [x] `CreateActor` with animations, position, angle and health; they wait for their floor, and nobody pushes them away
 - [x] `OnPlayerGiveDamageActor`
 - [x] `CreateExplosion`
 - [x] `SetWeather`, `SetWorldTime`, `SetGravity`

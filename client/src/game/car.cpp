@@ -183,6 +183,8 @@ void set_area(uintptr_t car, int area) { field<uint8_t>(car, off::kEntityArea) =
 
 uintptr_t trailer(uintptr_t car) { return field<uintptr_t>(car, off::kVehicleTrailer); }
 
+bool towed(uintptr_t car) { return field<uintptr_t>(car, off::kVehicleTowedBy) != 0; }
+
 Damage damage(uintptr_t car) {
     Damage d;
     if (!has_parts(car)) return d;
@@ -241,6 +243,11 @@ bool ground_loaded(uintptr_t car) {
     const Vec3 p = position(car);
     const int32_t area = field<uint8_t>(car, off::kEntityArea);
     return mem::fn<LoadedFn>(off::kFnHasCollision)(&p, area) && mem::fn<LoadedFn>(off::kFnHasIpls)(&p, area);
+}
+
+float depth(uintptr_t car) {
+    const float* box = mem::fn<const float*(__fastcall*)(uintptr_t)>(off::kFnEntityBox)(car);
+    return box ? std::max(0.0f, -box[2]) : 0.5f;
 }
 
 void freeze(uintptr_t car) { flags(car) |= off::kEntityWaitsForGround; }

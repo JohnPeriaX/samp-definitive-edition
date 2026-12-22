@@ -150,6 +150,8 @@ constexpr uintptr_t kEntityHeading = 0x14;       // float, the same
 constexpr uintptr_t kEntityModel = 0x3a;         // int16
 constexpr uintptr_t kEntityArea = 0x57;          // uint8: interior id
 constexpr uintptr_t kPhysicalSpeed = 0x7c;       // vec3, game units per 1/50 s
+constexpr uintptr_t kPhysicalFlags = 0x78;       // uint32
+constexpr uint32_t kPhysicalStaysPut = 0x2000;   // bDontApplySpeed, script command 04D7: nothing moves it
 constexpr uintptr_t kPedPlayerData = 0x5f0;      // CPlayerPedData*
 constexpr uintptr_t kPedType = 0x7e0;            // int32: 0 and 1 are players, the game looks them up in Players
 constexpr uint32_t kPedTypeCivilian = 4;
@@ -201,6 +203,11 @@ constexpr char kSigPedPreCollision[] = "40 53 48 83 EC 20 44 0F B6 52 6A 45 0F B
 constexpr uintptr_t kFnMayWalkAway = 0x108bfa0;
 constexpr char kSigMayWalkAway[] = "48 89 5C 24 10 4C 8B 0D ?? ?? ?? ?? 0F 28 E2 4C 8B C2 4C 8B D9 4D 85 C9";
 constexpr int kEntityIsVehicle = 2;
+// bool CEventInAir::AffectsPed(event, CPed*): whether a ped with nothing under it starts to fall.
+constexpr uintptr_t kFnInAirAffects = 0x11a16b0;
+constexpr char kSigInAirAffects[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 8A E8 05 00 00";
+constexpr uintptr_t kFnCivilianControl = 0x1218050;  // CCivilianPed::ProcessControl(this), slot 0x50 of its class 0x4318808
+constexpr char kSigCivilianControl[] = "40 53 48 83 EC 20 80 B9 F8 05 00 00 03 48 8B D9 74 3C E8";
 // CPedDamageResponseCalculator::ComputeDamageResponse(this, CPed*, CPedDamageResponse&, bool speak): works out what a
 // hit does and takes it off the ped's armour and health.
 constexpr uintptr_t kFnDamageResponse = 0x119ae90;
@@ -227,6 +234,7 @@ constexpr int kVehiclePassengerCount = 8;
 constexpr uintptr_t kVehicleMaxPassengers = 0x6f4;  // uint8
 constexpr uintptr_t kVehicleEngine = 0x670;      // uint8, bit 4 = running
 constexpr uintptr_t kVehicleHealth = 0x79c;      // float
+constexpr uintptr_t kVehicleTowedBy = 0x7a0;     // CVehicle* that pulls it
 constexpr uintptr_t kVehicleTrailer = 0x7a8;     // CVehicle* it pulls
 constexpr uintptr_t kVehicleDoorLock = 0x7ec;    // int32: 1 = open, 2 = locked
 constexpr uintptr_t kVehicleHorn = 0x80c;        // int32: sounds while it is not 0
@@ -502,6 +510,11 @@ constexpr char kSigClockStep[] = "41 3B C0 7F 09 45 84 C9 0F 84 DC 00 00 00 44 3
 constexpr uintptr_t kWeatherForced = 0x5301008;  // int16, -1: the game's own
 constexpr uintptr_t kWeatherOld = 0x5300ff0;     // int16
 constexpr uintptr_t kWeatherNew = 0x5300fec;     // int16
+// The sky's colours now, from SA's timecyc.dat by hour and weather (CTimeCycle::m_CurrentColours, 0x5068020): uint16 red,
+// green and blue of the top, then of the horizon. And a place of the game's code that reads them.
+constexpr uintptr_t kSkyColours = 0x5068044;
+constexpr uintptr_t kSkyColoursRead = 0x118373d;
+constexpr char kSigSkyColoursRead[] = "0F B7 05 0A 49 EE 03 41 B8 FF 00 00 00 0F B7 0D FB 48 EE 03 41 3B C0";
 // Writes money and clock on the screen: void(widget, int money, int hour, int minute, const FLinearColor* of the money).
 constexpr uintptr_t kFnHudPlayerInfo = 0xc3afe0;
 constexpr char kSigHudPlayerInfo[] = "48 89 5C 24 10 48 89 6C 24 18 57 41 56 41 57 48 81 EC 90 00 00 00 45 8B F1 45 8B F8";
@@ -647,6 +660,9 @@ constexpr char kSigVehicleLook[] = "48 8B 81 B0 05 00 00 8B 88 CC 00 00 00 81 E1
 // Views of the world
 constexpr uintptr_t kFnCalcScreenCoords = 0x1284c60;  // see world.cpp
 constexpr char kSigCalcScreenCoords[] = "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18";
+constexpr uintptr_t kFnProcessLineOfSight = 0x118adf0;
+constexpr char kSigProcessLineOfSight[] = "48 8B C4 4C 89 48 20 4C 89 40 18 55 53 56 57 41 54 41 55 41 57 48 8D 68 C1";
+constexpr uintptr_t kIgnoredEntity = 0x523a8d8;       // CEntity* CWorld::pIgnoreEntity: such a line passes through it
 constexpr uintptr_t kFnLineOfSightClear = 0x1189b50;
 constexpr char kSigLineOfSightClear[] = "48 8B C4 44 88 48 20 44 88 40 18 55 53 56 57";
 

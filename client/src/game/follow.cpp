@@ -17,6 +17,7 @@ constexpr float kTurn = 0.25f;         // part of the turn made up for, per tick
 constexpr float kMaxLead = 5.0f;       // ticks a packet that waited for its frame is carried on
 constexpr float kRare = 12.0f;         // ticks between packets the physics cannot fill
 constexpr float kShortestLead = 12.5f, kLongestLead = 75.0f;  // ticks the last packet carries it on
+constexpr float kSlowsDown = 40.0f;    // ticks until it stands after that, if no other one comes
 constexpr float kOnlyMoving = 0.1f;    // per tick, 18 km/h: from here on the way tells the time and the turn
 constexpr float kMostLate = 10.0f;     // ticks off its time: a break, not the network's ups and downs
 constexpr float kLongestTurn = 1.5f;   // radians between two packets: more may have been the other way round
@@ -143,8 +144,11 @@ Correction glide(const Motion& now, const Track& track, bool first, double time,
     ticks = std::clamp(ticks, 0.1f, 5.0f);
     const float lead = longest_lead(track), age = static_cast<float>(std::clamp(time - track.due, -5.0, 1000.0));
     Vec3 turning;
-    Motion goal = carried_on(track, std::min(age, lead), turning);
-    if (age > lead) goal.speed = turning = {};  // wait for the next one at the last guess
+    // Nothing heard for long: it comes to rest a little further on its way.
+    const float late = std::clamp((age - lead) / kSlowsDown, 0.0f, 1.0f), left = 1 - late;
+    Motion goal = carried_on(track, std::min(age, lead) + kSlowsDown * (late - late * late / 2), turning);
+    goal.speed = {goal.speed.x * left, goal.speed.y * left, goal.speed.z * left};
+    turning = {turning.x * left, turning.y * left, turning.z * left};
     const Vec3 error = minus(now.position, goal.position);
     const auto length = [](const Vec3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); };
     // One that stopped or started between two packets is off by a good part of that way.

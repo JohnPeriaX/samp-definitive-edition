@@ -2,10 +2,12 @@
 
 #include <windows.h>
 
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
 
+#include "game/footing.h"
 #include "game/native.h"
 #include "game/ped.h"
 #include "game/skins.h"
@@ -22,6 +24,11 @@ constexpr int kMadePerFrame = 2;
 constexpr int kPedType = 5;             // samp.dll: create_char 5, skin, x, y, z - 1
 constexpr int kIgnoresAll = 0x10006;    // the decision maker samp.dll gives it
 constexpr float kRadiansPerDegree = 3.14159265f / 180.0f;
+constexpr float kFeet = 1.0f;           // metres under the middle of a ped
+constexpr float kDrop = 2.0f;           // under its feet: a floor that near is the one it stands on
+constexpr float kFallen = 0.3f;
+constexpr ULONGLONG kLookMs = 250;      // how often each one's floor is looked for...
+constexpr int kLooksPerFrame = 8;       // ...but not more of them at once
 
 struct Animation {
     std::string file, name;
@@ -42,6 +49,8 @@ struct Actor {
     Animation animation;
     bool file_asked = false;
     ULONGLONG file_asked_at = 0;
+    footing::Watch watch;
+    ULONGLONG looked_at = 0;  // 0: at once
 };
 
 std::map<int, Actor> g_actors;  // by the server's id
@@ -68,6 +77,33 @@ void set_invulnerable(Actor& a) {
     if (!ped_of(a)) return;
     const int all = a.invulnerable ? 1 : 0;
     native::Command(0x02AB).i(a.handle).i(all).i(all).i(all).i(1).i(all).run();  // set_char_proofs
+}
+
+ped::Vec3 place_of(const Actor& a) { return {a.pos.x, a.pos.y, a.pos.z}; }
+
+// The server's actors come before the floor of the room they stand in, or stand where the game has loaded no ground.
+void look_under(int id, Actor& a, uintptr_t p) {
+    const ped::Vec3 place = place_of(a);
+    const float feet = ped::position(p).z - kFeet;
+    const bool held = footing::held(p);
+    float floor = 0;
+    const bool found = footing::floor_under(place, place.z - std::fmin(feet, place.z - kFeet) + kDrop, floor);
+    switch (a.watch.look(held, found, floor, feet)) {
+    case footing::Watch::Do::kLetGo:
+        footing::let_go(p);
+        break;
+    case footing::Watch::Do::kHold:
+        if (std::fabs(feet + kFeet - place.z) > kFallen) {
+            static int told = 0;
+            if (told < 20 && ++told) SLOG("actors: actor %d fell to %.1f: back to %.1f %.1f %.1f", id, feet + kFeet, place.x, place.y, place.z);
+            ped::teleport(p, place);
+            if (!a.animation.name.empty()) a.animate = true;  // falling ended it
+        }
+        footing::hold(p);
+        break;
+    case footing::Watch::Do::kNothing:
+        break;
+    }
 }
 
 // Plays it once the file is there; false: wait.
@@ -163,7 +199,11 @@ bool on_rpc(uint8_t id, const net::BitStream& data) {
         auto it = g_actors.find(m.id);
         if (it == g_actors.end()) return true;
         it->second.pos = m.pos;
-        if (const uintptr_t p = ped_of(it->second)) ped::teleport(p, {m.pos.x, m.pos.y, m.pos.z});  // CEntity::Teleport
+        if (const uintptr_t p = ped_of(it->second)) {
+            ped::teleport(p, place_of(it->second));  // CEntity::Teleport
+            footing::hold(p);
+            it->second.looked_at = 0;
+        }
         return true;
     }
     case msg::ActorHealth::kId: {
@@ -191,7 +231,7 @@ void update(bool in_world) {
     g_dropped.clear();
     if (!in_world) return;
     const ULONGLONG now = GetTickCount64();
-    int made = 0;
+    int made = 0, looks = 0;
     for (auto& [id, a] : g_actors) {
         if (a.missing) continue;
         if (a.handle >= 0 && !ped::from_handle(a.handle)) a.handle = -1;  // the game took it away
@@ -230,11 +270,21 @@ void update(bool in_world) {
             native::Command(0x0173).i(a.handle).f(a.angle).run();           // set_char_heading
             native::Command(0x0446).i(a.handle).i(0).run();                 // set_char_suffers_critical_hits
             native::Command(0x060B).i(a.handle).i(kIgnoresAll).run();       // set_char_decision_maker
+            footing::hold(ped_of(a));
+            a.watch = {};
+            a.looked_at = 0;
             set_health(a);
             set_invulnerable(a);
             if (!a.animation.name.empty()) a.animate = true;  // what it played before the game took it away
             a.file_asked = false;
             SLOG("actors: actor %d, skin %d, is ped %d", id, a.skin, a.handle);
+        }
+        const uintptr_t p = ped_of(a);
+        const bool falls = !footing::held(p) && !ped::standing(p);
+        if (looks < kLooksPerFrame && (falls || now - a.looked_at >= kLookMs) && !ped::dying(p)) {
+            ++looks;
+            a.looked_at = now;
+            look_under(id, a, p);
         }
         if (a.animate && play(a, now)) a.animate = false;
     }

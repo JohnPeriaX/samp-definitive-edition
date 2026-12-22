@@ -1,5 +1,7 @@
 #include "game/vehicles.h"
 
+#include "debuglog.h"
+
 #include <windows.h>
 
 #include <algorithm>
@@ -9,8 +11,10 @@
 
 #include "game/car.h"
 #include "game/follow.h"
+#include "game/footing.h"
 #include "game/memory.h"
 #include "game/native.h"
+#include "game/objects.h"
 #include "game/offsets.h"
 #include "game/pool.h"
 #include "game/radarmap.h"
@@ -29,7 +33,14 @@ constexpr float kTickUs = 20000.0f;          // the game counts speed per 1/50 s
 constexpr float kStaleTicks = 150.0f;        // without a packet for so long the driver is gone or paused
 constexpr float kLift = 0.25f;               // SA-MP puts new cars a little above their place
 constexpr float kNearEnough = 200.0f;        // metres: a car farther off waits for its ground without asking
+constexpr float kDegreesPerRadian = 180.0f / 3.14159265f;
 constexpr int kGroundChecks = 8;             // parked cars looked at per frame
+constexpr float kHome = 1.5f;                // metres along the ground: farther off its place it was pushed away
+constexpr float kFallen = 0.3f;              // metres under its place
+constexpr float kDrop = 2.0f;                // under its lowest point: so far down it is let go at once...
+constexpr float kDeep = 100.0f;              // ...and so far when what is around has had its time to come
+constexpr ULONGLONG kSettledMs = 5000;
+constexpr float kObjectsAround = 100.0f;
 constexpr ULONGLONG kSlowModelMs = 10000;
 constexpr ULONGLONG kFlyingMs = 2000;        // a helicopter whose pilot's first packet comes this soon was in the air
 constexpr float kMostTurn = 0.02f;           // of a followed vehicle, per tick and axis
@@ -50,6 +61,7 @@ struct Vehicle {
     bool told_slow = false;
     bool impossible = false;    // this game has no such vehicle
     bool frozen = false;        // waits for the ground under it
+    footing::Watch watch;
     bool wreck_told = false;
     bool arrives = false;       // the changes are how it was when it came
     int proof = -1;             // nothing harms it, -1 = not told yet
@@ -83,6 +95,7 @@ std::vector<int32_t> g_doomed_blips;
 net::ServerInfo g_server;
 std::map<int, Vehicle> g_vehicles;
 std::vector<int32_t> g_doomed;  // handles the server does not know any more
+std::vector<uintptr_t> g_gliding;  // in this frame
 std::vector<int> g_wrecks;
 int g_ground_next = 0;          // where the round of the parked cars goes on
 
@@ -364,6 +377,7 @@ bool create(int id, Vehicle& v) {
     set_angle(v);
     car::freeze(c);
     v.frozen = true;
+    v.watch = {};
     v.first = true;
     v.made_at = GetTickCount64();
     v.wreck_told = false;
@@ -378,11 +392,14 @@ bool create(int id, Vehicle& v) {
 
 // --- moving ------------------------------------------------------------------------------------
 
-void follow_driver(Vehicle& v, uintptr_t c, uint64_t now) {
+void follow_driver(int id, Vehicle& v, uintptr_t c, uint64_t now) {
     const net::CarSync& s = v.sync;
     follow::Packet packet;
     packet.age = now > v.sync_us ? static_cast<float>(now - v.sync_us) / kTickUs : 0.0f;
-    if (packet.age > kStaleTicks) return;
+    const car::Kind kind = car::kind(c);
+    const bool glides = follow::glides(kind == car::Kind::Heli || kind == car::Kind::Plane, car::ground_loaded(c), v.track);
+    if (!glides) v.glider.on = false;
+    if (packet.age > kStaleTicks && !glides) return;  // what glides hangs where the packets ended
     if (v.frozen) {
         car::unfreeze(c);
         v.frozen = false;
@@ -392,13 +409,17 @@ void follow_driver(Vehicle& v, uintptr_t c, uint64_t now) {
     packet.first = v.first;
     const follow::Motion at = {car::position(c), car::rotation(c), car::speed(c)};
     const float ticks = mem::at<float>(off::kTimeStep);
-    const car::Kind kind = car::kind(c);
-    const bool glides = follow::glides(kind == car::Kind::Heli || kind == car::Kind::Plane, car::ground_loaded(c), v.track);
-    if (!glides) v.glider.on = false;
     const follow::Correction to =
         glides ? follow::glide(at, v.track, v.first, static_cast<double>(now) / follow::kTickUs, ticks, v.glider)
                : follow::correct(at, packet, ticks, car::floats(c));
-    if (to.place) car::teleport(c, to.position);
+    if (glides) g_gliding.push_back(c);
+    if (to.place) {
+        if (!v.first)
+            DLOG("vehicles: vehicle %d (model %u, %s) is put %.1f %.1f %.1f m on, packets every %.0f ms", id, v.info.model,
+                 glides ? "gliding" : "by its physics", to.position.x - at.position.x, to.position.y - at.position.y,
+                 to.position.z - at.position.z, v.track.every * 20.0f);
+        car::teleport(c, to.position);
+    }
     if (to.place || glides) {
         car::set_turn_speed(c, {});
     } else {
@@ -429,7 +450,16 @@ void follow_driver(Vehicle& v, uintptr_t c, uint64_t now) {
     v.fresh = v.first = false;
 }
 
-// A parked car must not fall through ground that is not loaded (yet, or any more). A few per frame in turn.
+// Something solid under a parked car that is at `at`, seen from `from` above it.
+bool floor_of(const Vehicle& v, uintptr_t c, const Vec3& at, const Vec3& from, float& floor) {
+    const float lowest = from.z - at.z + car::depth(c);
+    if (footing::floor_under(from, lowest + (v.frozen ? kDrop : kDeep), floor, c)) return true;
+    return v.frozen && GetTickCount64() - v.made_at > kSettledMs && !objects::waiting_near(from, kObjectsAround) &&
+           footing::floor_under(from, lowest + kDeep, floor, c);
+}
+
+// A parked car must not fall through ground that is not there: not loaded yet or any more, an object of the server that
+// is still to come, or nothing at all in this game. A few per frame in turn.
 void check_ground(const Vec3& me) {
     const int count = static_cast<int>(g_vehicles.size());
     if (count == 0) return;
@@ -437,22 +467,40 @@ void check_ground(const Vec3& me) {
     for (int k = 0; k < std::min(count, kGroundChecks); ++k) {
         if (it == g_vehicles.end()) it = g_vehicles.begin();
         Vehicle& v = it->second;
-        g_ground_next = it->first;
+        const int id = g_ground_next = it->first;
         ++it;
         const uintptr_t c = car_of(v);
         if (!c || v.driven || car::sitting(c, 0)) continue;
         const Vec3 p = car::position(c);
-        const bool near_us = std::fabs(p.x - me.x) < kNearEnough && std::fabs(p.y - me.y) < kNearEnough;
-        const bool ground = near_us && car::ground_loaded(c);
-        if (ground == !v.frozen) continue;
-        if (ground) {
+        const Vec3 place = {v.info.pos.x, v.info.pos.y, v.info.pos.z};
+        const bool home = std::fabs(p.x - place.x) < kHome && std::fabs(p.y - place.y) < kHome;
+        const bool loaded = std::fabs(p.x - me.x) < kNearEnough && std::fabs(p.y - me.y) < kNearEnough && car::ground_loaded(c);
+        const bool carried = car::floats(c) || car::towed(c);  // by the water, by another vehicle: needs no floor
+        float floor = p.z - 1.0f;
+        const bool ground = loaded && (carried || floor_of(v, c, p, {p.x, p.y, home ? std::max(p.z, place.z) : p.z}, floor));
+        // On its wheels or on its roof, its middle is above the floor.
+        switch (v.watch.look(v.frozen, ground, floor, p.z)) {
+        case footing::Watch::Do::kLetGo:
             car::unfreeze(c);
-        } else {
+            v.frozen = false;
+            break;
+        case footing::Watch::Do::kHold:
+            if (!carried && p.z < place.z - kFallen && (home || (loaded && !ground))) {
+                static int told = 0;
+                if (told < 20 && ++told)
+                    SLOG("vehicles: vehicle %d (model %u) fell from %.1f %.1f %.1f to %.1f: back it goes", id, v.info.model,
+                         place.x, place.y, place.z, p.z);
+                car::teleport(c, place);  // the server and the other players have it there
+                set_angle(v);
+            }
             car::freeze(c);
             car::set_speed(c, {});
             car::set_turn_speed(c, {});
+            v.frozen = true;
+            break;
+        case footing::Watch::Do::kNothing:
+            break;
         }
-        v.frozen = !ground;
     }
 }
 
@@ -497,7 +545,10 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     case VehiclePos::kId: {
         VehiclePos m;
         if ((ok = m.read(in)))
-            if (Vehicle* v = change(m.id, kPosition)) v->info.pos = m.pos;
+            if (Vehicle* v = change(m.id, kPosition)) {
+                v->info.pos = m.pos;
+                v->watch = {};
+            }
         break;
     }
     case VehicleAngle::kId: {
@@ -607,14 +658,19 @@ void driven(const net::CarSync& s, uint64_t received_us) {
     follow::add(v->track, {{s.x, s.y, s.z}, rot::normalized(rot::conjugate({s.qw, s.qx, s.qy, s.qz})), {s.vx, s.vy, s.vz}},
                 static_cast<double>(received_us) / follow::kTickUs);
     v->sync_us = received_us;
-    // Where a new copy of it would have to start.
+    // Where a new copy of it would have to start, and where it has to be when the driver is gone.
     v->info.pos = {s.x, s.y, s.z};
+    const rot::Vec3 front = rot::to_basis(v->track.last.rotation).forward;
+    v->info.angle = std::atan2(-front.x, front.y) * kDegreesPerRadian;
+    v->watch = {};
     v->info.health = s.car_health;
 }
 
 void undriven(int id) {
-    if (Vehicle* v = get(id)) v->driven = false;
+    if (Vehicle* v = get(id)) v->driven = v->glider.on = false;
 }
+
+bool gliding(uintptr_t vehicle) { return std::find(g_gliding.begin(), g_gliding.end(), vehicle) != g_gliding.end(); }
 
 void install() {
     car::install();
@@ -627,12 +683,14 @@ void update(bool in_world) {
     g_creating = false;
     delete_doomed();
     if (!in_world) {
+        g_gliding.clear();
         for (auto& [id, v] : g_vehicles) remove(v);
         delete_doomed();
         return;
     }
     const uintptr_t me = ped::local();
     const uint64_t now = net::now_us();
+    g_gliding.clear();
     bool created = false;  // one per frame, each takes a while
     for (auto& [id, v] : g_vehicles) {
         uintptr_t c = car_of(v);
@@ -658,7 +716,7 @@ void update(bool in_world) {
             v.proof = proof;
             car::set_proof(c, proof != 0);
         }
-        if (v.driven && !ours) follow_driver(v, c, now);
+        if (v.driven && !ours) follow_driver(id, v, c, now);
         if (ours && v.frozen) {
             car::unfreeze(c);
             v.frozen = false;
