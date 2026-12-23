@@ -62,13 +62,10 @@ std::vector<uint32_t> g_used;
 std::vector<int32_t> g_buckets;
 
 uintptr_t g_primitive = 0;  // the class of what can be drawn
-std::unordered_map<uintptr_t, bool> g_drawable;  // by class
+ue::ByClass<bool> g_drawable;
 
 bool drawable(uintptr_t component) {
-    const uintptr_t cls = ue::class_of(component);
-    const auto known = g_drawable.find(cls);
-    if (known != g_drawable.end()) return known->second;
-    return g_drawable[cls] = ue::is_a(component, g_primitive);
+    return g_drawable.get(ue::class_of(component), [&] { return ue::is_a(component, g_primitive); });
 }
 
 void add(uintptr_t component, std::vector<uint32_t>& ids) {
@@ -183,7 +180,6 @@ constexpr uintptr_t kSea = 1, kCopies = 2;  // in the place of a level
 void look(const worldmap::Interior& room) {
     if (room.map != g_map) {
         g_pieces.clear();
-        g_drawable.clear();
         g_map = room.map;
     }
     bool changed = false;

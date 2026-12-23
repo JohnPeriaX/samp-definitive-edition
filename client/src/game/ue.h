@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
+#include <utility>
 
 #include "game/memory.h"
 #include "game/offsets.h"
@@ -65,13 +67,12 @@ struct Array {  // a TArray Unreal made: gamefiles::free_memory(data) when done
     int32_t count = 0, room = 0;
 };
 
-// An object's slot in the object array, and whether that slot still holds it, alive: for keeping a pointer across
-// frames without reading the object again.
+// An object's slot in the object array, and whether that slot still holds that address, alive. Never enough by itself
+// for a pointer kept across frames: Unreal gives the memory and the slot of an object that is gone to a new one.
 int32_t index_of(uintptr_t object);
 bool alive(uintptr_t object, int32_t index);
 
-// A pointer to keep across frames. Unreal gives the memory and the slot of an object that is gone to a new one, but
-// not its name: "GTASMActor_123".
+// A pointer to keep across frames: the new object has another name ("GTASMActor_123").
 struct Ref {
     uintptr_t object = 0;
     int32_t index = -1;
@@ -81,11 +82,32 @@ Ref ref_to(uintptr_t object);
 bool there(const Ref& ref);                           // it still is, alive
 inline bool same(const Ref& ref, uintptr_t object) { return object && ref.object == object && there(ref); }
 
+// What is remembered of classes. Those of Blueprints go with the maps that use them, and another may get the address.
+template <typename T>
+class ByClass {
+public:
+    // find(): it, for a class not seen yet.
+    template <typename Fn>
+    T get(uintptr_t cls, Fn&& find) {
+        const Name name = mem::field<Name>(cls, off::kUeName);
+        const auto it = known_.find(cls);
+        if (it != known_.end() && it->second.first == name) return it->second.second;
+        const T value = find();
+        known_[cls] = {name, value};
+        return value;
+    }
+
+private:
+    std::unordered_map<uintptr_t, std::pair<Name, T>> known_;
+};
+
 uintptr_t default_object(const char* cls);           // Default__<cls>, e.g. of KismetSystemLibrary; 0 = none
 bool make_name(const std::string& text, Name& out);  // FName of a text (KismetStringLibrary.Conv_StringToName)
 std::string text_of(const Name& name);               // with its number, as Unreal writes it
 // The asset at "/Game/<package>.<name>", loaded if it is not (KismetSystemLibrary.LoadAsset_Blocking); 0 = none.
 uintptr_t load_object(const std::string& path);
+// The same, asked for again and again: Unreal lets go of one that nothing uses any more, then it is loaded anew.
+uintptr_t asset(const std::string& path);
 // Runs a console command, e.g. "r.DepthOfFieldQuality 0" (KismetSystemLibrary.ExecuteConsoleCommand); `world`: any
 // object in the world, an actor.
 bool console(uintptr_t world, const std::wstring& command);

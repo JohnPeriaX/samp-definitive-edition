@@ -38,25 +38,11 @@ std::atomic<rwmodel::Library*> g_library{nullptr};  // set once, by the thread t
 std::atomic<bool> g_started{false};
 uintptr_t g_mesh_component = 0;
 std::unordered_map<int, std::vector<std::vector<std::string>>> g_textures;  // SA's, by model
-struct Loaded {
-    uintptr_t object = 0;
-    int32_t index = -1;
-};
-std::unordered_map<std::string, Loaded> g_loaded;  // by object path; object 0: not there
 int g_told = 0;
 
 std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
-}
-
-uintptr_t load(const std::string& path) {
-    const auto it = g_loaded.find(path);
-    if (it != g_loaded.end() && (!it->second.object || ue::alive(it->second.object, it->second.index)))
-        return it->second.object;
-    const uintptr_t object = ue::load_object(path);
-    g_loaded[path] = Loaded{object, ue::index_of(object)};
-    return object;
 }
 
 // This game's material for a texture of SA: MI_<texture>_<dictionary> where dictionaries had different textures of
@@ -244,7 +230,7 @@ bool seen_from_behind(uintptr_t mesh, int slot) {
 }
 
 uintptr_t common(const std::string& base) {  // one of this game's bases, by its place among them
-    return load(pakindex::object_path("Common/Materials/" + base));
+    return ue::asset(pakindex::object_path("Common/Materials/" + base));
 }
 
 uint32_t less_solid(uint32_t argb, float opacity) {
@@ -313,7 +299,7 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
     const matrules::Soft* soft = look.text || look.texture.empty() ? nullptr : matrules::soft(look.txd, look.texture);
     const bool clear = soft || (tinted && (look.colour >> 24) < 0xF0);
     how = own_path(look);
-    uintptr_t material = how.empty() ? 0 : load(how);
+    uintptr_t material = how.empty() ? 0 : ue::asset(how);
     if (!material && clear && !look.text && look.texture.empty()) material = material_in(component, slot);  // only the colour
     if (material) {
         const matrules::Change change = matrules::change(base_of(material), both_sides, clear);
@@ -325,7 +311,7 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
             if (change.own_surface) set_number(dynamic, "UV Tiling", 1);
             if (change.glow > 0) hold_down(dynamic, change.glow, colour);
             if (soft) {
-                if (soft->picture) set_texture(dynamic, "BaseColor", load(pakindex::object_path(soft->picture)));
+                if (soft->picture) set_texture(dynamic, "BaseColor", ue::asset(pakindex::object_path(soft->picture)));
                 colour = less_solid(colour, soft->opacity);
             }
             return colour == 0xFFFFFFFF || tint(dynamic, colour) ? Done::yes : Done::no;
@@ -358,7 +344,7 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
             // values, unless this game's own material there is seen from both sides.
             one_sided = blended && material && !both_sides;
         } else if (bare) {
-            material = load(material_path({}, "white"));
+            material = ue::asset(material_path({}, "white"));
         }
     }
     if (!material && !tinted) {
@@ -744,7 +730,7 @@ void wear_inner(WearJob& job) {
     uintptr_t made = 0;
     const char* kind = "this game's";
     if (!path.empty()) {  // this game's mesh of it
-        const uintptr_t mesh = ue::load_object(pakindex::object_path(path));
+        const uintptr_t mesh = ue::asset(pakindex::object_path(path));
         static uintptr_t cls = 0;
         if (!cls) cls = ue::find_class("StaticMeshComponent");
         made = mesh ? add_component(job.actor, cls, &place) : 0;
@@ -1014,7 +1000,7 @@ bool hang(uintptr_t actor, const runmesh::Mesh& mesh, const float (&at)[3], Back
 bool shine(Backdrop& what, const pictures::Picture& picture, float brightness) {
     if (g_broken || !ue::ready() || !ue::there(what.mesh)) return false;
     if (!ue::there(what.paint)) {
-        const uintptr_t window = load("/Engine/EngineMaterials/Widget3DPassThrough_Opaque.Widget3DPassThrough_Opaque");
+        const uintptr_t window = ue::asset("/Engine/EngineMaterials/Widget3DPassThrough_Opaque.Widget3DPassThrough_Opaque");
         const uintptr_t dynamic = window ? make_dynamic(what.mesh.object, 0, window) : 0;
         Value tint;
         std::fill(tint.rgba, tint.rgba + 3, brightness);

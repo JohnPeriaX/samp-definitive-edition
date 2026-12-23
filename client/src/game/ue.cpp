@@ -14,7 +14,7 @@ namespace sampde::ue {
 namespace {
 
 std::unordered_map<int32_t, std::string> g_names;
-std::map<std::pair<uintptr_t, std::string>, uintptr_t> g_functions;
+std::unordered_map<std::string, ByClass<uintptr_t>> g_functions;  // by name
 bool g_broken = false;
 
 using ProcessEvent = void(__fastcall*)(uintptr_t object, uintptr_t function, void* params);
@@ -75,20 +75,14 @@ bool actor_position(uintptr_t actor, float out[3]) {
 }
 
 uintptr_t function_of(uintptr_t cls, const char* name) {
-    const auto key = std::make_pair(cls, std::string(name));
-    const auto it = g_functions.find(key);
-    if (it != g_functions.end()) return it->second;
-    uintptr_t found = 0;
-    for (uintptr_t c = cls; c && !found; c = mem::field<uintptr_t>(c, off::kUeSuper)) {
-        int n = 0;
-        for (uintptr_t f = mem::field<uintptr_t>(c, off::kUeChildren); f && n < 4000; f = mem::field<uintptr_t>(f, off::kUeNext), ++n)
-            if (name_of(f) == name && name_of(class_of(f)) == "Function") {
-                found = f;
-                break;
-            }
-    }
-    g_functions.emplace(key, found);
-    return found;
+    return g_functions[name].get(cls, [&]() -> uintptr_t {
+        for (uintptr_t c = cls; c; c = mem::field<uintptr_t>(c, off::kUeSuper)) {
+            int n = 0;
+            for (uintptr_t f = mem::field<uintptr_t>(c, off::kUeChildren); f && n < 4000; f = mem::field<uintptr_t>(f, off::kUeNext), ++n)
+                if (name_of(f) == name && name_of(class_of(f)) == "Function") return f;
+        }
+        return 0;
+    });
 }
 
 // Unreal counts to the end of the last parameter, the C++ struct of them also has the padding after it, up to its
@@ -215,6 +209,15 @@ uintptr_t load_object(const std::string& path) {
     p.asset.path = name;
     if (!call(library, "LoadAsset_Blocking", &p, sizeof(p))) return 0;
     return p.out;
+}
+
+uintptr_t asset(const std::string& path) {
+    static std::unordered_map<std::string, Ref> loaded;  // object 0: there is none
+    const auto it = loaded.find(path);
+    if (it != loaded.end() && (!it->second.object || there(it->second))) return it->second.object;
+    const uintptr_t object = load_object(path);
+    loaded[path] = ref_to(object);
+    return object;
 }
 
 bool console(uintptr_t world, const std::wstring& command) {

@@ -3,6 +3,10 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.82](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.82) - 2026-12-23
+
+- **A crash is gone:** the game could close by itself after a while of driving or flying about, when a server's mapping came into view again. The engine throws out a material that nothing uses any more and gives its place in memory to something new; the client took that new thing, the light of a street lamp, for the material of a wall. Now it sees that it is another one and loads the material again. Everything else the client remembers of the engine's objects is checked the same way.
+
 ## [0.81](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.81) - 2026-12-23
 
 - **The way to the checkpoint.** The radar and the map of the menu draw the golden line along the roads not only to your own mark but also to the server's checkpoint or race checkpoint, whichever was set last. On foot as well.

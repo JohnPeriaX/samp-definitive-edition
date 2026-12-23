@@ -105,8 +105,8 @@ int32_t g_next = 0;                        // where the next slice of the look s
 bool g_whole = true;                       // the next look is a whole one: new removals
 Result g_pass;                             // of the look under way
 uintptr_t g_actor_class = 0, g_mesh_component_class = 0, g_instanced_class = 0, g_custom_class = 0;
-std::unordered_map<uintptr_t, bool> g_is_actor;      // by class
-std::unordered_map<uintptr_t, uint8_t> g_mesh_kind;  // by class: 0 other, 1 a static mesh component, 2 an instanced one
+ue::ByClass<bool> g_is_actor;
+ue::ByClass<uint8_t> g_mesh_kind;  // 0 other, 1 a static mesh component, 2 an instanced one
 bool g_broken = false;
 
 struct alignas(16) Xform {  // FTransform
@@ -240,25 +240,22 @@ bool goes_by(const Seen& s, uint32_t name) { return name && (s.name == name || s
 
 // 1: a static mesh component, 2: an instanced one (one component draws many copies: hiding it would hide them all).
 uint8_t mesh_kind_of(uintptr_t cls) {
-    const auto it = g_mesh_kind.find(cls);
-    if (it != g_mesh_kind.end()) return it->second;
-    bool mesh = false, instanced = false;
-    for (uintptr_t c = cls; c; c = mem::field<uintptr_t>(c, off::kUeSuper)) {
-        mesh = mesh || c == g_mesh_component_class;
-        instanced = instanced || (g_instanced_class && c == g_instanced_class);
-    }
-    const uint8_t kind = !mesh ? 0 : instanced ? 2 : 1;
-    g_mesh_kind.emplace(cls, kind);
-    return kind;
+    return g_mesh_kind.get(cls, [cls]() -> uint8_t {
+        bool mesh = false, instanced = false;
+        for (uintptr_t c = cls; c; c = mem::field<uintptr_t>(c, off::kUeSuper)) {
+            mesh = mesh || c == g_mesh_component_class;
+            instanced = instanced || (g_instanced_class && c == g_instanced_class);
+        }
+        return !mesh ? 0 : instanced ? 2 : 1;
+    });
 }
 
 bool is_actor_class(uintptr_t cls) {
-    const auto it = g_is_actor.find(cls);
-    if (it != g_is_actor.end()) return it->second;
-    bool yes = false;
-    for (uintptr_t c = cls; c && !yes; c = mem::field<uintptr_t>(c, off::kUeSuper)) yes = c == g_actor_class;
-    g_is_actor.emplace(cls, yes);
-    return yes;
+    return g_is_actor.get(cls, [cls] {
+        bool yes = false;
+        for (uintptr_t c = cls; c && !yes; c = mem::field<uintptr_t>(c, off::kUeSuper)) yes = c == g_actor_class;
+        return yes;
+    });
 }
 
 // The actors that draw what scripts and the game made (the server's objects, vehicles, peds) stay: an object of
@@ -551,6 +548,9 @@ void take(int32_t slot, uintptr_t object) {
     s.object = object;
     s.cls = cls;  // a piece's mesh is read when it is judged: it may come after the component
 }
+
+// Between two looks: nothing else has taken its place.
+bool there(const Seen& s) { return ue::alive(s.object, s.slot) && ue::class_of(s.object) == s.cls; }
 
 // Another object where one was, at the same address: sorted out anew. False: it is not of that kind any more.
 bool still(int32_t slot, uintptr_t object, Kind kind) {
@@ -853,7 +853,7 @@ bool any_that_stays(const float p[3], float range, Fn&& fn) {
     for (const Stays& b : g_stays) {
         if (std::fabs(b.x - p[0]) > range || std::fabs(b.y - p[1]) > range) continue;
         const Seen& s = seen_of(b.slot);
-        const Box* box = ue::alive(s.object, b.slot) ? box_of(b.slot, s.object) : nullptr;
+        const Box* box = there(s) ? box_of(b.slot, s.object) : nullptr;
         if (box && fn(*box)) return true;
     }
     return false;
@@ -907,14 +907,14 @@ void judge_extras(Result& r) {
         for (const int32_t slot : g_carriers) {
             Seen& s = seen_of(slot);
             if (s.removal < 0) g_stays.push_back({s.at[0], s.at[1], slot});
-            if (s.removal < 0 || !ue::alive(s.object, slot)) continue;
+            if (s.removal < 0 || !there(s)) continue;
             const Box* box = box_of(slot, s.object);
             if (!box) g_extras_dirty = g_extras_dirty || ++s.asked < 100;  // its mesh is not there yet
             else if (std::max(box->h[0], box->h[1]) <= kCarrierHalf) gone.push_back(box);
         }
         for (const int32_t slot : g_extras) {
             Seen& s = seen_of(slot);
-            if (!ue::alive(s.object, slot)) continue;
+            if (!there(s)) continue;
             const bool goes = goes_with(slot, s, gone);
             if (goes == s.gone) continue;
             s.gone = goes;
@@ -924,7 +924,7 @@ void judge_extras(Result& r) {
     }
     for (const int32_t slot : g_extras) {
         const Seen& s = seen_of(slot);
-        if (!s.gone || !ue::alive(s.object, slot)) continue;
+        if (!s.gone || !there(s)) continue;
         set_hidden(s, true);
         ++r.extras;
     }
@@ -990,7 +990,7 @@ void describe_inner(size_t removal, float range) {
     const Removal& m = g_removals[removal];
     int told = 0;
     for (const Seen& s : g_store) {
-        if (s.slot < 0 || !s.name || told >= 6 || !ue::alive(s.object, s.slot)) continue;
+        if (s.slot < 0 || !s.name || told >= 6 || !there(s)) continue;
         const float d = distance(s.at, m.at);
         if (d > range) continue;
         SLOG("buildings:   %.2f m from it: %s '%s', mesh %s at %.2f %.2f %.2f", d, ue::name_of(s.cls).c_str(),
@@ -1003,7 +1003,7 @@ void describe_inner(size_t removal, float range) {
     const uint32_t mesh = hash_of(m.name);
     int named = 0;
     for (const Seen& s : g_store) {
-        if (s.slot < 0 || !s.name || !goes_by(s, mesh) || named >= 3 || !ue::alive(s.object, s.slot)) continue;
+        if (s.slot < 0 || !s.name || !goes_by(s, mesh) || named >= 3 || !there(s)) continue;
         const float dx = s.at[0] - m.at.x, dy = s.at[1] - m.at.y;
         const bool at_zero = s.at[0] == 0 && s.at[1] == 0 && s.at[2] == 0;
         if (!at_zero && dx * dx + dy * dy > 80.0f * 80.0f) continue;
@@ -1018,7 +1018,7 @@ void describe_inner(size_t removal, float range) {
     // Pieces of bigger actors with its mesh, within 200 m.
     int pieces = 0;
     for (const Seen& s : g_store) {
-        if (s.slot < 0 || s.name || s.mesh != mesh || !s.epoch || pieces >= 3 || !ue::alive(s.object, s.slot)) continue;
+        if (s.slot < 0 || s.name || s.mesh != mesh || !s.epoch || pieces >= 3 || !there(s)) continue;
         const float dx = s.at[0] - m.at.x, dy = s.at[1] - m.at.y;
         if (dx * dx + dy * dy > 200.0f * 200.0f) continue;
         const uintptr_t owner = ue::outer_of(s.object);
@@ -1033,7 +1033,7 @@ void describe_inner(size_t removal, float range) {
     if (!pieces) {
         int elsewhere = 0;
         for (const Seen& s : g_store) {
-            if (s.slot < 0 || s.name || s.mesh != mesh || elsewhere >= 3 || !ue::alive(s.object, s.slot)) continue;
+            if (s.slot < 0 || s.name || s.mesh != mesh || elsewhere >= 3 || !there(s)) continue;
             const float* t = reinterpret_cast<const float*>(s.object + off::kUeComponentToWorld + off::kUeTranslation);
             const float at[3] = {t[0] / 100.0f, -t[1] / 100.0f, t[2] / 100.0f};
             const uintptr_t owner = ue::outer_of(s.object);
@@ -1055,7 +1055,7 @@ void describe_inner(size_t removal, float range) {
     int told_copies = 0, asked = 0;
     for (const Seen& s : g_store) {
         if (s.slot < 0 || g_slots[static_cast<size_t>(s.slot)].kind != kCopies || told_copies >= 4 || asked >= 4000 ||
-            g_copies_broken || !ue::alive(s.object, s.slot) || !copies_known(s.object))
+            g_copies_broken || !there(s) || !copies_known(s.object))
             continue;
         ++asked;
         NearCall q;
