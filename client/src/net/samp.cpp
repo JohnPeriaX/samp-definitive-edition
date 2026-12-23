@@ -259,6 +259,24 @@ bool read_bullet_sync(BitStream& in, uint16_t& player, BulletSync& s) {
     return in.read_u8(s.weapon);
 }
 
+// PlayerUnoccupiedSync::write and PlayerTrailerSync::write (open.mp Shared/NetCode/vehicle.hpp).
+bool read_empty_sync(BitStream& in, uint16_t& player, EmptySync& s) {
+    if (!in.skip_bits(8) || !in.read_u16(player) || !in.read_u16(s.vehicle) || !in.read_u8(s.seat)) return false;
+    for (float* v : {&s.right[0], &s.right[1], &s.right[2], &s.front[0], &s.front[1], &s.front[2], &s.x, &s.y, &s.z, &s.vx,
+                     &s.vy, &s.vz, &s.tx, &s.ty, &s.tz, &s.health}) {
+        if (!in.read_float(*v)) return false;
+    }
+    return true;
+}
+
+bool read_trailer_sync(BitStream& in, uint16_t& player, TrailerSync& s) {
+    if (!in.skip_bits(8) || !in.read_u16(player) || !in.read_u16(s.vehicle)) return false;
+    for (float* v : {&s.x, &s.y, &s.z, &s.qw, &s.qx, &s.qy, &s.qz, &s.vx, &s.vy, &s.vz, &s.tx, &s.ty, &s.tz}) {
+        if (!in.read_float(*v)) return false;
+    }
+    return true;
+}
+
 uint8_t percent(float v) { return static_cast<uint8_t>(std::clamp(v, 0.0f, 255.0f)); }
 
 uint8_t weapon_byte(const LocalState& local) {
@@ -330,6 +348,25 @@ BitStream car_packet(const LocalState& local) {
     s.write_u8(c.gear_up ? 1 : 0);
     s.write_u16(c.trailer);
     s.write_u32(c.special);
+    return s;
+}
+
+BitStream trailer_packet(const TrailerSync& t) {
+    BitStream s;
+    s.write_u8(id::kTrailerSync);
+    s.write_u16(t.vehicle);
+    for (float v : {t.x, t.y, t.z, t.qw, t.qx, t.qy, t.qz, t.vx, t.vy, t.vz, t.tx, t.ty, t.tz}) s.write_float(v);
+    return s;
+}
+
+BitStream empty_packet(const EmptySync& e) {
+    BitStream s;
+    s.write_u8(id::kUnoccupiedSync);
+    s.write_u16(e.vehicle);
+    s.write_u8(e.seat);
+    for (float v : {e.right[0], e.right[1], e.right[2], e.front[0], e.front[1], e.front[2], e.x, e.y, e.z, e.vx, e.vy, e.vz,
+                    e.tx, e.ty, e.tz, e.health})
+        s.write_float(v);
     return s;
 }
 
@@ -639,6 +676,11 @@ void Session::send_shot(const BulletSync& shot) {
     shot_out_.push_back(bullet_packet(shot));
 }
 
+void Session::send_empty(const EmptySync& vehicle) {
+    std::lock_guard<std::mutex> lock(mu_);
+    empty_out_.push_back(empty_packet(vehicle));
+}
+
 void Session::send_weapons(const WeaponSlot (&slots)[13], uint32_t changed, int player, int actor) {
     BitStream bs;
     bs.write_u8(kWeaponsUpdate);
@@ -866,8 +908,7 @@ void Session::run() {
                  info.weapon_rate);
             phase = Phase::InGame;
             restarting = false;
-            players.clear();
-            {
+            {  // the others may have come before this: forget() has emptied the list
                 PlayerRow me;
                 me.id = my_id;
                 me.name = cfg_.name;
@@ -1312,6 +1353,16 @@ void Session::run() {
                 on_sync(pid, GameEvent::Kind::PlayerRide, p.data.data() + skip, p.data.size() - skip,
                         [](BitStream& in, uint16_t& from, GameEvent& e) { return read_passenger_sync(in, from, e.ride); });
                 break;
+            case id::kUnoccupiedSync:
+                on_sync(pid, GameEvent::Kind::VehicleEmpty, p.data.data() + skip, p.data.size() - skip,
+                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_empty_sync(in, from, e.empty); },
+                        false);
+                break;
+            case id::kTrailerSync:
+                on_sync(pid, GameEvent::Kind::VehicleTowed, p.data.data() + skip, p.data.size() - skip,
+                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_trailer_sync(in, from, e.towed); },
+                        false);
+                break;
             case id::kAimSync:
                 on_sync(pid, GameEvent::Kind::PlayerAim, p.data.data() + skip, p.data.size() - skip,
                         [](BitStream& in, uint16_t& from, GameEvent& e) { return read_aim_sync(in, from, e.aim); }, false);
@@ -1352,7 +1403,7 @@ void Session::run() {
         std::vector<std::string> outgoing;
         std::vector<DialogResponse> responses;
         std::vector<Rpc> rpcs;
-        std::vector<BitStream> out_packets, shots;
+        std::vector<BitStream> out_packets, shots, empties;
         {
             std::lock_guard<std::mutex> lock(mu_);
             spawned = spawned_;
@@ -1364,6 +1415,7 @@ void Session::run() {
             if (std::exchange(force_class_, false)) force_class = true;
             out_packets.swap(packet_out_);
             shots.swap(shot_out_);
+            empties.swap(empty_out_);
             have_local = have_local_;
             local_at = local_at_;
             local = local_;
@@ -1433,9 +1485,8 @@ void Session::run() {
             }
         }
         // A spectator tells where its camera is: the server streams the world around it.
-        if (!(phase == Phase::Spawned || (spectating && phase != Phase::Over)) || !have_local ||
-            now - local_at >= kPausedAfterMs)
-            continue;
+        const bool paused = now > local_at && now - local_at >= kPausedAfterMs;  // the game may have set it after `now`
+        if (!(phase == Phase::Spawned || (spectating && phase != Phase::Over)) || !have_local || paused) continue;
         const bool drives = !spectating && local.vehicle >= 0 && local.seat == 0;
         bool told = false;
         if ((now >= next_sync || (local.vehicle < 0 && other_keys(local, last_sent))) &&
@@ -1455,6 +1506,17 @@ void Session::run() {
             ++figures.out[packet.data()[0]];
             rak.send(packet, Reliability::UnreliableSequenced, 1);
             if (packet.data()[0] == id::kPlayerSync) aim_told_at = now;
+            // Right after the driver's own packet with its number: the server believes no other.
+            if (drives && local.car.trailer && local.trailer.vehicle == local.car.trailer) {
+                ++figures.out[id::kTrailerSync];
+                rak.send(trailer_packet(local.trailer), Reliability::UnreliableSequenced, 1);
+            }
+        }
+        if (!spectating) {
+            for (const BitStream& b : empties) {
+                ++figures.out[id::kUnoccupiedSync];
+                rak.send(b, Reliability::UnreliableSequenced, 1);
+            }
         }
         const uint64_t wait = aim_wait(local, spectating, server);
         if (!local.has_aim || (drives && wait == 0 ? !told : now - aim_looked_at <= wait)) continue;

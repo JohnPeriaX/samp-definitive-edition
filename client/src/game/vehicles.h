@@ -20,6 +20,12 @@ bool on_rpc(uint8_t id, net::BitStream in);  // false: not one of ours
 // Another player drives it, once per packet. They stop when the vehicle has nobody at the wheel any more.
 void driven(const net::CarSync& s, uint64_t received_us);
 void undriven(int id);
+// Nobody drives it, another player tells where it is; and the trailer behind the vehicle `cab` of the player who tells.
+void empty_at(const net::EmptySync& s, uint64_t received_us);
+void trailer_at(int cab, const net::TrailerSync& s);
+// The other way round: the empty ones that roll near our player and nearer to nobody else (`others`: where they are).
+// Every frame while it plays, after update().
+void tell(const std::vector<ped::Vec3>& others, net::Session& server);
 // It goes along its driver's way at the speed update() gave it for this frame: the game's own physics must leave that be.
 bool gliding(uintptr_t vehicle);
 

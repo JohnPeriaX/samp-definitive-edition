@@ -9,6 +9,7 @@
 
 #include "game/acting.h"
 #include "game/actors.h"
+#include "game/adrift.h"
 #include "game/car.h"
 #include "game/damage.h"
 #include "game/memory.h"
@@ -607,8 +608,11 @@ void fill(net::LocalState& s) {
     s.car.car_health = car::health(c);
     s.car.siren = car::siren(c);
     s.car.gear_up = car::gear_up(c);
-    const int trailer = vehicles::id_of(car::trailer(c));
-    s.car.trailer = trailer > 0 ? static_cast<uint16_t>(trailer) : 0;
+    const uintptr_t pulled = car::trailer(c);
+    const int trailer = vehicles::id_of(pulled);
+    if (trailer <= 0) return;
+    adrift::write({car::position(pulled), car::rotation(pulled), car::speed(pulled), car::turn_speed(pulled)}, s.trailer);
+    s.car.trailer = s.trailer.vehicle = static_cast<uint16_t>(trailer);
 }
 
 }  // namespace sampde::localplayer

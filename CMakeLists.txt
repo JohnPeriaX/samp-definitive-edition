@@ -106,6 +106,7 @@ add_library(samp_client SHARED
   client/src/game/socialclub.cpp
   client/src/game/enginesound.cpp
   client/src/game/firstperson.cpp
+  client/src/game/adrift.cpp
   client/src/game/follow.cpp
   client/src/game/limits.cpp
   client/src/game/localplayer.cpp

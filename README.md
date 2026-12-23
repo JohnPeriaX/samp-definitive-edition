@@ -119,7 +119,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | Part | Done |
 | --- | --- |
 | Connection | `█████████░` 6 / 7 |
-| Sync | `████████░░` 11 / 13 |
+| Sync | `██████████` 13 / 13 |
 | Players | `████████░░` 21 / 25 |
 | Vehicles | `████████░░` 9 / 12 |
 | Objects and the world | `████████░░` 16 / 20 |
@@ -128,7 +128,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | Server settings | `█████░░░░░` 5 / 10 |
 | Keys and client commands | `███████░░░` 4 / 6 |
 | The game | `███████░░░` 5 / 7 |
-| **All** | **93 / 117** |
+| **All** | **95 / 117** |
 
 <details>
 <summary><b>Connection</b> (6 of 7)</summary>
@@ -144,7 +144,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Sync</b> (11 of 13)</summary>
+<summary><b>Sync</b> (13 of 13)</summary>
 
 - [x] On foot
 - [x] Driver
@@ -157,8 +157,8 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Damage given and taken: `OnPlayerGiveDamage`, `OnPlayerTakeDamage`
 - [x] Aim: where the camera looks and the weapon aims (`GetPlayerCameraPos`, `GetPlayerCameraFrontVector`, ...)
 - [x] Bullets: `OnPlayerWeaponShot` and lag compensation shooting
-- [ ] Unoccupied vehicles
-- [ ] Trailers
+- [x] Unoccupied vehicles
+- [x] Trailers
 
 </details>
 

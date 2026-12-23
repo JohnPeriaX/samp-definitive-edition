@@ -245,6 +245,17 @@ float depth(uintptr_t car) {
     return box ? std::max(0.0f, -box[2]) : 0.5f;
 }
 
+int wheels_down(uintptr_t car) {
+    switch (kind(car)) {
+    case Kind::Automobile: case Kind::MonsterTruck: case Kind::Quad: case Kind::Heli: case Kind::Plane: case Kind::Trailer:
+        return field<uint8_t>(car, off::kCarWheelsDown);
+    case Kind::Bike: case Kind::Bmx:
+        return field<uint8_t>(car, off::kBikeWheelsDown);
+    default:
+        return 0;
+    }
+}
+
 void freeze(uintptr_t car) { flags(car) |= off::kEntityWaitsForGround; }
 
 void unfreeze(uintptr_t car) {

@@ -3,6 +3,14 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.86](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.86) - 2026-12-23
+
+- **A car that rolled away stays where it stopped.** When a driver jumps out and the car rolls on, down a hill or into a wall, or somebody pushes a parked one, the server now hears where it goes, from the player nearest to it, as in SA-MP. It used to believe that the car still stood where the driver left it, and put it back there as soon as you got in.
+- **You see the cars others push and leave rolling** move the way they move for them, instead of standing still.
+- **Trailers** are told to the server and to the others while you pull them, and a trailer somebody else pulls goes where theirs goes. One that got lost on the way is hitched again.
+- A vehicle that falls through a hole in the ground here is no longer reported from down there.
+- **Your own movement reaches the others evenly.** Now and then a packet with your place left late, because the client took a fresh one for an old one.
+
 ## [0.85](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.85) - 2026-12-23
 
 - **The client speaks your game's language.** Everything it writes is now in English, Russian and Ukrainian: the menus on F1, F2 and F3, the list of players, the panel on F5, the chat's own lines, the class selection and the crash reports. It takes the language the game is set to, and English where it has none for that. F3, Language, chooses another one.

@@ -68,6 +68,26 @@ struct PassengerSync {
     float x = 0, y = 0, z = 0;
 };
 
+// A vehicle nobody drives, as one player has it: the one nearest to it, or the first passenger in it (packet 209).
+struct EmptySync {
+    uint16_t vehicle = 0;
+    uint8_t seat = 0;                         // where that player sits in it, 0 = not inside
+    float right[3] = {1, 0, 0}, front[3] = {0, 1, 0};
+    float x = 0, y = 0, z = 0;
+    float vx = 0, vy = 0, vz = 0;             // game units per frame (1/50 s)
+    float tx = 0, ty = 0, tz = 0;             // how it turns, radians per frame
+    float health = 1000;
+};
+
+// A trailer, as the player who pulls it has it (packet 210).
+struct TrailerSync {
+    uint16_t vehicle = 0;                     // 0 = none
+    float x = 0, y = 0, z = 0;
+    float qw = 1, qx = 0, qy = 0, qz = 0;     // conjugated like in FootSync
+    float vx = 0, vy = 0, vz = 0;
+    float tx = 0, ty = 0, tz = 0;
+};
+
 // Where a player's camera is and looks, and how its weapon aims (packet 203). The numbers are the ones samp.dll sends.
 struct AimSync {
     uint8_t camera_mode = 4;           // SA's eCamMode: 4 behind the player, 53 aiming, 7 sniper scope
@@ -147,6 +167,8 @@ struct GameEvent {
         PlayerSync,    // i[0] = id, foot
         PlayerDrive,   // i[0] = id, car
         PlayerRide,    // i[0] = id, ride
+        VehicleEmpty,  // i[0] = the player who tells, empty
+        VehicleTowed,  // i[0] = the player who pulls it, towed
         PlayerAim,     // i[0] = id, aim
         PlayerShot,    // i[0] = id, shot
         PlayerSkin,    // i[0] = id, i[1] = skin
@@ -164,11 +186,13 @@ struct GameEvent {
     FootSync foot;
     CarSync car;
     PassengerSync ride;
+    EmptySync empty;
+    TrailerSync towed;
     AimSync aim;
     BulletSync shot;
     ServerInfo server;
     BitStream data;
-    uint64_t time_us = 0;  // PlayerSync, PlayerDrive and PlayerRide: when the packet came, see net/clock.h
+    uint64_t time_us = 0;  // of a sync packet: when it came, see net/clock.h
 };
 
 // Local player, for our sync. Written by the game thread.
@@ -191,6 +215,7 @@ struct LocalState {
     uint8_t seat = 0;            // 0 = it drives
     bool drive_by = false;
     CarSync car;                 // while it drives: rotation, position, speed, car_health, siren, gear, trailer
+    TrailerSync trailer;         // and the one with car.trailer
 };
 
 // Everybody on the server, for the score board and the kill list.
@@ -264,6 +289,7 @@ public:
     // The slots that changed since the last time (bit n: slot n), and the player and the actor we aim at, 0xFFFF: none.
     void send_weapons(const WeaponSlot (&slots)[13], uint32_t changed, int player, int actor);
     void send_shot(const BulletSync& shot);  // before the damage it does: the server checks one against the other
+    void send_empty(const EmptySync& vehicle);  // where a vehicle nobody drives is, see game/adrift.h
     void send_interior(int interior);       // the player went through an entrance by itself
     void send_pickup(int pickup);           // it picked up one of the server's pickups
     void send_textdraw_click(int textdraw); // 0xFFFF: the selection was cancelled
@@ -310,6 +336,7 @@ private:
     std::vector<Rpc> rpc_out_;
     std::vector<BitStream> packet_out_;
     std::vector<BitStream> shot_out_;
+    std::vector<BitStream> empty_out_;
     std::vector<PlayerRow> rows_;  // the network thread's list of players, copied for players()
     bool died_ = false;    // the game thread reported our death
     bool respawn_ = false;  // and that the game has put us back

@@ -950,6 +950,12 @@ void apply(const net::GameEvent& e) {
             hand_sync(*r);
         }
         break;
+    case K::VehicleEmpty:
+        vehicles::empty_at(e.empty, e.time_us);
+        break;
+    case K::VehicleTowed:
+        if (Remote* r = streamed(e.i[0]); r && r->from == Remote::From::Wheel) vehicles::trailer_at(r->car.vehicle, e.towed);
+        break;
     case K::PlayerSkin: {
         auto it = g_remotes.find(e.i[0]);
         if (it != g_remotes.end() && it->second.skin != e.i[1]) {
@@ -1176,6 +1182,16 @@ void classic_view() {
     if (first) SLOG("view: depth of field, motion blur and the far roads' headlights off: %s", ok ? "done" : "not done");
 }
 
+// Where the vehicles are that roll with nobody at the wheel, when our player is the one to tell.
+void tell_of_vehicles() {
+    const uintptr_t me = ped::local();
+    if (g_spawn != SpawnState::Done || !me || ped::dying(me) || camera::spectating()) return;
+    std::vector<ped::Vec3> others;
+    for (const auto& [id, r] : g_remotes)
+        if (r.streamed) others.push_back({r.sync.x, r.sync.y, r.sync.z});
+    vehicles::tell(others, *g_session);
+}
+
 void script_tick() {
     static bool mended = false;
     if (!mended) mended = modeltable::mend();  // before the first object
@@ -1220,7 +1236,13 @@ void script_tick() {
         sacamera::update();
     }
     { perf::Scope t(Part::Orders); orders::run(g_spawn == SpawnState::Done); }
-    { perf::Scope t(Part::Local); if (g_session) localplayer::update(g_spawn == SpawnState::Done, *g_session); }
+    {
+        perf::Scope t(Part::Local);
+        if (g_session) {
+            localplayer::update(g_spawn == SpawnState::Done, *g_session);
+            tell_of_vehicles();
+        }
+    }
 }
 
 // The class selection asks, the server answers with events.
