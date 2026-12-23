@@ -3,6 +3,10 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.84](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.84) - 2026-12-23
+
+- **One look everywhere.** Under the logo of GTA San Andreas - The Definitive Edition hangs a plate "SA-MP" in the same black, white and gold: on the loading screen, in the setup and at the top of the project's page. The bar of the loading screen is golden too.
+
 ## [0.83](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.83) - 2026-12-23
 
 - **Quick from side to side while aiming.** Walking with an aimed gun took a third of a second to get going, and as long again to turn round. SA-MP changes the original here, and now the client does the same: full speed after eight frames, whatever the frame rate, so weaving between two shots works as players know it, the crouch trick included.

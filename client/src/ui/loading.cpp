@@ -40,7 +40,10 @@ constexpr double kPictureTime = 7.0, kPictureFade = 1.2;
 
 // The whole logo of the game with its plate "The Definitive Edition", and where it lies in its texture.
 constexpr const char* kLogo = "SanAndreas/UI/Materials/T_UI_Logo_SA_TDE_BC";
-constexpr float kLogoX0 = 50 / 1024.0f, kLogoY0 = 3 / 1024.0f, kLogoX1 = 975 / 1024.0f, kLogoY1 = 968 / 1024.0f;
+constexpr float kLogoX0 = 50 / 1024.0f, kLogoY0 = 3 / 1024.0f, kLogoX1 = 975 / 1024.0f;
+// Our plate "SA-MP" goes on below that one. It is drawn in the pixels of the same texture.
+constexpr float kPlateX0 = 165 / 1024.0f, kPlateY0 = 965 / 1024.0f, kPlateX1 = 883 / 1024.0f, kPlateY1 = 1117 / 1024.0f;
+constexpr float kLogoY1 = 1113 / 1024.0f;  // where the plate ends
 
 // Render thread state.
 struct Picture {
@@ -49,7 +52,7 @@ struct Picture {
     int number = 0;
 };
 Picture g_now, g_before;
-overlay::Texture g_logo;
+overlay::Texture g_logo, g_plate;
 constexpr int kMakers = 4;
 overlay::Texture g_makers[kMakers];  // the row of logos: Unreal Engine, NVIDIA, open.mp, null/code
 int g_seen = kOff;                 // the stage of the last frame
@@ -124,6 +127,7 @@ void load(double now) {
     g_now.texture = load_background(g_now.number);
     g_now.shown_at = now;
     g_logo = load_picture(kLogo);
+    g_plate = overlay::load_texture(IDR_PLATE);
     g_makers[0] = overlay::load_texture(IDR_UNREAL);
     g_makers[1] = overlay::load_texture(IDR_NVIDIA);
     g_makers[2] = overlay::load_texture(IDR_OPENMP);
@@ -133,7 +137,7 @@ void load(double now) {
 }
 
 void unload() {
-    for (overlay::Texture* t : {&g_now.texture, &g_before.texture, &g_logo}) overlay::free_texture(*t);
+    for (overlay::Texture* t : {&g_now.texture, &g_before.texture, &g_logo, &g_plate}) overlay::free_texture(*t);
     for (overlay::Texture& t : g_makers) overlay::free_texture(t);
 }
 
@@ -177,17 +181,21 @@ void draw_front(const overlay::Frame& f, float alpha) {
     f.draw->AddRectFilledMultiColor(ImVec2(0, f.height * 0.6f), ImVec2(f.width, f.height), none, none, dark, dark);
 
     if (g_logo.view) {
-        const float side = std::min(540 * s, f.width * 0.7f);
+        const float side = std::min(520 * s, f.width * 0.7f);
         const ImVec2 a(std::round(f.width * 0.5f - (kLogoX0 + kLogoX1) / 2 * side),
                        std::round(f.height * 0.455f - (kLogoY0 + kLogoY1) / 2 * side));
         f.draw->AddImage(id_of(g_logo), a, ImVec2(a.x + side, a.y + side), ImVec2(0, 0), ImVec2(1, 1), white);
+        if (g_plate.view) f.draw->AddImage(id_of(g_plate), ImVec2(a.x + kPlateX0 * side, a.y + kPlateY0 * side),
+                                           ImVec2(a.x + kPlateX1 * side, a.y + kPlateY1 * side), ImVec2(0, 0), ImVec2(1, 1), white);
     }
 
     const float edge = std::round(std::max(f.width * 0.05f, 24 * s)), middle = std::round(f.height - 84 * s);
     const float bar_w = std::round(std::min(300 * s, f.width * 0.25f)), bar_h = std::max(4.0f, std::round(7 * s));
     const ImVec2 bar(edge, std::round(middle - bar_h / 2));
-    f.draw->AddRectFilled(bar, ImVec2(bar.x + bar_w, bar.y + bar_h), theme::fade(IM_COL32(120, 120, 120, 200), alpha));
-    f.draw->AddRectFilled(bar, ImVec2(bar.x + std::round(bar_w * g_progress), bar.y + bar_h), white);
+    f.draw->AddRectFilled(bar, ImVec2(bar.x + bar_w, bar.y + bar_h), theme::fade(IM_COL32(120, 120, 120, 130), alpha));
+    // In the gold of the plates.
+    const ImU32 gold = theme::fade(IM_COL32(184, 150, 90, 255), alpha), bright = theme::fade(IM_COL32(240, 226, 174, 255), alpha);
+    f.draw->AddRectFilledMultiColor(bar, ImVec2(bar.x + std::round(bar_w * g_progress), bar.y + bar_h), gold, bright, bright, gold);
 
     // Heights that make them look equally heavy; null/code smaller, close beside open.mp.
     constexpr float kHeights[kMakers] = {66, 46, 70, 38}, kGaps[kMakers] = {0, 52, 52, 26};

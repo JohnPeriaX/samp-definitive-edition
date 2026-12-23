@@ -8,6 +8,7 @@
 ;   CLIENT_SHA256   its SHA-256 in lower case
 ;   CLIENT_SIZE     its size in bytes
 ;   OUTFILE         the setup to write
+;   ART             the folder with the pictures of its pages
 ;   LAUNCHER_SETUP  the open.mp launcher's own setup (optional)
 ;   SIGN_COMMAND    signs the setup and its uninstaller, "%1" is the file (optional)
 ;   TEST            a build for automated tests: no administrator rights, HKCU instead of HKLM
@@ -69,6 +70,14 @@ Var LauncherExe  ; the open.mp launcher once it is installed, "" while it is not
 
 ; ---------------------------------------------------------------------------------------------------------------
 ; Pages
+
+; The pictures: page.png and head.png beside this file, turned into bitmaps by build.ps1.
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${ART}\page-100.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "${ART}\head-100.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "${ART}\head-100.bmp"
+!define MUI_CUSTOMFUNCTION_GUIINIT PickPictures
 
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "$(welcomeTitle)"
@@ -491,6 +500,29 @@ SectionEnd
 !endif
 
 ; The launcher from an earlier install counts too; without one there is nothing to start.
+; Windows stretches a picture without smoothing it: a display with a larger scale gets larger pictures.
+!macro PICTURES PERCENT
+  File "/oname=$PLUGINSDIR\modern-wizard.bmp" "${ART}\page-${PERCENT}.bmp"
+  File "/oname=$PLUGINSDIR\modern-header.bmp" "${ART}\head-${PERCENT}.bmp"
+  SetBrandingImage /IMGID=1046 /RESIZETOFIT "$PLUGINSDIR\modern-header.bmp"
+!macroend
+Function PickPictures
+  Push $0
+  Push $1
+  System::Call 'user32::GetDC(p 0) p .r0'
+  System::Call 'gdi32::GetDeviceCaps(p r0, i 88) i .r1'
+  System::Call 'user32::ReleaseDC(p 0, p r0)'
+  ${If} $1 >= 168
+    !insertmacro PICTURES 200
+  ${ElseIf} $1 >= 132
+    !insertmacro PICTURES 150
+  ${ElseIf} $1 >= 108
+    !insertmacro PICTURES 125
+  ${EndIf}
+  Pop $1
+  Pop $0
+FunctionEnd
+
 Function FinishShow
   ${If} $LauncherExe == ""
     ReadRegStr $1 HKLM "${LAUNCHER_KEY}" ""

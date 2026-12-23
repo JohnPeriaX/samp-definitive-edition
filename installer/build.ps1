@@ -32,8 +32,30 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $name = if ($Test) { "samp-de-$version-test-setup.exe" } else { "samp-de-$version-setup.exe" }
 $out = Join-Path $outDir $name
 
+# The pictures of its pages, in the sizes Windows shows them at on displays of 100, 125, 150 and 200 %.
+Add-Type -AssemblyName System.Drawing
+$art = Join-Path $outDir 'art'
+New-Item -ItemType Directory -Force -Path $art | Out-Null
+foreach ($picture in @(@('page', 164, 314), @('head', 150, 57))) {
+    $from = [System.Drawing.Image]::FromFile((Join-Path $PSScriptRoot ($picture[0] + '.png')))
+    foreach ($percent in 100, 125, 150, 200) {
+        $w = [int][Math]::Round($picture[1] * $percent / 100); $h = [int][Math]::Round($picture[2] * $percent / 100)
+        $to = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $g = [System.Drawing.Graphics]::FromImage($to)
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $edges = New-Object System.Drawing.Imaging.ImageAttributes
+        $edges.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)
+        $g.DrawImage($from, (New-Object System.Drawing.Rectangle(0, 0, $w, $h)), 0, 0, $from.Width, $from.Height,
+            [System.Drawing.GraphicsUnit]::Pixel, $edges)
+        $to.Save((Join-Path $art ('{0}-{1}.bmp' -f $picture[0], $percent)), [System.Drawing.Imaging.ImageFormat]::Bmp)
+        $g.Dispose(); $to.Dispose(); $edges.Dispose()
+    }
+    $from.Dispose()
+}
+
 $arguments = @('/V2', '/INPUTCHARSET', 'UTF8', "/DVERSION=$version", "/DCLIENT_DLL=$dll", "/DCLIENT_SHA256=$sha",
-    "/DCLIENT_SIZE=$size", "/DOUTFILE=$out")
+    "/DCLIENT_SIZE=$size", "/DOUTFILE=$out", "/DART=$art")
 if ($Launcher) {
     if (-not (Test-Path -LiteralPath $Launcher)) { throw "no launcher setup at $Launcher" }
     $arguments += "/DLAUNCHER_SETUP=$((Resolve-Path -LiteralPath $Launcher).Path)"
