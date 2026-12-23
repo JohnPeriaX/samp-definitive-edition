@@ -8,6 +8,7 @@
 #include "debuglog.h"
 #include "game/car.h"
 #include "game/driveby.h"
+#include "game/gunvoice.h"
 #include "game/memory.h"
 #include "game/objects.h"
 #include "game/offsets.h"
@@ -17,6 +18,7 @@
 #include "game/vehicles.h"
 #include "hooks.h"
 #include "log.h"
+#include "net/clock.h"
 
 namespace sampde::shots {
 namespace {
@@ -27,6 +29,7 @@ constexpr size_t kMost = 64;          // of our own that wait for the network
 constexpr float kNearUs = 15.0f;      // a line of ours that begins farther from the player is none
 constexpr float kFaster = 50.0f;      // samp.dll 0xa0bb0: the sniper's bullet is there at once
 constexpr float kSniperReach = 400.0f;  // ... at any frame rate: the rifle's range is 300 m
+constexpr int kMinigun = 38;          // one sound that goes on while it fires, not one for every bullet
 
 bool g_ready = false;
 Lag g_lag = Lag::kOff;
@@ -49,10 +52,12 @@ using SniperFn = bool(__fastcall*)(uintptr_t weapon, uintptr_t by);
 using PhotographFn = bool(__fastcall*)(uintptr_t weapon, uintptr_t by, const Vec3* origin);
 using LineFn = bool(__fastcall*)(Vec3* start, Vec3* end, Vec3* hit, uintptr_t* what, uint64_t, uint64_t, uint64_t, uint64_t,
                                  uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+using GunSoundFn = void(__fastcall*)(uintptr_t sounds, int32_t weapon, uintptr_t by, int32_t event);
 InstantFn o_instant = nullptr;
 SniperFn o_sniper = nullptr;
 PhotographFn o_photograph = nullptr;
 LineFn o_line = nullptr;
+GunSoundFn o_gun_sound = nullptr;
 
 Frame frame_of(uintptr_t entity) {
     if (const uintptr_t m = field<uintptr_t>(entity, off::kEntityMatrix))
@@ -205,6 +210,22 @@ bool __fastcall hk_photograph(uintptr_t weapon, uintptr_t by, const Vec3* origin
 
 // --- another player's ----------------------------------------------------------------------------
 
+double now_ms() { return static_cast<double>(net::now_us()) / 1000.0; }
+
+void sound_of(uintptr_t ped, int weapon) {
+    const uintptr_t sounds = ped + off::kPedGunSounds;
+    if (field<uint8_t>(sounds, off::kGunSoundsReady)) o_gun_sound(sounds, weapon, ped, off::kEventGunFires);
+}
+
+// The gun in somebody's hands. Another player's is silent if the bullet is to be heard, see gunvoice.h.
+void __fastcall hk_gun_sound(uintptr_t sounds, int32_t weapon, uintptr_t by, int32_t event) {
+    if (event == off::kEventGunFires && g_lag != Lag::kOff && has_bullets(weapon) && weapon != kMinigun) {
+        gunvoice::Gun* const gun = remote::gun(by);
+        if (gun && gunvoice::by_keys(*gun, weapon, weapon != kSniper, now_ms()) == gunvoice::Own::Silent) return;
+    }
+    o_gun_sound(sounds, weapon, by, event);
+}
+
 Vec3 right_hand(uintptr_t ped, const Vec3* offset) {
     using BoneFn = Vec3*(__fastcall*)(uintptr_t ped, Vec3* out, const Vec3* offset, int32_t bone);
     Vec3 p;
@@ -228,10 +249,8 @@ void fire(uintptr_t ped, void*) {
     origin.z += offset.z + 0.15f;
     if (const uintptr_t data = field<uintptr_t>(ped, off::kPedPlayerData)) field<float>(data, off::kPlayerDataFired) = 0;
     o_instant(weapon, ped, &origin, &muzzle, 0, nullptr, nullptr, false, true, false);
-    // On foot and out of a window the gun in its hand fires by the player's keys, with the sound. Else nothing does.
-    const uintptr_t sounds = ped + off::kPedGunSounds;
-    if (ped::vehicle(ped) && !driveby::leans(ped) && field<uint8_t>(sounds, off::kGunSoundsReady))
-        mem::fn<void(__fastcall*)(uintptr_t, int32_t, uintptr_t, int32_t)>(off::kFnGunSound)(sounds, type, ped, off::kEventGunFires);
+    // A minigun on foot or out of a window is heard by the player's keys.
+    if (type != kMinigun || (ped::vehicle(ped) && !driveby::leans(ped))) sound_of(ped, type);
 }
 
 template <typename Fn>
@@ -247,7 +266,7 @@ bool install() {
     g_ready = hooks::check("CWorld::ProcessLineOfSight", &mem::at<uint8_t>(off::kFnProcessLineOfSight), off::kSigProcessLineOfSight) &&
               hooks::check("CBulletInfo::Update", &mem::at<uint8_t>(off::kFnUpdateBullets), off::kSigUpdateBullets) &&
               hooks::check("CPed::GetBonePosition", &mem::at<uint8_t>(off::kFnBonePosition), off::kSigBonePosition) &&
-              hooks::check("CAEWeaponAudioEntity::WeaponFire", &mem::at<uint8_t>(off::kFnGunSound), off::kSigGunSound) &&
+              hook("CAEWeaponAudioEntity::WeaponFire", off::kFnGunSound, off::kSigGunSound, &hk_gun_sound, o_gun_sound) &&
               hook("CWeapon::ProcessLineOfSight", off::kFnWeaponLine, off::kSigWeaponLine, &hk_line, o_line) &&
               hook("CWeapon::FireInstantHit", off::kFnFireInstantHit, off::kSigFireInstantHit, &hk_instant, o_instant) &&
               hook("CWeapon::FireSniper", off::kFnFireSniper, off::kSigFireSniper, &hk_sniper, o_sniper);
@@ -271,6 +290,23 @@ void reset() {
 void take(std::vector<BulletSync>& out) {
     out.clear();
     out.swap(g_ours);
+}
+
+double came(remote::Player* by, const BulletSync& shot, uint64_t received_us) {
+    const double now = static_cast<double>(received_us) / 1000.0;
+    gunvoice::Gun* const gun = remote::gun(remote::ped(by));
+    if (!gun || g_lag == Lag::kOff || !believable(shot)) return now;
+    const uintptr_t info = mem::g_base + off::kWeaponInfos + static_cast<uintptr_t>(shot.weapon) * off::kWeaponInfoSize;
+    const double cycle = (field<float>(info, off::kWeaponInfoLoopEnd) - field<float>(info, off::kWeaponInfoLoopStart)) * 1000.0;
+    gunvoice::by_bullet(*gun, now);
+    return gunvoice::due(*gun, shot.weapon, std::clamp(cycle, 10.0, 2000.0), now);
+}
+
+void listen(remote::Player* player) {
+    gunvoice::Gun* const gun = remote::gun(remote::ped(player));
+    if (!gun || !gunvoice::overdue(*gun, now_ms())) return;
+    const auto heard = [](uintptr_t ped, void* weapon) { sound_of(ped, *static_cast<const int*>(weapon)); };
+    remote::as_shooter(player, heard, &gun->held_type);
 }
 
 bool replay(remote::Player* by, const BulletSync& shot, uintptr_t target) {

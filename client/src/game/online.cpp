@@ -166,10 +166,11 @@ struct Remote {
     bool recreate = false;  // it lives again after a death: a fresh ped
 };
 
-// A bullet of another player's, until the scripts' turn. Late ones would be seen as shots nobody fires any more.
+// A bullet of another player's, until it is its turn. Late ones would be seen as shots nobody fires any more.
 struct Shot {
     int by = -1;
     ULONGLONG at = 0;
+    double due = 0;  // see shots::came
     net::BulletSync bullet;
 };
 constexpr ULONGLONG kShotKeptMs = 500;
@@ -410,7 +411,7 @@ void update_native_remotes(bool in_world) {
             r.native = remote::create(model, r.sync.x, r.sync.y, r.sync.z, r.sync.heading());
             if (!r.native) continue;
             hand_sync(r);
-            if (r.aimed) remote::aim(r.native, r.aim);
+            if (r.aimed) remote::aim(r.native, r.aim, net::now_us());
             for (int skill = 0; skill < static_cast<int>(r.skills.size()); ++skill)
                 remote::set_skill(r.native, skill, r.skills[skill]);
             created = true;
@@ -438,11 +439,19 @@ void replay_shots(bool in_world) {
     std::vector<Shot> shots;
     shots.swap(g_shots);
     if (!in_world || !g_session) return;
+    for (const auto& [id, r] : g_remotes)
+        if (r.native) shots::listen(r.native);
     const ULONGLONG now = GetTickCount64();
+    // In the frame nearest to its time.
+    const double turn = static_cast<double>(net::now_us()) / 1000.0 + std::clamp(mem::at<float>(off::kTimeStep), 0.0f, 2.0f) * 10.0;
     const int me = g_session->my_id();
     for (const Shot& s : shots) {
         const Remote* r = streamed(s.by);
         if (!r || !r->native || now - s.at > kShotKeptMs) continue;
+        if (s.due > turn) {
+            g_shots.push_back(s);
+            continue;
+        }
         using Bullet = net::BulletSync;
         uintptr_t target = 0;
         if (s.bullet.hit == Bullet::kPlayer) {
@@ -909,11 +918,12 @@ void apply(const net::GameEvent& e) {
         if (Remote* r = streamed(e.i[0])) {
             r->aim = e.aim;
             r->aimed = true;
-            if (r->native) remote::aim(r->native, e.aim);
+            if (r->native) remote::aim(r->native, e.aim, e.time_us);
         }
         break;
     case K::PlayerShot:
-        if (g_shots.size() < kMostShots) g_shots.push_back({e.i[0], GetTickCount64(), e.shot});
+        if (const Remote* r = streamed(e.i[0]); r && r->native && g_shots.size() < kMostShots)
+            g_shots.push_back({e.i[0], GetTickCount64(), shots::came(r->native, e.shot, e.time_us), e.shot});
         break;
     case K::PlayerRemove:
         worn::gone(e.i[0]);

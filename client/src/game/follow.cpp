@@ -40,6 +40,10 @@ constexpr float kFootLead = 12.5f;     // ticks its last packet carries it on
 constexpr float kStops = 9.0f;         // ticks in which most of its speed is gone once it lets go of the keys
 constexpr float kFaceOn = 5.0f, kFaceShare = 0.7f;  // ticks it goes on turning, and how much of that is believed
 constexpr float kFace = 0.35f;         // as kTurn
+constexpr float kLookSpring = 1.2f;    // how fast the aim gets to where the packets say, per tick
+constexpr float kLookShare = 0.8f;     // as kFaceShare
+constexpr float kLookBack = 2.5f;      // ticks in which it is back there when no other packet comes
+constexpr float kRound = 6.2831853f;
 
 float longest_lead(const Track& t) { return std::clamp(t.every * 1.5f, kShortestLead, kLongestLead); }
 
@@ -298,7 +302,6 @@ Walk walk(const Track& t, double time, bool stops, bool falling) {
 }
 
 float face(float now, const Track& t, double time, float ticks, bool aims) {
-    constexpr float kRound = 6.2831853f;
     const auto heading = [](const rot::Quat& q) {
         const Vec3 forward = rot::to_basis(q).forward;
         return std::atan2(-forward.x, forward.y);
@@ -311,6 +314,75 @@ float face(float now, const Track& t, double time, float ticks, bool aims) {
     }
     const float share = 1 - std::pow(1 - kFace, std::clamp(ticks, 0.0f, 5.0f));
     return std::remainder(now + std::remainder(to - now, kRound) * share, kRound);
+}
+
+void look(Gaze& g, const Look& l, double now, bool begins) {
+    if (begins || !g.any) {
+        g = {};
+        g.any = true;
+        g.last = g.now = l;
+        g.came = g.due = now;
+        return;
+    }
+    const float passed = static_cast<float>(std::clamp(now - g.came, 0.0, 1000.0));
+    // One that holds still says nothing for a while: the next packet comes as soon as it moves again.
+    const bool rested = passed > 2 * g.every + kLate;
+    if (!rested) g.every += (std::clamp(passed, 1.0f, 15.0f) - g.every) * 0.2f;
+    g.turning = {std::remainder(l.heading - g.last.heading, kRound) / g.every, (l.up - g.last.up) / g.every,
+                 (l.tilt - g.last.tilt) / g.every};
+    g.last = l;
+    g.came = now;
+    g.due += g.every;
+    const double late = now - g.due;
+    if (rested || std::fabs(late) > kMostLate) g.due = now;
+    else g.due += late * 0.1;
+}
+
+void gaze(Gaze& g, double time, float ticks) {
+    if (!g.any) return;
+    ticks = std::clamp(ticks, 0.0f, 5.0f);
+    // The turn goes on until the next packet. When that stays away the player holds still, where the last one said: an
+    // aim that does not change is not told for half a second.
+    const float since = static_cast<float>(std::clamp(time - g.due, 0.0, kSilent));
+    const float on = std::min(since, g.every) * kLookShare * std::clamp(1 - (since - g.every - kLate) / kLookBack, 0.0f, 1.0f);
+    const Look to = {g.last.heading + g.turning.x * on, g.last.up + g.turning.y * on, g.last.tilt + g.turning.z * on, {}};
+    Vec3 off = {std::remainder(g.now.heading - to.heading, kRound), g.now.up - to.up, g.now.tilt - to.tilt};
+    settle(off, g.speed, kLookSpring, ticks);
+    g.now.heading = std::remainder(to.heading + off.x, kRound);
+    g.now.up = std::clamp(to.up + off.y, -1.55f, 1.55f);
+    g.now.tilt = to.tilt + off.z;
+    const float share = 1 - std::pow(1 - kFace, ticks);
+    const Vec3 way = minus(g.last.from, g.now.from);
+    g.now.from = plus(g.now.from, {way.x * share, way.y * share, way.z * share});
+}
+
+namespace {
+
+rot::Basis basis_of(float heading, float up) {
+    const float s = std::sin(heading), c = std::cos(heading), su = std::sin(up), cu = std::cos(up);
+    return {{c, s, 0}, {-s * cu, c * cu, su}, {s * su, -c * su, cu}};
+}
+
+}  // namespace
+
+Look look_of(const Vec3& front, const Vec3& camera, float tilt, const Vec3& player) {
+    Look l;
+    l.heading = std::atan2(-front.x, front.y);
+    l.up = std::atan2(front.z, std::hypot(front.x, front.y));
+    l.tilt = tilt;
+    const rot::Basis b = basis_of(l.heading, l.up);
+    const Vec3 d = minus(camera, player);
+    const auto along = [&](const Vec3& a) { return d.x * a.x + d.y * a.y + d.z * a.z; };
+    l.from = {along(b.right), along(b.forward), along(b.up)};
+    return l;
+}
+
+void camera_of(const Look& l, const Vec3& player, Vec3& front, Vec3& camera) {
+    const rot::Basis b = basis_of(l.heading, l.up);
+    front = b.forward;
+    camera = {player.x + b.right.x * l.from.x + b.forward.x * l.from.y + b.up.x * l.from.z,
+              player.y + b.right.y * l.from.x + b.forward.y * l.from.y + b.up.y * l.from.z,
+              player.z + b.right.z * l.from.x + b.forward.z * l.from.y + b.up.z * l.from.z};
 }
 
 }  // namespace sampde::follow

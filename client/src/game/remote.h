@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "game/gunvoice.h"
 #include "game/poses.h"
 #include "net/samp.h"
 
@@ -36,10 +37,11 @@ void sync(Player* p, const net::PassengerSync& s, uint64_t received_us);  // it 
 void set_busy(Player* p, bool busy);  // a task of the game moves it (getting in or out): hands off
 bool busy(const Player* p);
 // How it aims (packet 203): its camera is in place of ours while the game controls it, and its skills with weapons.
-void aim(Player* p, const net::AimSync& a);
+void aim(Player* p, const net::AimSync& a, uint64_t received_us);
 void set_skill(Player* p, int skill, int level);  // WEAPONSKILL_*, 0..999
 void set_pose(Player* p, poses::Pose pose);
 bool plays(uintptr_t ped);  // it is the ped of one of these players
+gunvoice::Gun* gun(uintptr_t ped);  // when its shots are heard, null: it is not
 // Its owner has fired (shots.cpp): runs `fire` with its camera and its skills with weapons in place of ours. False:
 // there is no ped to fire with, or the game's code failed on it.
 bool as_shooter(Player* p, void (*fire)(uintptr_t ped, void* context), void* context);

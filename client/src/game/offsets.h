@@ -255,6 +255,8 @@ constexpr uintptr_t kLineDeadPeds = 0x522bcf7;
 constexpr uintptr_t kLineBikers = 0x523a39b;
 constexpr uintptr_t kLineTyres = 0x523a39a;
 constexpr uintptr_t kWeaponInfoMuzzle = 0x24;    // vec3, from the hand that holds it
+constexpr uintptr_t kWeaponInfoLoopStart = 0x40; // float, seconds: the part of its animation that goes on while it fires,
+constexpr uintptr_t kWeaponInfoLoopEnd = 0x44;   // one shot each time
 // CVector* CPed::GetBonePosition(ped, CVector& out, const CVector* offset, int bone): 0 0 0 without a body
 constexpr uintptr_t kFnBonePosition = 0x1226590;
 constexpr char kSigBonePosition[] = "48 89 5C 24 18 55 56 57 48 81 EC D0 00 00 00";

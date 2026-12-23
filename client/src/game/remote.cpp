@@ -93,6 +93,8 @@ struct Player {
     bool aimed = false;       // `aim` has come
     float skills[off::kWeaponSkillCount];
     poses::Pose pose = poses::Pose::none;
+    follow::Gaze gaze;        // `aim` made even, for as long as it aims
+    gunvoice::Gun gun;
     alignas(16) uint8_t data[off::kPlayerDataSize] = {};  // its CPlayerPedData, the ped points here
 };
 
@@ -107,6 +109,7 @@ constexpr float kSnapXY = 2.0f;           // beyond this it is put there instead
 constexpr float kSnapZ = 1.0f;
 constexpr float kFarAway = 30.0f;
 constexpr float kFalls = -0.03f;          // its owner has no ground under the feet: four ticks of falling
+constexpr float kCameraReach = 10.0f;     // a camera that follows its player is not farther off
 constexpr float kHealth = 1000.0f;
 constexpr float kPi = 3.14159265f;
 
@@ -230,7 +233,8 @@ struct View {
 };
 
 // samp.dll puts these in place whenever the game's code runs for another player: in its ProcessControl (0x9dca0), where
-// its gun fires (0x9e0c0) and for its bullets (0xaa340). shot: it is for one of those.
+// its gun fires (0x9e0c0) and for its bullets (0xaa340). shot: it is for one of those. Else the aim goes evenly from one
+// packet to the next, and with the player.
 void enter_view(View& v, const Player& p, float heading, bool shot = false) {
     v.cam = std::min<uint8_t>(at<uint8_t>(off::kCameraActiveCam), 2) * off::kCamSize;
     int16_t& mode = at<int16_t>(off::kCamMode + v.cam);
@@ -257,6 +261,7 @@ void enter_view(View& v, const Player& p, float heading, bool shot = false) {
     at<int16_t>(off::kCameraWeaponMode) = mode;
     front = {p.aim.fx, p.aim.fy, p.aim.fz};
     place = {p.aim.x, p.aim.y, p.aim.z};
+    if (!shot && p.gaze.any) follow::camera_of(p.gaze.now, ped::position(p.ped), front, place);
     // Its right is level, as samp.dll makes it (0xb0920).
     const float flat = std::sqrt(front.x * front.x + front.y * front.y);
     up = flat > 0.001f ? Vec3{-front.x * front.z / flat, -front.y * front.z / flat, flat} : Vec3{0, 0, 1};
@@ -330,7 +335,8 @@ void before_control(Player& p, uint64_t now) {
 
     if (p.on_foot) p.drive = p.walk;  // a jetpack flies by these
     else if (walked) p.drive = Input();
-    if (p.aimed) *reinterpret_cast<float*>(p.data + off::kPlayerDataLookPitch) = p.aim.pitch;
+    follow::gaze(p.gaze, static_cast<double>(now) / kTickUs, at<float>(off::kTimeStep));
+    if (p.aimed) *reinterpret_cast<float*>(p.data + off::kPlayerDataLookPitch) = p.gaze.any ? p.gaze.now.tilt : p.aim.pitch;
 
     // What hits it here is seen and told to the server, but its life is its owner's: samp.dll gives it as much.
     field<float>(p.ped, off::kPedHealth) = kHealth;
@@ -1299,11 +1305,20 @@ void set_busy(Player* p, bool busy) {
 
 bool busy(const Player* p) { return p && p->busy; }
 
-void aim(Player* p, const net::AimSync& a) {
+void aim(Player* p, const net::AimSync& a, uint64_t received_us) {
     if (!alive(p) || p->broken) return;
+    const bool begins = !p->aimed || p->aim.camera_mode == off::kCamModeFollowPed;
     p->aim = a;
     if (!(std::fabs(a.pitch) <= 100.0f)) p->aim.pitch = 0.0f;
     p->aimed = true;
+    const double now = static_cast<double>(received_us) / kTickUs;
+    const Vec3 at = !p->riding && p->track.any ? follow::walk(p->track, now, p->stops, false).position : ped::position(p->ped);
+    const follow::Look seen = follow::look_of({a.fx, a.fy, a.fz}, {a.x, a.y, a.z}, p->aim.pitch, at);
+    const float off = std::sqrt(seen.from.x * seen.from.x + seen.from.y * seen.from.y + seen.from.z * seen.from.z);
+    if (a.camera_mode != off::kCamModeFollowPed && off < kCameraReach && std::isfinite(seen.heading + seen.up))
+        follow::look(p->gaze, seen, now, begins);
+    else
+        p->gaze.any = false;
     if (p->riding && !p->out) return;  // its gun is put away
     // How its weapon is loaded (0x12080): it reloads when its owner does.
     const int slot = field<int8_t>(p->ped, off::kPedWeaponSlot);
@@ -1324,6 +1339,11 @@ void set_pose(Player* p, poses::Pose pose) {
 }
 
 bool plays(uintptr_t ped) { return ped && find(ped); }
+
+gunvoice::Gun* gun(uintptr_t ped) {
+    Player* p = ped ? find(ped) : nullptr;
+    return p ? &p->gun : nullptr;
+}
 
 namespace {
 

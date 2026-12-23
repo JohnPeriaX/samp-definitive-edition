@@ -3,6 +3,12 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.91](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.91) - 2026-12-24
+
+- **Other players' shots are heard when their bullets fly.** A gun sounded by its owner's keys while the bullet came in a packet of its own, so the two went apart, as in SA-MP. The bullet now brings its sound, flash and tracer together. A shot that has no bullet, such as a sniper's miss, is still heard.
+- **Even bursts.** Packets come up to 50 ms early or late, and automatic weapons of others stuttered with them. Their shots now go in the weapon's own rhythm: in our simulation they are half as far off the beat, 15 ms later on average.
+- **The aim of others is steady.** It came ten times a second and jumped every time. The gun and the body now turn evenly from one packet to the next, and stop exactly where the player holds still.
+
 ## [0.90](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.90) - 2026-12-23
 
 - **A helicopter falls silent with its rotor.** When its pilot got out, the rotor ran down and stopped, but the sound stayed in the air for good: the game leaves the sounds of a helicopter nobody flies as they were at that moment. San Andreas and SA-MP have the same fault. They now fade as the rotor slows and end with it.
