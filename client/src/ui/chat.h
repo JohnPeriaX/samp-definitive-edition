@@ -21,8 +21,7 @@ constexpr uint32_t kDebugColour = 0xA9C4E4;  // SA-MP's colour for client status
 
 // text is in the server code page (CP1251 for SA-MP) and may hold {RRGGBB} colour codes.
 void add(uint32_t rgb, const char* text);
-void add_debug(const char* fmt, ...);
-void say(const char* fmt, ...);  // a message of the client to the player, UTF-8
+void say(const std::string& text, uint32_t rgb = kDebugColour);  // the client itself to the player: UTF-8, the same codes
 
 // Chat and commands the player typed since the last call, in CP1251.
 void take_typed(std::vector<std::string>& out);

@@ -6,13 +6,13 @@
 #include <atomic>
 #include <bitset>
 #include <cmath>
-#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <deque>
 #include <mutex>
 
 #include "game/bridge.h"
+#include "lang.h"
 #include "log.h"
 #include "settings.h"
 #include "ui/chatwords.h"
@@ -29,6 +29,9 @@
 
 namespace sampde::chat {
 namespace {
+
+using lang::Id;
+using lang::tr;
 
 constexpr int kMaxChars = 160;      // per line of script text
 constexpr size_t kMaxInput = 128;   // SA-MP's limit for chat and commands
@@ -64,7 +67,7 @@ std::vector<std::string> g_typed;
 enum class Drag { none, bar, text } g_drag = Drag::none;
 float g_grab = 0, g_wheel = 0;
 struct Note {
-    const char* text = "";
+    std::string text;
     ImVec2 at;
     double since = -10;
 } g_note;
@@ -147,16 +150,19 @@ void edit_key(const MSG& msg) {
 
 }  // namespace
 
-void add(uint32_t rgb, const char* message) {
+namespace {
+
+void put(uint32_t rgb, const std::string& message, text::Coding coding) {
     Line line;
     line.rgb = rgb & 0xFFFFFF;
-    line.segments = text::parse(message, line.rgb);
+    line.segments = text::parse(message, line.rgb, coding);
     std::string plain = text::strip_codes(message);
     for (char& c : plain) {
         if (c == '~' || static_cast<unsigned char>(c) < 32) c = ' ';  // '~' is markup for the game's text renderer
     }
-    SLOG("chat: %s", text::utf8_from_server(plain).c_str());
-    wcsncpy_s(line.plain, text::widen_server(plain).c_str(), _TRUNCATE);
+    if (coding == text::Coding::Server) plain = text::utf8_from_server(plain);
+    SLOG("chat: %s", plain.c_str());
+    wcsncpy_s(line.plain, text::widen_utf8(plain.c_str()).c_str(), _TRUNCATE);
     SYSTEMTIME now;
     GetLocalTime(&now);
     char time[16];
@@ -169,23 +175,11 @@ void add(uint32_t rgb, const char* message) {
     if (g_back > 0) g_back = std::min(g_back + 1, static_cast<int>(g_lines.size()) - 1);  // the view stays
 }
 
-void add_debug(const char* fmt, ...) {
-    char buf[512];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, ap);
-    va_end(ap);
-    add(kDebugColour, buf);
-}
+}  // namespace
 
-void say(const char* fmt, ...) {
-    char buf[512];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, ap);
-    va_end(ap);
-    add(kDebugColour, text::to_server(buf).c_str());
-}
+void add(uint32_t rgb, const char* message) { put(rgb, message, text::Coding::Server); }
+
+void say(const std::string& message, uint32_t rgb) { put(rgb, message, text::Coding::Utf8); }
 
 void submit(const std::string& text) {
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -358,7 +352,7 @@ bool line_under_mouse(const overlay::Frame& f, const Layout& l, const std::vecto
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         const std::string what = name.empty() ? whole : row.substr(name.from, name.to - name.from);
         if (ui::copy(text::widen_utf8(what.c_str())))
-            g_note = {name.empty() ? "Скопировано" : "Ник скопирован", ImVec2(mouse.x + 14 * s, mouse.y + 16 * s), f.time};
+            g_note = {tr(name.empty() ? Id::chat_copied : Id::chat_name_copied), ImVec2(mouse.x + 14 * s, mouse.y + 16 * s), f.time};
     }
     return true;
 }
@@ -373,7 +367,7 @@ void draw_note(const overlay::Frame& f) {
     const ImVec2 a(std::round(std::min(g_note.at.x, f.width - w - 24 * s)), std::round(g_note.at.y));
     const ImVec2 b(a.x + std::round(w + 20 * s), a.y + std::round(size + 12 * s));
     theme::panel(f.draw, a, b, 6 * s, s, alpha);
-    f.draw->AddText(font, size, ImVec2(a.x + 10 * s, theme::top_of(font, size, (a.y + b.y) / 2)), theme::fade(theme::kWhite, alpha), g_note.text);
+    f.draw->AddText(font, size, ImVec2(a.x + 10 * s, theme::top_of(font, size, (a.y + b.y) / 2)), theme::fade(theme::kWhite, alpha), g_note.text.c_str());
 }
 
 // The line that is typed. True: the mouse is on it.
@@ -394,7 +388,7 @@ bool draw_input(const overlay::Frame& f, float top, bool live) {
     look.caret = g_typing ? theme::kWhite : 0;
     // At the end of the line what the keys type now: the layout, and Caps Lock in words.
     const bool caps = keyboard::caps();
-    const std::string mark = keyboard::layout() + (caps ? "  CAPS ВКЛ" : "  Caps выкл");
+    const std::string mark = keyboard::layout() + "  " + tr(caps ? Id::chat_caps_on : Id::chat_caps_off);
     const float small = std::round(0.78f * size), mark_x = std::round(b.x - pad - theme::width(font, small, mark));
     f.draw->AddText(font, small, ImVec2(mark_x, theme::top_of(font, small, (a.y + b.y) / 2)),
                     theme::fade(caps ? theme::accent_light() : theme::kGrey, g_input_alpha), mark.c_str());

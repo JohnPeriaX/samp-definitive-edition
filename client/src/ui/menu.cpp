@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <vector>
 
+#include "lang.h"
+#include "langfiles.h"
 #include "settings.h"
 #include "ui/chat.h"
 #include "ui/classselect.h"
@@ -21,72 +23,77 @@
 namespace sampde::menu {
 namespace {
 
+using lang::Id;
+using lang::tr;
 using settings::Key;
 
-enum class Page { None, Help, Commands, Settings, Choice, Colour, Rcon, Quit };  // Colour: the palette
+enum class Page { None, Help, Commands, Settings, Choice, Colour, Language, Rcon, Quit };  // Colour: the palette
 
 // What a page was opened for. Game thread only.
 Page g_page = Page::None;
 Page g_from = Page::Settings;  // where a choice goes back to
 Key g_key = Key::Accent;       // what is chosen on Page::Choice
 int g_row[2] = {};             // the row last used in the commands and in the settings
+std::vector<std::string> g_languages;  // on Page::Language after the first row, which is "as the game"
 std::bitset<256> g_swallowed;
 
 struct HelpRow {
-    const char* keys;
-    const char* what;
+    const char* keys;  // null: they have words in them, named
+    Id named;
+    Id what;
     int key;  // what the first button presses, 0 = nothing
 };
 constexpr HelpRow kHelp[] = {
-    {"T или F6", "написать в чат или ввести команду, F6 ещё раз - закрыть", 'T'},
-    {"TAB", "список игроков (нажать и сразу отпустить)", VK_TAB},
-    {"F1", "эта справка", 0},
-    {"F2", "команды клиента", VK_F2},
-    {"F3", "настройки клиента", VK_F3},
-    {"F4", "после следующей смерти снова выбрать персонажа", VK_F4},
-    {"F5 (держать)", "пинг, потери пакетов и FPS вместо чата", VK_F5},
-    {"F7", "сделать чат прозрачнее или скрыть", VK_F7},
-    {"F8", "снимок экрана", VK_F8},
-    {"PageUp, PageDown", "листать чат", 0},
-    {"Вверх и вниз в чате", "прошлые сообщения и команды", 0},
-    {"Y, N, H", "клавиши, которые читает сервер", 0},
+    {nullptr, Id::key_chat, Id::help_chat, 'T'},
+    {"TAB", {}, Id::help_players, VK_TAB},
+    {"F1", {}, Id::help_help, 0},
+    {"F2", {}, Id::help_commands, VK_F2},
+    {"F3", {}, Id::help_settings, VK_F3},
+    {"F4", {}, Id::help_class, VK_F4},
+    {nullptr, Id::key_network, Id::help_network, VK_F5},
+    {"F7", {}, Id::help_fade, VK_F7},
+    {"F8", {}, Id::help_screenshot, VK_F8},
+    {"PageUp, PageDown", {}, Id::help_scroll, 0},
+    {nullptr, Id::key_history, Id::help_history, 0},
+    {"Y, N, H", {}, Id::help_server_keys, 0},
 };
 
 struct CommandRow {
     const char* name;
-    const char* what;
+    Id what;
     Key key;  // the setting it changes; Count = none, it is just run
 };
 constexpr CommandRow kCommands[] = {
-    {"/timestamp", "время перед сообщениями чата", Key::Timestamp},
-    {"/fontsize", "размер текста, от -3 до 5", Key::FontStep},
-    {"/pagesize", "сколько строк чата видно, от 10 до 20", Key::ChatLines},
-    {"/fpslimit", "ограничение FPS, 0 - без него", Key::FpsLimit},
-    {"/nametagstatus", "песочные часы у тех, кто свернул игру", Key::PausedSign},
-    {"/dl", "данные машин рядом", Key::VehicleLabels},
-    {"/save", "записать место в savedpositions.txt", Key::Count},
-    {"/rs", "записать координаты в rawpositions.txt", Key::Count},
-    {"/interior", "номер интерьера", Key::Count},
-    {"/mem", "сколько памяти занимает игра", Key::Count},
-    {"/rcon", "команда администратора сервера", Key::Count},
-    {"/q", "выйти из игры", Key::Count},
+    {"/timestamp", Id::command_timestamp, Key::Timestamp},
+    {"/fontsize", Id::command_fontsize, Key::FontStep},
+    {"/pagesize", Id::command_pagesize, Key::ChatLines},
+    {"/fpslimit", Id::command_fpslimit, Key::FpsLimit},
+    {"/nametagstatus", Id::command_nametagstatus, Key::PausedSign},
+    {"/dl", Id::command_dl, Key::VehicleLabels},
+    {"/save", Id::command_save, Key::Count},
+    {"/rs", Id::command_rs, Key::Count},
+    {"/interior", Id::command_interior, Key::Count},
+    {"/mem", Id::command_mem, Key::Count},
+    {"/rcon", Id::command_rcon, Key::Count},
+    {"/q", Id::command_q, Key::Count},
 };
 
 struct SettingRow {
-    const char* name;
-    Key key;  // Count = back to the delivered settings
+    Id name;
+    Key key;  // Count = none: the language, and back to the delivered settings
 };
 constexpr SettingRow kSettings[] = {
-    {"Цвет кнопок", Key::Accent},
-    {"Прозрачность окон", Key::WindowOpacity},
-    {"Размер текста", Key::FontStep},
-    {"Строк в чате", Key::ChatLines},
-    {"Прозрачность чата (F7)", Key::ChatOpacity},
-    {"Время в чате", Key::Timestamp},
-    {"Ники над головой", Key::NameTags},
-    {"Песочные часы у свернувших игру", Key::PausedSign},
-    {"Ограничение FPS", Key::FpsLimit},
-    {"Вернуть как было", Key::Count},
+    {Id::setting_language, Key::Count},
+    {Id::setting_accent, Key::Accent},
+    {Id::setting_window_opacity, Key::WindowOpacity},
+    {Id::setting_font_size, Key::FontStep},
+    {Id::setting_chat_lines, Key::ChatLines},
+    {Id::setting_chat_opacity, Key::ChatOpacity},
+    {Id::setting_timestamp, Key::Timestamp},
+    {Id::setting_name_tags, Key::NameTags},
+    {Id::setting_paused_sign, Key::PausedSign},
+    {Id::setting_fps_limit, Key::FpsLimit},
+    {Id::setting_reset, Key::Count},
 };
 
 constexpr int kChatSteps[] = {100, 60, 30, 0};
@@ -106,22 +113,24 @@ std::vector<int> choices(Key key) {
     }
 }
 
+std::string percent(int value) { return tr(Id::percent, {{"number", std::to_string(value)}}); }
+
 std::string value_name(Key key, int value) {
     switch (key) {
     case Key::Accent: {
         for (const palette::Named& c : palette::kReady) {
-            if (static_cast<int>(c.rgb) == value) return c.name;
+            if (static_cast<int>(c.rgb) == value) return tr(c.name);
         }
         char hex[8];
         snprintf(hex, sizeof(hex), "%06X", value);
         return hex;
     }
-    case Key::WindowOpacity: return value == 100 ? "непрозрачные" : std::to_string(value) + " %";
-    case Key::ChatOpacity: return value == 100 ? "обычный" : value == 0 ? "скрыт" : std::to_string(value) + " %";
-    case Key::FontStep: return value == 0 ? "обычный" : (value > 0 ? "+" : "") + std::to_string(value);
-    case Key::FpsLimit: return value == 0 ? "нет" : std::to_string(value);
+    case Key::WindowOpacity: return value == 100 ? tr(Id::value_solid) : percent(value);
+    case Key::ChatOpacity: return value == 100 ? tr(Id::value_normal) : value == 0 ? tr(Id::value_hidden) : percent(value);
+    case Key::FontStep: return value == 0 ? tr(Id::value_normal) : (value > 0 ? "+" : "") + std::to_string(value);
+    case Key::FpsLimit: return value == 0 ? tr(Id::value_no_limit) : std::to_string(value);
     case Key::ChatLines: return std::to_string(value);
-    default: return value ? "вкл" : "выкл";
+    default: return tr(value ? Id::word_on : Id::word_off);
     }
 }
 
@@ -144,34 +153,39 @@ std::string shown_value(Key key) {
     return coloured(0xFFFFFF, value_name(key, value));
 }
 
+std::string setting_value(const SettingRow& row) {
+    if (row.key != Key::Count) return shown_value(row.key);
+    if (row.name != Id::setting_language) return " ";
+    const std::string name = tr(Id::language_name);
+    return coloured(0xFFFFFF, langfiles::chosen().empty() ? tr(Id::value_as_the_game, {{"language", name}}) : name);
+}
+
 constexpr uint32_t kTitle = 0xFFFFFF, kHead = 0x9AA0A8, kKeys = 0xFFFFFF;
 
-void show(Page page, int style, const std::string& title, const char* button1, const char* button2, const std::string& body,
-          int selected = 0) {
+void show(Page page, int style, const std::string& title, Id button1, Id button2, const std::string& body, int selected = 0) {
     g_page = page;
-    dialog::show(dialog::kLocal + static_cast<int>(page), style, text::to_server(coloured(kTitle, title)),
-                 text::to_server(button1), text::to_server(button2), text::to_server(body), selected);
+    dialog::show(dialog::kLocal + static_cast<int>(page), style, coloured(kTitle, title), tr(button1), tr(button2), body, selected);
 }
 
 void open(Page page, int selected = 0) {
     std::string body;
     switch (page) {
     case Page::Help:
-        body = coloured(kHead, "Клавиша") + "\t" + coloured(kHead, "Что делает") + "\n";
-        for (const HelpRow& r : kHelp) body += coloured(kKeys, r.keys) + "\t" + r.what + "\n";
-        show(page, dialog::kTabListHeaders, "Что можно нажать", "Нажать", "Закрыть", body, selected);
+        body = coloured(kHead, tr(Id::help_key)) + "\t" + coloured(kHead, tr(Id::help_what)) + "\n";
+        for (const HelpRow& r : kHelp) body += coloured(kKeys, r.keys ? r.keys : tr(r.named)) + "\t" + tr(r.what) + "\n";
+        show(page, dialog::kTabListHeaders, tr(Id::help_title), Id::help_press, Id::button_close, body, selected);
         break;
     case Page::Commands:
-        body = coloured(kHead, "Команда") + "\t" + coloured(kHead, "Что делает") + "\t" + coloured(kHead, "Сейчас") + "\n";
+        body = coloured(kHead, tr(Id::commands_name)) + "\t" + coloured(kHead, tr(Id::help_what)) + "\t" +
+               coloured(kHead, tr(Id::commands_now)) + "\n";
         for (const CommandRow& r : kCommands)
-            body += coloured(kKeys, r.name) + "\t" + r.what + "\t" + (r.key == Key::Count ? " " : shown_value(r.key)) + "\n";
-        show(page, dialog::kTabListHeaders, "Команды клиента", "Выполнить", "Закрыть", body, selected);
+            body += coloured(kKeys, r.name) + "\t" + tr(r.what) + "\t" + (r.key == Key::Count ? " " : shown_value(r.key)) + "\n";
+        show(page, dialog::kTabListHeaders, tr(Id::commands_title), Id::commands_run, Id::button_close, body, selected);
         break;
     case Page::Settings:
-        body = coloured(kHead, "Настройка") + "\t" + coloured(kHead, "Сейчас") + "\n";
-        for (const SettingRow& r : kSettings)
-            body += coloured(kKeys, r.name) + "\t" + (r.key == Key::Count ? " " : shown_value(r.key)) + "\n";
-        show(page, dialog::kTabListHeaders, "Настройки клиента", "Изменить", "Закрыть", body, selected);
+        body = coloured(kHead, tr(Id::settings_name)) + "\t" + coloured(kHead, tr(Id::commands_now)) + "\n";
+        for (const SettingRow& r : kSettings) body += coloured(kKeys, tr(r.name)) + "\t" + setting_value(r) + "\n";
+        show(page, dialog::kTabListHeaders, tr(Id::settings_title), Id::settings_change, Id::button_close, body, selected);
         break;
     case Page::Choice: {
         const std::vector<int> all = choices(g_key);
@@ -183,25 +197,38 @@ void open(Page page, int selected = 0) {
         }
         std::string title;
         for (const SettingRow& r : kSettings) {
-            if (r.key == g_key) title = r.name;
+            if (r.key == g_key) title = tr(r.name);
         }
         if (title.empty()) {
             for (const CommandRow& r : kCommands) {
                 if (r.key == g_key) title = r.name;
             }
         }
-        show(page, dialog::kList, title, "Выбрать", "Назад", body, static_cast<int>(at));
+        show(page, dialog::kList, title, Id::button_choose, Id::button_back, body, static_cast<int>(at));
         break;
     }
     case Page::Colour:
         g_page = page;
-        palette::open(static_cast<uint32_t>(settings::get(Key::Accent)), "Цвет кнопок");
+        palette::open(static_cast<uint32_t>(settings::get(Key::Accent)), tr(Id::setting_accent));
         break;
+    case Page::Language: {
+        const std::string now = langfiles::chosen();
+        body = coloured(kKeys, tr(Id::value_as_the_game, {{"language", langfiles::name_as_the_game()}})) + "\n";
+        g_languages.clear();
+        int at = 0;
+        for (const langfiles::Language& l : langfiles::all()) {
+            g_languages.push_back(l.tag);
+            if (l.tag == now) at = static_cast<int>(g_languages.size());
+            body += coloured(kKeys, l.name) + coloured(kHead, "  " + l.tag) + "\n";
+        }
+        show(page, dialog::kList, tr(Id::setting_language), Id::button_choose, Id::button_back, body, at);
+        break;
+    }
     case Page::Rcon:
-        show(page, dialog::kInput, "RCON", "Отправить", "Назад", "Команда серверу, например: login пароль");
+        show(page, dialog::kInput, "RCON", Id::rcon_send, Id::button_back, tr(Id::rcon_text));
         break;
     case Page::Quit:
-        show(page, dialog::kMessageBox, "Выход", "Выйти", "Остаться", "Выйти из игры?");
+        show(page, dialog::kMessageBox, tr(Id::quit_title), Id::quit_leave, Id::quit_stay, tr(Id::quit_text));
         break;
     default: break;
     }
@@ -314,6 +341,8 @@ void answered(const dialog::Response& answer) {
         g_row[1] = static_cast<int>(row);
         if (kSettings[row].key != Key::Count) {
             change(kSettings[row].key, Page::Settings);
+        } else if (kSettings[row].name == Id::setting_language) {
+            open(Page::Language);
         } else {
             settings::reset();
             open(Page::Settings, static_cast<int>(row));
@@ -325,6 +354,10 @@ void answered(const dialog::Response& answer) {
         open(g_from, row_of(g_from));
         break;
     }
+    case Page::Language:
+        if (yes && row <= g_languages.size()) langfiles::choose(row ? g_languages[row - 1] : std::string());
+        open(Page::Settings, g_row[1]);
+        break;
     case Page::Rcon:
         if (yes && !answer.text.empty()) chat::submit("/rcon " + answer.text);
         else open(Page::Commands, g_row[0]);

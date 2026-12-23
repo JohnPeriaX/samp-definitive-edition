@@ -14,6 +14,7 @@
 #include <mutex>
 #include <string>
 
+#include "lang.h"
 #include "ui/chat.h"
 #include "ui/figures.h"
 #include "ui/overlay.h"
@@ -21,6 +22,9 @@
 
 namespace sampde::netstats {
 namespace {
+
+using lang::Id;
+using lang::tr;
 
 constexpr int kLossSeconds = 10;  // the loss is of this time: of a whole session it says nothing about now
 
@@ -227,8 +231,8 @@ std::pair<ImVec2, ImVec2> draw_tile(const Pen& pen, const ImVec2& at, float w, c
     f.draw->AddRectFilled(at, ImVec2(at.x + w, at.y + std::round(kTileHeight * s)), pen.tint(theme::kWhite, kTile), 8 * s);
     const float label_y = at.y + 24 * s;
     pen.left(x0, label_y, t.label, theme::kGrey);
-    const float dot = 5 * s, word = pen.width(t.verdict.word);
-    pen.right(x1, label_y, t.verdict.word, theme::kWhite);
+    const float dot = 5 * s, word = pen.width(tr(t.verdict.word));
+    pen.right(x1, label_y, tr(t.verdict.word), theme::kWhite);
     f.draw->AddCircleFilled(ImVec2(x1 - word - 12 * s, label_y), dot, pen.tint(colour_of(t.verdict.grade)), 20);
 
     ImFont* big = f.font.figure;
@@ -239,7 +243,7 @@ std::pair<ImVec2, ImVec2> draw_tile(const Pen& pen, const ImVec2& at, float w, c
                     pen.tint(theme::kGrey), t.unit);
 
     const float foot_y = at.y + 143 * s;
-    pen.left(x0, foot_y, "за минуту", theme::kGrey);
+    pen.left(x0, foot_y, tr(Id::network_minute), theme::kGrey);
     pen.right(x1, foot_y, t.range, theme::kGrey);
     return {ImVec2(x0, at.y + std::round(90 * s)), ImVec2(x1 - 6 * s, at.y + std::round(126 * s))};
 }
@@ -303,31 +307,39 @@ void draw(const overlay::Frame& f) {
     }
 
     const float s = f.ui, hair = std::max(1.0f, std::round(s)), pad = std::round(18 * s), gap = std::round(12 * s);
-    const float row = std::round(28 * s), w = std::round(std::min(780 * s, f.width - 24 * s));
+    const float row = std::round(28 * s), between = std::round(40 * s), in = std::round(14 * s);
     const Pen pen{f, s, f.font.text->FontSize, theme::ease(shown)};
     const std::string dash = "-";
-    const auto of = [](const std::string& part, const std::string& all) { return part + " из " + all; };
+    const auto of = [](const std::string& part, const std::string& all) { return tr(Id::network_part, {{"part", part}, {"all", all}}); };
+    const auto with = [](Id text, const std::string& figure) { return tr(text, {{"number", figure}}); };
 
     const std::pair<const char*, std::string> left[] = {
-        {"Приём", n.online ? number(n.in_kb, 1) + " КБ/с" : dash},
-        {"Отправка", n.online ? number(n.out_kb, 1) + " КБ/с" : dash},
-        {"Не дошло от сервера", n.online ? of(number(static_cast<double>(n.lost)), number(static_cast<double>(n.received + n.lost))) : dash},
-        {"Послано повторно", n.online ? of(number(static_cast<double>(n.resent)), number(static_cast<double>(n.sent))) : dash},
-        {"Ждёт отправки", n.online ? number(static_cast<double>(n.queued)) : dash},
-        {"Синхронизация", n.online ? "раз в " + number(n.send_rate) + " мс" : dash},
-        {"Лагокомпенсация", !n.online ? dash : n.shot_comp == 0 ? "есть" : n.shot_comp == 1 ? "по месту" : "нет"},
+        {tr(Id::network_received), n.online ? with(Id::network_speed, number(n.in_kb, 1)) : dash},
+        {tr(Id::network_sent), n.online ? with(Id::network_speed, number(n.out_kb, 1)) : dash},
+        {tr(Id::network_not_arrived), n.online ? of(number(static_cast<double>(n.lost)), number(static_cast<double>(n.received + n.lost))) : dash},
+        {tr(Id::network_sent_again), n.online ? of(number(static_cast<double>(n.resent)), number(static_cast<double>(n.sent))) : dash},
+        {tr(Id::network_waiting), n.online ? number(static_cast<double>(n.queued)) : dash},
+        {tr(Id::network_sync), n.online ? with(Id::network_sync_rate, number(n.send_rate)) : dash},
+        {tr(Id::network_lag_comp), !n.online ? dash : tr(n.shot_comp == 0 ? Id::network_lag_comp_on : n.shot_comp == 1 ? Id::network_lag_comp_place : Id::network_lag_comp_off)},
     };
     const std::pair<const char*, std::string> right[] = {
-        {"Машин рядом", number(n.vehicles)},
-        {"Людей рядом", number(n.people)},
-        {"Объектов", number(n.objects)},
-        {"Самый долгий кадр", number(slowest_of(Minute<Pace>::kMost)) + " мс"},
-        {"Видеопамять", m.vram_mb < 0 ? dash : of(number(m.vram_mb / 1024, 1), number(m.vram_budget_mb / 1024, 1) + " ГБ")},
-        {"Память", m.ram_gb <= 0 ? dash : of(number(m.ram_used_gb, 1), number(m.ram_gb, 1) + " ГБ")},
-        {"Процессор", m.game_cpu < 0 || m.all_cpu < 0 ? dash : "игра " + number(m.game_cpu) + " %, всего " + number(m.all_cpu) + " %"},
+        {tr(Id::network_vehicles), number(n.vehicles)},
+        {tr(Id::network_people), number(n.people)},
+        {tr(Id::network_objects), number(n.objects)},
+        {tr(Id::network_longest_frame), with(Id::network_time, number(slowest_of(Minute<Pace>::kMost)))},
+        {tr(Id::network_video_memory), m.vram_mb < 0 ? dash : of(number(m.vram_mb / 1024, 1), with(Id::network_gb, number(m.vram_budget_mb / 1024, 1)))},
+        {tr(Id::network_memory), m.ram_gb <= 0 ? dash : of(number(m.ram_used_gb, 1), with(Id::network_gb, number(m.ram_gb, 1)))},
+        {tr(Id::network_processor), m.game_cpu < 0 || m.all_cpu < 0 ? dash : tr(Id::network_processor_use, {{"game", number(m.game_cpu)}, {"all", number(m.all_cpu)}})},
     };
     constexpr int kRows = static_cast<int>(std::size(left));
     static_assert(std::size(left) == std::size(right));
+    // Wide enough for the words of the language. It grows with the figures but does not shrink while it is open.
+    static float widest = 0;
+    if (shown <= f.dt / 0.12f) widest = 0;
+    for (int i = 0; i < kRows; ++i) {
+        for (const auto& r : {left[i], right[i]}) widest = std::max(widest, pen.width(r.first) + 18 * s + pen.width(r.second));
+    }
+    const float w = std::round(std::min(std::max(780 * s, 2 * (widest + pad + in) + between), f.width - 24 * s));
 
     const float tile_h = std::round(kTileHeight * s), rows_h = row * kRows, foot_h = std::round(40 * s);
     const ImVec2 a(std::round(12 * s), std::round(10 * s)), b(a.x + w, a.y + pad + tile_h + std::round(12 * s) + rows_h + std::round(10 * s) + foot_h);
@@ -344,14 +356,14 @@ void draw(const overlay::Frame& f) {
         most = std::max(most, ping);
         count += static_cast<float>(t.lost + t.resent);
     }
-    const Verdict nobody = {Grade::kPoor, "нет связи"};
+    const Verdict nobody = {Grade::kPoor, Id::network_no_connection};
     const float percent = loss(traffic, kLossSeconds);
-    auto area = draw_tile(pen, tile_at(0), tile_w, {"Пинг", n.online ? number(n.ping) : dash, n.online ? "мс" : "",
+    auto area = draw_tile(pen, tile_at(0), tile_w, {tr(Id::network_ping), n.online ? number(n.ping) : dash, n.online ? tr(Id::network_ms) : "",
                                                     n.online ? ping_is(n.ping) : nobody, range_of(traffic.count(), least, most)});
     plot(pen, area.first, area.second, traffic.count(), std::max(100.0f, most * 1.1f), false,
          [&](int i) { return static_cast<float>(traffic.at(i).ping); });
-    area = draw_tile(pen, tile_at(1), tile_w, {"Потери", n.online ? number(percent > 0 ? std::max(percent, 0.1f) : 0, percent > 0 && percent < 10 ? 1 : 0) : dash, n.online ? "%" : "",
-                                               n.online ? loss_is(percent) : nobody, "пакетов: " + number(count)});
+    area = draw_tile(pen, tile_at(1), tile_w, {tr(Id::network_loss), n.online ? number(percent > 0 ? std::max(percent, 0.1f) : 0, percent > 0 && percent < 10 ? 1 : 0) : dash, n.online ? "%" : "",
+                                               n.online ? loss_is(percent) : nobody, tr(Id::network_lost_count, {{"count", number(count)}})});
     plot(pen, area.first, area.second, traffic.count(), 5, true,
          [&](int i) { return static_cast<float>(traffic.at(i).lost + traffic.at(i).resent); });
     for (int i = 0; i < g_pace.count(); ++i) {
@@ -362,7 +374,7 @@ void draw(const overlay::Frame& f) {
     area = draw_tile(pen, tile_at(2), tile_w, {"FPS", number(fps), "", fps_is(fps, slowest_of(5)), range_of(g_pace.count(), least, most)});
     plot(pen, area.first, area.second, g_pace.count(), std::max(60.0f, most * 1.1f), false, [](int i) { return g_pace.at(i).fps; });
 
-    const float rows_y = a.y + pad + tile_h + std::round(12 * s), between = std::round(40 * s), in = std::round(14 * s);
+    const float rows_y = a.y + pad + tile_h + std::round(12 * s);
     const float column = std::floor((w - 2 * pad - 2 * in - between) / 2);
     const auto rows = [&](float x, const auto& all) {
         for (int i = 0; i < kRows; ++i) {
@@ -378,7 +390,7 @@ void draw(const overlay::Frame& f) {
     const float line = b.y - foot_h;
     f.draw->AddRectFilled(ImVec2(a.x + hair, line), ImVec2(b.x - hair, line + hair), pen.tint(theme::kWhite, 0.09f));
     std::string pc = short_name(m.gpu) + ", " + short_name(m.cpu);
-    if (m.threads > 0) pc += ", потоков: " + number(m.threads);
+    if (m.threads > 0) pc += ", " + tr(Id::network_threads, {{"count", number(m.threads)}});
     f.draw->PushClipRect(ImVec2(a.x + pad, line), ImVec2(b.x - pad, b.y), true);
     pen.left(a.x + pad + in, line + foot_h / 2, pc, theme::kGrey);
     f.draw->PopClipRect();

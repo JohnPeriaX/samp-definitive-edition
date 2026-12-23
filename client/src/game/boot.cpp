@@ -2,11 +2,14 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <string>
+#include <utility>
 
 #include "audio.h"
 #include "config.h"
@@ -35,9 +38,12 @@
 #include "game/singleplayer.h"
 #include "game/sky.h"
 #include "game/socialclub.h"
+#include "game/ue.h"
 #include "game/vehicles.h"
 #include "game/worldmap.h"
 #include "hooks.h"
+#include "lang.h"
+#include "langfiles.h"
 #include "log.h"
 #include "version.h"
 #include "ui/assets.h"
@@ -277,6 +283,28 @@ void log_focus() {
     g.focused = focused;
 }
 
+// What the game calls the languages of its menu, in the engine (0xb20110). Until it does, the engine is in that of
+// Windows, "en-US" say.
+constexpr const char* kLanguages[] = {"en", "fr", "de", "it", "es", "ru", "ja", "ko", "zh-Hans", "zh-Hant", "pt-BR", "es-MX", "pl"};
+
+void follow_language(ULONGLONG now) {
+    static ULONGLONG next = 0;
+    if (now < next) return;
+    next = now + 1000;  // the player may change it in the menu, or save a file of texts
+    const std::string tag = ue::language();
+    if (std::find(std::begin(kLanguages), std::end(kLanguages), tag) != std::end(kLanguages)) langfiles::game_says(tag);
+    langfiles::look();
+}
+
+// SA-MP's first lines in the chat. Before anything of the server's, but not before the game's language is known.
+void greet() {
+    static bool done = false;
+    if (std::exchange(done, true)) return;
+    const Config& cfg = config();
+    chat::say(lang::tr(lang::Id::net_started, {{"version", SAMPDE_VERSION}}));
+    chat::say(lang::tr(lang::Id::net_connecting, {{"server", cfg.host + ":" + std::to_string(cfg.port)}}));
+}
+
 void tick_body() {
     const uintptr_t gt = gameterface();
     if (gt != g.gameterface) {
@@ -291,6 +319,7 @@ void tick_body() {
 
     const Config& cfg = config();
     const ULONGLONG now = GetTickCount64();
+    follow_language(now);
 
     // The game's own "launch straight into the game" path: once the legal screens are
     // done, Tick sees this flag and calls StartNewGameFromMenu instead of showing the menu.
@@ -376,6 +405,7 @@ void tick_body() {
     if (bridge_ready) {
         loading::script_ready();
         chat::sync_colours();
+        greet();
         online::tick();
     }
 }
@@ -398,8 +428,6 @@ void install(HMODULE exe, HMODULE self) {
     mem::g_base = g_base;
     bridge::init(g_base);
     const Config& cfg = config();
-    chat::add_debug("SA-MP 0.3.7 Started (samp-de " SAMPDE_VERSION ")");
-    chat::add_debug("Connecting to %s:%d...", cfg.host.c_str(), cfg.port);
 
     if (!hooks::init()) return;
     const hooks::Together together;

@@ -12,12 +12,16 @@
 #include <utility>
 #include <vector>
 
+#include "lang.h"
 #include "log.h"
 #include "ui/chat.h"
 #include "userfiles.h"
 
 namespace sampde::screenshot {
 namespace {
+
+using lang::Id;
+using lang::tr;
 
 std::atomic<bool> g_wanted{false};
 std::atomic<bool> g_saving{false};
@@ -81,8 +85,8 @@ void save(Picture picture) {
     if (!ok && !path.empty()) DeleteFileW(path.c_str());
     if (com) CoUninitialize();
     SLOG("screenshot: %s", ok ? log::utf8(path.c_str()).c_str() : "not saved");
-    if (ok) chat::say("Снимок сохранён: %s", log::utf8(path.substr(path.find_last_of(L'\\') + 1).c_str()).c_str());
-    else chat::say("Снимок не сохранился");
+    if (ok) chat::say(tr(Id::say_screenshot, {{"file", log::utf8(path.substr(path.find_last_of(L'\\') + 1).c_str())}}));
+    else chat::say(tr(Id::say_screenshot_failed));
     g_saving = false;
 }
 
@@ -118,7 +122,7 @@ void take(ID3D11Device* device, ID3D11DeviceContext* context, ID3D11Texture2D* p
     D3D11_MAPPED_SUBRESOURCE map = {};
     if (order == kUnknown || desc.SampleDesc.Count != 1 || FAILED(device->CreateTexture2D(&desc, nullptr, &copy.p))) {
         SLOG("screenshot: picture format %d, %u samples: cannot be read", desc.Format, desc.SampleDesc.Count);
-        chat::say("Снимок не сохранился");
+        chat::say(tr(Id::say_screenshot_failed));
         return;
     }
     context->CopyResource(copy.p, picture);

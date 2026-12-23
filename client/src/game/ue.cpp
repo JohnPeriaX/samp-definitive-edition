@@ -2,12 +2,14 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <map>
 #include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
 
+#include "hooks.h"
 #include "log.h"
 
 namespace sampde::ue {
@@ -31,6 +33,18 @@ bool guarded(ProcessEvent fn, uintptr_t object, uintptr_t function, void* params
 }  // namespace
 
 bool ready() { return !g_broken && mem::at<uintptr_t>(off::kUeObjects) && mem::at<int32_t>(off::kUeObjectCount) > 0; }
+
+std::string language() {
+    static const bool known = hooks::check("FInternationalization::Get", &mem::at<uint8_t>(off::kFnInternationalization),
+                                           off::kSigInternationalization);
+    const uintptr_t all = known ? mem::fn<uintptr_t (*)()>(off::kFnInternationalization)() : 0;
+    const uintptr_t culture = all ? mem::field<uintptr_t>(all, off::kLanguageNow) : 0;
+    if (!culture) return {};
+    const String name = mem::field<String>(culture, off::kLanguageName);
+    std::string out;
+    for (int32_t i = 0; name.data && i < std::min(name.count, 32) && name.data[i]; ++i) out += static_cast<char>(name.data[i]);
+    return out;
+}
 
 const std::string& name_text(int32_t index) {
     const auto it = g_names.find(index);

@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <atomic>
 #include <bitset>
+#include <cfloat>
 #include <cmath>
 #include <utility>
 
+#include "lang.h"
 #include "ui/chat.h"
 #include "ui/dialog.h"
 #include "ui/loading.h"
@@ -23,7 +25,6 @@ constexpr uint64_t kClickMs = 250;
 constexpr int kSoundNext = 1052, kSoundBefore = 1053;
 
 enum Button { kBefore, kNext, kSpawn, kButtons };
-constexpr const char* kLabels[kButtons] = {"<<", ">>", "Spawn"};
 
 // Game thread only.
 bool g_on = false;
@@ -154,19 +155,23 @@ void draw(const overlay::Frame& f) {
     if (g_alpha <= 0) return;
     // SA-MP's bar is 310 x 40 with its lower edge 50 pixels above that of the window, the buttons 90 x 30.
     const float s = f.ui, pad = std::round(8 * s), gap = std::round(8 * s);
-    const float w = std::round(104 * s), h = std::round(40 * s);
+    ImFont* const font = f.font.chat;
+    const char* const words = lang::tr(lang::Id::class_spawn);
+    const float wide = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0, words).x + 32 * s;
+    const float w = std::round(std::max(104 * s, wide)), h = std::round(40 * s);
     const float all = 2 * pad + static_cast<float>(kButtons) * w + static_cast<float>(kButtons - 1) * gap;
     const ImVec2 a(std::round((f.width - all) / 2), std::round(f.height - 50 * s - h - 2 * pad));
     theme::panel(f.draw, a, ImVec2(a.x + all, a.y + h + 2 * pad), 12 * s, s, g_alpha);
     theme::ButtonLook look;
-    look.font = f.font.chat;
+    look.font = font;
     look.radius = 6 * s;
     look.alpha = g_alpha;
     look.live = g_live && g_visible;
     for (int i = 0; i < kButtons; ++i) {
         const ImVec2 p(a.x + pad + static_cast<float>(i) * (w + gap), a.y + pad);
         look.main = i == kSpawn;
-        if (theme::button(f.draw, p, ImVec2(p.x + w, p.y + h), kLabels[i], look)) g_clicks |= 1u << i;
+        const char* label = i == kBefore ? "<<" : i == kNext ? ">>" : words;
+        if (theme::button(f.draw, p, ImVec2(p.x + w, p.y + h), label, look)) g_clicks |= 1u << i;
     }
 }
 

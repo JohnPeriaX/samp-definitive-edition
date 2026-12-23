@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <string>
 
+#include "lang.h"
+
 // What the F5 panel shows of the last minute, how good that is, and how it is written.
 namespace sampde::netstats {
 
@@ -51,35 +53,35 @@ inline float loss(const Minute<Traffic>& minute, int seconds) {
 enum class Grade { kGood, kFair, kPoor };
 struct Verdict {
     Grade grade = Grade::kGood;
-    const char* word = "";
+    lang::Id word = lang::Id::ping_good;
 };
 
 inline Verdict ping_is(uint32_t ms) {
-    if (ms <= 80) return {Grade::kGood, "хороший"};
-    return ms <= 150 ? Verdict{Grade::kFair, "средний"} : Verdict{Grade::kPoor, "высокий"};
+    if (ms <= 80) return {Grade::kGood, lang::Id::ping_good};
+    return ms <= 150 ? Verdict{Grade::kFair, lang::Id::ping_fair} : Verdict{Grade::kPoor, lang::Id::ping_high};
 }
 
 inline Verdict loss_is(float percent) {
-    if (percent <= 0) return {Grade::kGood, "нет"};
-    if (percent < 1) return {Grade::kGood, "почти нет"};
-    return percent < 3 ? Verdict{Grade::kFair, "заметные"} : Verdict{Grade::kPoor, "сильные"};
+    if (percent <= 0) return {Grade::kGood, lang::Id::loss_none};
+    if (percent < 1) return {Grade::kGood, lang::Id::loss_almost_none};
+    return percent < 3 ? Verdict{Grade::kFair, lang::Id::loss_noticeable} : Verdict{Grade::kPoor, lang::Id::loss_heavy};
 }
 
 // slowest: the longest frame of the last seconds, ms.
 inline Verdict fps_is(float fps, float slowest) {
-    if (fps < 30) return {Grade::kPoor, "низкий"};
-    if (slowest >= 60 && slowest >= 3 * 1000 / fps) return {Grade::kFair, "рывки"};
-    return fps < 50 ? Verdict{Grade::kFair, "средний"} : Verdict{Grade::kGood, "хороший"};
+    if (fps < 30) return {Grade::kPoor, lang::Id::fps_low};
+    if (slowest >= 60 && slowest >= 3 * 1000 / fps) return {Grade::kFair, lang::Id::fps_stutters};
+    return fps < 50 ? Verdict{Grade::kFair, lang::Id::fps_fair} : Verdict{Grade::kGood, lang::Id::fps_good};
 }
 
-// 6.42 -> "6,4", 1288 -> "1 288" with a space no line breaks at
+// 1288.5 as the language writes it: "1,288.5", "1 288,5" with a space no line breaks at
 inline std::string number(double value, int decimals = 0) {
     char digits[48];
     std::snprintf(digits, sizeof(digits), "%.*f", decimals, std::max(value, 0.0));
     std::string out = digits;
-    const size_t point = out.find('.');
-    if (point != std::string::npos) out[point] = ',';
-    for (size_t at = point == std::string::npos ? out.size() : point; at > 3;) out.insert(at -= 3, "\xC2\xA0");
+    const size_t point = std::min(out.find('.'), out.size());
+    if (point < out.size()) out.replace(point, 1, lang::decimal_point());
+    for (size_t at = point; at > 3;) out.insert(at -= 3, lang::thousands_mark());
     return out;
 }
 

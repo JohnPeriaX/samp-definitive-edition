@@ -22,6 +22,7 @@
 #include "config.h"
 #include "hooks.h"
 #include "debuglog.h"
+#include "lang.h"
 #include "log.h"
 #include "ui/assets.h"
 #include "ui/chat.h"
@@ -61,7 +62,7 @@ std::mutex g_mutex;  // Present may move between threads while the game loads
 ID3D11Device* g_device = nullptr;
 ID3D11DeviceContext* g_context = nullptr;
 UINT g_font_height = 0;
-int g_font_step = 0;
+int g_font_step = 0, g_font_texts = 0;
 Fonts g_fonts;
 double g_last_time = 0;
 double g_sampled_at = 0;
@@ -97,12 +98,17 @@ FontFile g_pricedown = {"Common/Fonts/ru-PRICEDOWNGTAVINT.ufont", {}};
 FontFile g_beckett = {"Common/Fonts/RUS_Beckett-KanzleiCYRegular.ufont", {}};
 FontFile g_beckett_latin = {"Common/Fonts/Beckett.ufont", {}};  // the game's own Latin Beckett: no Cyrillic in it
 std::vector<uint8_t> g_segoe;  // from Windows
+struct AsianFont {
+    std::string name;
+    std::vector<uint8_t> data;
+} g_asian;  // from Windows too, only for texts written in such letters
 int g_font_tries = 0;
 double g_fonts_read_at = 0;
 
 bool is_font(const std::vector<uint8_t>& data) {
     static constexpr uint8_t kTrueType[4] = {0, 1, 0, 0};
-    return data.size() > 1024 && (!memcmp(data.data(), kTrueType, 4) || !memcmp(data.data(), "OTTO", 4) || !memcmp(data.data(), "true", 4));
+    return data.size() > 1024 && (!memcmp(data.data(), kTrueType, 4) || !memcmp(data.data(), "OTTO", 4) || !memcmp(data.data(), "true", 4) ||
+                                  !memcmp(data.data(), "ttcf", 4));
 }
 
 // Reads the files that are still missing. True: the atlas has to be built again.
@@ -138,12 +144,30 @@ std::vector<uint8_t> read_system_font(const char* name) {
     return data;
 }
 
+// Windows' font for Chinese, Japanese or Korean. The same sign looks different in each of them, so the language decides.
+const std::vector<uint8_t>& asian_font(const std::string& tag) {
+    const auto is = [&tag](const char* start) { return _strnicmp(tag.c_str(), start, strlen(start)) == 0; };
+    const char* name = is("ja") ? "YuGothB.ttc" : is("ko") ? "malgunbd.ttf" : is("zh-Hant") || is("zh-TW") || is("zh-HK") ? "msjhbd.ttc" : "msyhbd.ttc";
+    if (g_asian.name != name) g_asian = {name, read_system_font(name)};
+    return g_asian.data;
+}
+
 float zoom(int font_step) { return 1.0f + 0.1f * static_cast<float>(font_step); }
 
 void load_fonts(UINT height, double now) {
-    // Latin and Cyrillic of code page 1251, its punctuation, arrows.
-    static const ImWchar all[] = {0x0020, 0x00FF, 0x0401, 0x045F, 0x0490, 0x0491, 0x2010, 0x2044, 0x20AC,
-                                  0x20AC, 0x2116, 0x2116, 0x2122, 0x2122, 0x2190, 0x2193, 0};
+    // Latin and Cyrillic of code page 1251, its punctuation, arrows; and what the client's own texts are written with.
+    static const ImWchar servers[] = {0x0020, 0x00FF, 0x0401, 0x045F, 0x0490, 0x0491, 0x2010, 0x2044, 0x20AC,
+                                      0x20AC, 0x2116, 0x2116, 0x2122, 0x2122, 0x2190, 0x2193, 0};
+    static ImVector<ImWchar> ranges;  // read when the atlas is built, on the next frame
+    const int texts = lang::version();
+    const std::u16string letters = lang::letters();
+    ImFontGlyphRangesBuilder builder;
+    builder.AddRanges(servers);
+    for (const char16_t c : letters) builder.AddChar(static_cast<ImWchar>(c));
+    ranges.clear();
+    builder.BuildRanges(&ranges);
+    const ImWchar* const all = ranges.Data;
+    const bool asian = std::any_of(letters.begin(), letters.end(), [](char16_t c) { return c >= 0x2E80 && c < 0xFFE0; });
     if (g_font_tries < 1000) read_fonts(now);
     if (g_arial.data.empty()) g_arial.data = read_system_font("arialbd.ttf");
     if (g_segoe.empty()) g_segoe = read_system_font("seguisb.ttf");
@@ -162,11 +186,15 @@ void load_fonts(UINT height, double now) {
         auto from = [&](const std::vector<uint8_t>& one) {
             return atlas->AddFontFromMemoryTTF(const_cast<uint8_t*>(one.data()), static_cast<int>(one.size()), size, &cfg, ranges);
         };
-        ImFont* font = file.empty() ? nullptr : from(file);
-        if (&file != &g_arial.data && !g_arial.data.empty()) {  // the letters this face has not got
+        static const std::vector<uint8_t> none;
+        // The other faces are for the letters this one has not got.
+        const std::vector<uint8_t>* const faces[] = {&file, &g_arial.data, &g_segoe, asian ? &asian_font(lang::tag()) : &none};
+        ImFont* font = nullptr;
+        for (const std::vector<uint8_t>* one : faces) {
+            if (one->empty() || (one == &file && font)) continue;
             cfg.MergeMode = font != nullptr;
-            ImFont* plain = from(g_arial.data);
-            if (!font) font = plain;
+            ImFont* added = from(*one);
+            if (!font) font = added;
         }
         return font ? font : atlas->AddFontDefault();
     };
@@ -176,7 +204,8 @@ void load_fonts(UINT height, double now) {
     g_fonts.list = add(g_arial.data, static_cast<float>(config().chat_font_size) * zoom(step) * 20.0f / 18.0f, all, g_font_flags);
     g_fonts.text = add(g_segoe, 20.0f * zoom(step), all, g_font_flags);
     g_fonts.title = add(g_segoe, 23.0f * zoom(step), all, g_font_flags);
-    static const ImWchar figures[] = {0x0020, 0x0020, 0x002C, 0x0039, 0x0048, 0x0048, 0x00A0, 0x00A0, 0};  // and "H" to centre them by
+    static const ImWchar figures[] = {0x0020, 0x0020, 0x0027, 0x0027, 0x002C, 0x0039, 0x0048, 0x0048,
+                                      0x00A0, 0x00A0, 0x2019, 0x2019, 0};  // and "H" to centre them by
     g_fonts.figure = add(g_segoe, 42.0f * zoom(step), figures, kShapes);
     // SA's four fonts for text draws and game texts, in the faces this game draws them with (its Beckett_Font,
     // Arial_Font, BankGothic__Font and PRICEDOWN_Font). Its Beckett has no Cyrillic; the Russian Beckett it uses for
@@ -190,6 +219,7 @@ void load_fonts(UINT height, double now) {
     ImGui::GetStyle().MouseCursorScale = std::max(1.0f, scale);
     g_font_height = height;
     g_font_step = step;
+    g_font_texts = texts;
 }
 
 bool init_renderer(IDXGISwapChain* chain) {
@@ -294,7 +324,7 @@ bool render(IDXGISwapChain* chain) {
 
     // The archives are open by the first frame. Should they not be, the fonts come a little later.
     const bool fonts_late = g_font_tries < 10 && g_font_height && now - g_fonts_read_at >= 1.0 && read_fonts(now);
-    if (g_font_height != desc.Height || g_font_step != settings::get(settings::Key::FontStep) || fonts_late)
+    if (g_font_height != desc.Height || g_font_step != settings::get(settings::Key::FontStep) || g_font_texts != lang::version() || fonts_late)
         load_fonts(desc.Height, now);
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = ImVec2(static_cast<float>(desc.Width), static_cast<float>(desc.Height));

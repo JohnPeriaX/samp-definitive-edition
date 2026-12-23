@@ -22,6 +22,9 @@
 namespace sampde::palette {
 namespace {
 
+using lang::Id;
+using lang::tr;
+
 constexpr double kOpenTime = 0.14, kCloseTime = 0.10;  // as the dialogs
 constexpr ULONGLONG kPointerStaysMs = 250;
 constexpr uint32_t kHues[] = {0xFF0000, 0xFFFF00, 0x00FF00, 0x00FFFF, 0x0000FF, 0xFF00FF, 0xFF0000};
@@ -105,9 +108,9 @@ void typed() {
 
 const char* name_of(uint32_t rgb) {
     for (const Named& c : kReady) {
-        if (c.rgb == rgb) return c.name;
+        if (c.rgb == rgb) return tr(c.name);
     }
-    return "свой цвет";
+    return tr(Id::colour_own);
 }
 
 void respond(bool chosen, double now) {
@@ -313,9 +316,9 @@ void draw_open(const overlay::Frame& f, float alpha, float lift, bool live) {
             g_code.point(io.MousePos.x, look, true);
         }
     }
-    const char* name = hovered >= 0 ? kReady[hovered].name : name_of(g_rgb);
+    const char* name = hovered >= 0 ? tr(kReady[hovered].name) : name_of(g_rgb);
     d->AddText(font, size, ImVec2(code1.x + std::round(16 * s), theme::top_of(font, size, code_mid)), tint(theme::kGrey), name);
-    const char* was = "было";
+    const char* was = tr(Id::colour_before);
     d->AddText(font, size, ImVec2(old_at.x - r - std::round(10 * s) - theme::width(font, size, was), theme::top_of(font, size, code_mid)),
                tint(theme::kGrey), was);
     chip(d, old_at, r, g_old, false, over_old, alpha, s);
@@ -325,9 +328,9 @@ void draw_open(const overlay::Frame& f, float alpha, float lift, bool live) {
 
     const float w = std::floor((x1 - x0 - std::round(10 * s)) / 2), y = b.y - below - button_h;
     theme::ButtonLook one{f.font.text, 6 * f.ui, alpha, true, live};
-    if (theme::button(d, ImVec2(x0, y), ImVec2(x0 + w, y + button_h), "Выбрать", one)) answer = 1;
+    if (theme::button(d, ImVec2(x0, y), ImVec2(x0 + w, y + button_h), tr(Id::button_choose), one)) answer = 1;
     one.main = false;
-    if (theme::button(d, ImVec2(x1 - w, y), ImVec2(x1, y + button_h), "Назад", one)) answer = 0;
+    if (theme::button(d, ImVec2(x1 - w, y), ImVec2(x1, y + button_h), tr(Id::button_back), one)) answer = 0;
     if (live && answer >= 0) respond(answer == 1, f.time);
 }
 

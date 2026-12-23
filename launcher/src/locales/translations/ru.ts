@@ -160,4 +160,6 @@ export default {
   launcher_update_title: "Обновление лаунчера",
   launcher_update_progress:
     "Скачиваю лаунчер {{version}}. Он сам установится и запустится заново.",
+  settings_model_cache_folder_label: "Папка кэша моделей",
+  settings_model_cache_folder_error: "Не удалось изменить папку кэша моделей",
 };

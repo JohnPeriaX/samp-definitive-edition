@@ -10,6 +10,7 @@
 #include "../res/resource.h"
 #include "gamepak.h"
 #include "hooks.h"
+#include "lang.h"
 #include "log.h"
 #include "net/sha1.h"
 #include "pakformat.h"
@@ -103,17 +104,8 @@ Places g_where;
 Bytes g_code;
 
 void tell(const std::string& why) {
-    const LANGID ui = PRIMARYLANGID(GetUserDefaultUILanguage());
-    const bool russian = ui == LANG_RUSSIAN || ui == LANG_UKRAINIAN || ui == LANG_BELARUSIAN;
-    std::wstring text = russian ? L"Не удалось подготовить мир SA-MP из файлов игры:\n" : L"SA-MP's world could not be made from the game's files:\n";
-    text.append(why.begin(), why.end());  // ASCII
-    text += russian ? L"\n\nБез него вместо сервера запустился бы сюжет, поэтому игра закроется.\n\nПроверьте файлы игры в Steam "
-                      L"(Свойства > Установленные файлы > Проверить целостность файлов игры) и зайдите снова. "
-                      L"Подробности в samp-de.log рядом с SanAndreas.exe."
-                    : L"\n\nWithout it the story would start instead of the server, so the game closes now.\n\nCheck the game's "
-                      L"files in Steam (Properties > Installed Files > Verify integrity of game files) and join again. "
-                      L"Details are in samp-de.log next to SanAndreas.exe.";
-    MessageBoxW(nullptr, text.c_str(), L"SA-MP: Definitive Edition", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+    const std::string text = std::string(lang::tr(lang::Id::world_failed)) + "\n" + why + "\n\n" + lang::tr(lang::Id::world_failed_advice);
+    MessageBoxW(nullptr, lang::wide(text).c_str(), L"SA-MP: Definitive Edition", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
 }
 
 void make_now() {

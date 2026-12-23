@@ -54,6 +54,10 @@ const char kDefaultIni[] =
     "; empty = where SA-MP has it, without one the client draws simple shapes\r\n"
     "original_game=\r\n"
     "\r\n"
+    "[ui]\r\n"
+    "; the client's language: auto = that of the game, or the name of a file in samp-de-lang (en, ru, uk ...)\r\n"
+    "language=auto\r\n"
+    "\r\n"
     "[debug]\r\n"
     "; 1 = samp-de.debug.log: packets, commands and network figures in detail\r\n"
     "log=1\r\n";

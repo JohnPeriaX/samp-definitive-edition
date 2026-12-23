@@ -44,6 +44,7 @@ target_compile_definitions(imgui PUBLIC
 # client DLL and the console probe.
 add_library(samp_net STATIC
   client/src/debuglog.cpp
+  client/src/lang.cpp
   client/src/net/animations.cpp
   client/src/net/auth.cpp
   client/src/net/sha1.cpp
@@ -58,6 +59,16 @@ target_compile_definitions(samp_net PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(samp_net PRIVATE /W4 /permissive- /utf-8 /EHsc)
 target_link_libraries(samp_net PUBLIC ws2_32)
 
+# The client's texts are built in, one file for each language. A new file in client/lang is found by itself.
+file(GLOB SAMPDE_LANGUAGES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/client/lang/*.txt")
+set(SAMPDE_LANGUAGES_RC "")
+foreach(SAMPDE_LANGUAGE ${SAMPDE_LANGUAGES})
+  get_filename_component(SAMPDE_LANGUAGE_TAG "${SAMPDE_LANGUAGE}" NAME_WE)
+  string(APPEND SAMPDE_LANGUAGES_RC "${SAMPDE_LANGUAGE_TAG} SAMPDE_LANG \"${SAMPDE_LANGUAGE}\"\n")
+endforeach()
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/languages.rc" CONTENT "${SAMPDE_LANGUAGES_RC}")
+set_source_files_properties("${CMAKE_BINARY_DIR}/languages.rc" PROPERTIES OBJECT_DEPENDS "${SAMPDE_LANGUAGES}")
+
 # The client is a proxy for the system version.dll, which SanAndreas.exe imports
 # from its own folder first.
 add_library(samp_client SHARED
@@ -70,6 +81,7 @@ add_library(samp_client SHARED
   client/src/hooks.cpp
   client/src/crashlog.cpp
   client/src/audio.cpp
+  client/src/langfiles.cpp
   client/src/settings.cpp
   client/src/userfiles.cpp
   client/src/worldmod.cpp
@@ -176,13 +188,14 @@ add_library(samp_client SHARED
   client/src/ui/router.cpp
   client/src/ui/scoreboard.cpp
   client/src/ui/screenshot.cpp
+  "${CMAKE_BINARY_DIR}/languages.rc"
   client/res/samp_de.rc)
 set_target_properties(samp_client PROPERTIES OUTPUT_NAME version)
 target_include_directories(samp_client PRIVATE client/src)
 target_include_directories(samp_client SYSTEM PRIVATE third_party/stb)
 # The .rc file embeds these; CMake does not scan it for them.
 set_source_files_properties(client/res/samp_de.rc PROPERTIES OBJECT_DEPENDS
-  "${CMAKE_SOURCE_DIR}/client/res/nullcode.png;${CMAKE_SOURCE_DIR}/client/res/nvidia.png;${CMAKE_SOURCE_DIR}/client/res/unreal.png;${CMAKE_SOURCE_DIR}/client/res/openmp.png;${CMAKE_SOURCE_DIR}/LICENSE;${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md;${CMAKE_SOURCE_DIR}/client/res/world_main.bin")
+  "${CMAKE_SOURCE_DIR}/client/res/nullcode.png;${CMAKE_SOURCE_DIR}/client/res/nvidia.png;${CMAKE_SOURCE_DIR}/client/res/unreal.png;${CMAKE_SOURCE_DIR}/client/res/openmp.png;${CMAKE_SOURCE_DIR}/client/res/plate.png;${CMAKE_SOURCE_DIR}/LICENSE;${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md;${CMAKE_SOURCE_DIR}/client/res/world_main.bin")
 target_compile_definitions(samp_client PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_compile_options(samp_client PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /EHsc>)
 target_link_libraries(samp_client PRIVATE minhook imgui samp_net user32 ole32 shell32 windowscodecs)

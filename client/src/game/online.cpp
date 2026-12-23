@@ -61,6 +61,7 @@
 #include "game/worldmap.h"
 #include "perf.h"
 #include "hooks.h"
+#include "lang.h"
 #include "log.h"
 #include "net/clock.h"
 #include "net/messages.h"
@@ -85,6 +86,9 @@
 
 namespace sampde::online {
 namespace {
+
+using lang::Id;
+using lang::tr;
 
 // A script command waiting for the bridge: the script runs one per frame.
 struct Cmd {
@@ -518,16 +522,16 @@ void update_panels() {
 // What a crash report says about the session, and a line in the chat when one was written.
 void tell_crashlog(bool in_world) {
     std::string report;
-    if (crashlog::take_report(report)) chat::say("Клиент записал отчёт о сбое: %s", report.c_str());
+    if (crashlog::take_report(report)) chat::say(tr(Id::say_crash_report, {{"file", report}}));
     static ULONGLONG told_at = 0;
     const ULONGLONG now = GetTickCount64();
     if (now - told_at < 1000) return;
     told_at = now;
     const Config& cfg = config();
-    char text[256];
-    snprintf(text, sizeof(text), "%s:%d, ник %s, %s, других игроков %zu", cfg.host.c_str(), cfg.port, cfg.name.c_str(),
-             in_world ? "в мире" : "ещё не в мире", g_remotes.size());
-    crashlog::set_state(text);
+    crashlog::set_state(tr(Id::crash_session_text, {{"server", cfg.host + ":" + std::to_string(cfg.port)},
+                                                    {"name", cfg.name},
+                                                    {"where", tr(in_world ? Id::crash_in_world : Id::crash_not_in_world)},
+                                                    {"count", std::to_string(g_remotes.size())}}));
 }
 
 constexpr float kHeadHeight = 0.65f, kHeadHeightDucked = 0.2f;  // over a ped's middle, while its bones are not there
@@ -798,7 +802,8 @@ void apply(const net::GameEvent& e) {
     if (orders::on_event(e) || camera::on_event(e)) return;
     switch (e.kind) {
     case K::Chat:
-        chat::add(e.colour, e.text.c_str());
+        if (e.own) chat::say(e.text, e.colour);
+        else chat::add(e.colour, e.text.c_str());
         break;
     case K::Joined:
         SLOG("online: joined '%s'", e.text.c_str());
@@ -1226,7 +1231,7 @@ void choose_class() {
     if (asks.sound) orders::play_sound(asks.sound);
     if (classselect::take_ask_again() && g_spawn == SpawnState::Done) {
         g_session->choose_class_after_death();
-        chat::add(0xA9C4E4, "Returning to class selection after next death");
+        chat::say(tr(Id::say_class_after_death));
     }
 }
 

@@ -24,7 +24,8 @@ struct Response {
     std::string text;    // CP1251: the typed text, or the chosen row's first column
 };
 
-// Game thread. Strings are in the server code page (CP1251) and may hold {RRGGBB} codes.
+// Game thread. Strings are in the server code page (CP1251), those of the client's own dialogs in UTF-8; both may hold
+// {RRGGBB} codes.
 // selected: the row of a list that is chosen at first.
 void show(int id, int style, const std::string& title, const std::string& button1, const std::string& button2,
           const std::string& body, int selected = 0);

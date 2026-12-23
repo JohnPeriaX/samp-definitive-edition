@@ -3,6 +3,13 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.85](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.85) - 2026-12-23
+
+- **The client speaks your game's language.** Everything it writes is now in English, Russian and Ukrainian: the menus on F1, F2 and F3, the list of players, the panel on F5, the chat's own lines, the class selection and the crash reports. It takes the language the game is set to, and English where it has none for that. F3, Language, chooses another one.
+- **Translate it yourself.** All texts lie in the folder `samp-de-lang` next to `SanAndreas.exe`, one plain text file for each language. Change them as you like, or copy one and name it after your language: it appears in the list by itself, and every time you save it the client reads it again. An update leaves your files alone.
+- **The setup and the launcher** speak Ukrainian too. The setup now shows English where it has no texts in the language of Windows; it used to show Russian.
+- Numbers are written the way the language does it, and the panel on F5 and the buttons grow with longer words.
+
 ## [0.84](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.84) - 2026-12-23
 
 - **One look everywhere.** Under the logo of GTA San Andreas - The Definitive Edition hangs a plate "SA-MP" in the same black, white and gold: on the loading screen, in the setup and at the top of the project's page. The bar of the loading screen is golden too.

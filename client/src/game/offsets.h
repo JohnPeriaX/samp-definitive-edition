@@ -496,6 +496,12 @@ constexpr size_t kModelNameSize = 24;            // of kModelName, as in the IDE
 // Unreal 4.26 in this game. GUObjectArray.ObjObjects: chunks of 64K items { UObject*, int32 flags, int32 cluster,
 // int32 serial }, see FWeakObjectPtr::Get at 0x1ca8e20. The name pool: FNamePool, its blocks from +0x10; an entry
 // is a uint16 header (length << 6 | wide) and the characters, at block (index >> 16), offset (index & 0xffff) * 2.
+// FInternationalization::Get(): what the engine knows of languages. The game sets the one of its menu there.
+constexpr uintptr_t kFnInternationalization = 0x198bf80;
+constexpr char kSigInternationalization[] = "40 53 48 83 EC 20 65 48 8B 04 25 58 00 00 00 BA 68 02 00 00";
+constexpr uintptr_t kLanguageNow = 0x28;   // FCulture* in it
+constexpr uintptr_t kLanguageName = 0x28;  // FString in that: "en", "pt-BR"
+
 constexpr uintptr_t kUeObjects = 0x5087380;
 constexpr uintptr_t kUeObjectCount = 0x5087394;
 constexpr uintptr_t kUeObjectItemSize = 0x18;

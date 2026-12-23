@@ -118,7 +118,7 @@ export const fetchServers = async (cached: boolean = true): Promise<void> => {
 // This build adds GTA: San Andreas - The Definitive Edition to the open.mp launcher. It lives in the samp-de
 // repository (launcher/) and updates itself from its releases, which carry it as omp-launcher-<version>-setup.exe
 // (the official releases would leave the Definitive Edition out); the omp plugin's updates stay open.mp's.
-export const DEFINITIVE_BUILD = "1.7.0-de.4";
+export const DEFINITIVE_BUILD = "1.7.0-de.5";
 
 const definitiveBuildUpdate = async (): Promise<OwnUpdate | undefined> => {
   const release = await latestRelease();

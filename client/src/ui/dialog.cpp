@@ -531,14 +531,14 @@ void draw_open(const overlay::Frame& f, float alpha, float lift, bool live) {
 }
 
 // table: a tab list, where a run of tabs is one gap and tabs at the ends are none, as in SA-MP.
-Row split(const std::string& line, bool table, uint32_t& colour, bool keep_colour) {
+Row split(const std::string& line, bool table, uint32_t& colour, bool keep_colour, text::Coding coding) {
     Row row;
     size_t start = 0;
     while (true) {
         if (table) start = std::min(line.find_first_not_of('\t', start), line.size());
         const size_t tab = line.find('\t', start);
         const std::string part = line.substr(start, tab == std::string::npos ? std::string::npos : tab - start);
-        if (!table || !part.empty()) row.push_back({text::parse(part, colour), text::strip_codes(part)});
+        if (!table || !part.empty()) row.push_back({text::parse(part, colour, coding), text::strip_codes(part)});
         if (keep_colour) colour = text::parse(part + ".", colour).back().rgb;  // it goes on in the next line
         if (tab == std::string::npos || (table && line.find_first_not_of('\t', tab) == std::string::npos)) return row;
         start = tab + 1;
@@ -557,9 +557,10 @@ void show(int id, int style, const std::string& title, const std::string& button
     d.id = id;
     d.style = std::clamp(style, 0, 5);
     d.selected = selected;
-    d.title = text::parse(title, kTitleColour);
-    d.button1 = text::utf8_from_server(text::strip_codes(button1));
-    d.button2 = text::utf8_from_server(text::strip_codes(button2));
+    const text::Coding coding = id >= kLocal ? text::Coding::Utf8 : text::Coding::Server;
+    d.title = text::parse(title, kTitleColour, coding);
+    d.button1 = text::plain(text::parse(button1, 0, coding));
+    d.button2 = text::plain(text::parse(button2, 0, coding));
     const bool list = is_list(d.style), table = d.style == kTabList || d.style == kTabListHeaders;
     size_t columns = 0;            // of a tab list: as many as its first line has, 4 at most
     uint32_t carry = kTextColour;  // a colour of a message goes on in its next lines
@@ -572,7 +573,7 @@ void show(int id, int style, const std::string& title, const std::string& button
         if (list ? line.empty() : end >= body.size() && line.empty()) continue;
         const bool head = d.style == kTabListHeaders && d.rows.empty();
         uint32_t colour = !list ? carry : head ? kTextColour : kItemColour;
-        Row row = split(line, table, colour, !list);
+        Row row = split(line, table, colour, !list, coding);
         if (!list) carry = colour;
         if (table) {
             if (row.empty()) continue;

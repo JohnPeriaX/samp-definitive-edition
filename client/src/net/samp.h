@@ -156,6 +156,7 @@ struct GameEvent {
     Kind kind = Kind::Chat;
     uint32_t colour = 0;
     std::string text;
+    bool own = false;  // Chat: not of the server, a text of the client itself, UTF-8
     float f[3] = {};
     int32_t i[2] = {};
     std::string strings[3];
@@ -280,7 +281,7 @@ private:
     void queue_rpc(uint8_t id, BitStream&& data);
     void queue_packet(BitStream&& data);
     void push(GameEvent&& e);
-    void chat(uint32_t colour, const char* fmt, ...);
+    void chat(uint32_t colour, const std::string& text);  // the client's own, UTF-8
 
     SessionConfig cfg_;
     std::thread thread_;

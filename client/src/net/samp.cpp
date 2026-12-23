@@ -13,6 +13,7 @@
 #include <string>
 
 #include "debuglog.h"
+#include "lang.h"
 #include "net/aimrate.h"
 #include "net/bitstream.h"
 #include "net/clock.h"
@@ -24,7 +25,18 @@
 namespace sampde::net {
 namespace {
 
+using lang::Id;
+using lang::tr;
+
 constexpr uint8_t kServerTimeRpc = 60;  // open.mp SendGameTimeUpdate: int32 ms
+
+// The server's name comes in its code page.
+std::string from_server(const std::string& text) {
+    std::wstring wide(text.size(), L'\0');
+    const int n = MultiByteToWideChar(1251, 0, text.data(), static_cast<int>(text.size()), wide.data(), static_cast<int>(wide.size()));
+    wide.resize(static_cast<size_t>(std::max(n, 0)));
+    return lang::utf8(wide);
+}
 
 constexpr uint32_t kVersion037 = 4057;  // LegacyClientVersion_037
 constexpr const char* kVersionString = "0.3.7-R2";
@@ -712,17 +724,13 @@ void Session::push(GameEvent&& e) {
     events_.push_back(std::move(e));
 }
 
-void Session::chat(uint32_t colour, const char* fmt, ...) {
-    char buf[512];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, ap);
-    va_end(ap);
-    NLOG("chat: %s", buf);
+void Session::chat(uint32_t colour, const std::string& text) {
+    NLOG("chat: %s", text.c_str());
     GameEvent e;
     e.kind = GameEvent::Kind::Chat;
     e.colour = colour;
-    e.text = buf;
+    e.text = text;
+    e.own = true;
     push(std::move(e));
 }
 
@@ -869,7 +877,7 @@ void Session::run() {
             publish_players();
             NLOG("samp: joined '%s' as player %u", server_name.c_str(), my_id);
             my_id_ = my_id;
-            chat(kStatusColour, "Connected to {B9C9BF}%.64s", server_name.c_str());
+            chat(kStatusColour, tr(Id::net_joined, {{"server", from_server(server_name.substr(0, 64))}}));
             GameEvent j = event(GameEvent::Kind::Joined);
             j.text = server_name;
             j.server = info;
@@ -888,7 +896,7 @@ void Session::run() {
             forget();
             leave("restart");
             restarting = true;
-            chat(kInfoColour, "The server is restarting..");
+            chat(kInfoColour, tr(Id::net_restarting));
             break;
         case rpc::kClientMessage: {
             uint32_t colour = 0;
@@ -1018,18 +1026,18 @@ void Session::run() {
             in.read_u8(reason);
             switch (reason) {
             case 1:
-                chat(kStatusColour, "CONNECTION REJECTED: Incorrect Version.");
+                chat(kStatusColour, tr(Id::net_rejected_version));
                 break;
             case 2:
-                chat(kStatusColour, "CONNECTION REJECTED: Unacceptable NickName");
-                chat(kStatusColour, "Please choose another nick between 3-20 characters");
-                chat(kStatusColour, "Please use only a-z, A-Z, 0-9");
+                chat(kStatusColour, tr(Id::net_rejected_name));
+                chat(kStatusColour, tr(Id::net_rejected_name_length));
+                chat(kStatusColour, tr(Id::net_rejected_name_letters));
                 break;
             case 3:
-                chat(kStatusColour, "CONNECTION REJECTED: Bad mod version.");
+                chat(kStatusColour, tr(Id::net_rejected_mod));
                 break;
             default:
-                chat(kStatusColour, "CONNECTION REJECTED: Unable to allocate a player slot.");
+                chat(kStatusColour, tr(Id::net_rejected_slot));
                 break;
             }
             leave("rejected");
@@ -1217,10 +1225,11 @@ void Session::run() {
             my_id = 0xFFFF;
             my_id_ = -1;
             accepted_ = false;
-            if (!first_attempt) chat(kStatusColour, "Connecting to %s:%u...", cfg_.host.c_str(), cfg_.port);
+            const std::string address = cfg_.host + ":" + std::to_string(cfg_.port);
+            if (!first_attempt) chat(kStatusColour, tr(Id::net_connecting, {{"server", address}}));
             first_attempt = false;
             if (!rak.connect(cfg_.host, cfg_.port, cfg_.password)) {
-                chat(kStatusColour, "Unable to connect to %s:%u", cfg_.host.c_str(), cfg_.port);
+                chat(kStatusColour, tr(Id::net_cannot_connect, {{"server", address}}));
                 reconnect_at = now + kReconnectMs;
             }
         }
@@ -1242,7 +1251,7 @@ void Session::run() {
             ++figures.in[pid];
             switch (pid) {
             case id::kConnectionRequestAccepted: {
-                chat(kStatusColour, "Connected. Joining the game...");
+                chat(kStatusColour, tr(Id::net_joining));
                 phase = Phase::Joining;
                 accepted_ = true;
                 BitStream bs;
@@ -1256,13 +1265,13 @@ void Session::run() {
                 break;
             }
             case id::kConnectionAttemptFailed:
-                chat(kStatusColour, "The server didn't respond. Retrying..");
+                chat(kStatusColour, tr(Id::net_no_answer));
                 break;
             case id::kNoFreeIncomingConnections:
-                chat(kStatusColour, "The server is full. Retrying...");
+                chat(kStatusColour, tr(Id::net_full));
                 break;
             case id::kDisconnectionNotification:
-                chat(kStatusColour, "Server closed the connection.");
+                chat(kStatusColour, tr(Id::net_closed));
                 // Its world stays around the player, who walks on in it, as in SA-MP.
                 if (phase == Phase::InGame || phase == Phase::Spawned || phase == Phase::Dead)
                     push(event(GameEvent::Kind::Closed));
@@ -1271,18 +1280,18 @@ void Session::run() {
                 if (restarting) reconnect_at = now + kLookAgainMs;
                 break;
             case id::kConnectionBanned:
-                chat(kStatusColour, "You are banned from this server.");
+                chat(kStatusColour, tr(Id::net_banned));
                 leave("banned");
                 break;
             case id::kInvalidPassword:
-                chat(kStatusColour, "Wrong server password.");
+                chat(kStatusColour, tr(Id::net_wrong_password));
                 leave("password");
                 break;
             case id::kConnectionLost:
-                chat(kStatusColour, "Lost connection to the server. Reconnecting..");
+                chat(kStatusColour, tr(Id::net_lost));
                 forget();
                 leave("lost");
-                chat(kInfoColour, "The server is restarting..");
+                chat(kInfoColour, tr(Id::net_restarting));
                 reconnect_at = now + kReconnectMs;
                 break;
             case id::kMarkersSync: {

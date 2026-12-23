@@ -15,6 +15,7 @@
 #include "game/ped.h"
 #include "game/rotation.h"
 #include "game/vehicles.h"
+#include "lang.h"
 #include "log.h"
 #include "net/samp.h"
 #include "settings.h"
@@ -24,6 +25,8 @@
 namespace sampde::commands {
 namespace {
 
+using lang::Id;
+using lang::tr;
 using settings::Key;
 
 std::string lower(std::string text) {
@@ -75,7 +78,7 @@ bool append(const wchar_t* name, const std::string& line) {
 void save(const std::string& comment, bool raw) {
     const uintptr_t me = ped::local();
     if (!me) {
-        chat::say("Сначала нужно появиться в мире");
+        chat::say(tr(Id::say_not_in_world));
         return;
     }
     const uintptr_t car = ped::vehicle(me);
@@ -83,24 +86,23 @@ void save(const std::string& comment, bool raw) {
     const float angle = car ? car_heading(car) : degrees(ped::heading(me));
     char line[512];
     const wchar_t* file = L"savedpositions.txt";
-    const char* done = "-> Место пешком записано";
+    Id done = Id::say_saved_on_foot;
     if (raw) {
         snprintf(line, sizeof(line), "%.4f,%.4f,%.4f,%.4f // %s\r\n", at.x, at.y, at.z, angle, comment.c_str());
         file = L"rawpositions.txt";
-        done = "-> Координаты записаны";
+        done = Id::say_saved_raw;
     } else if (car) {
         int colour1 = -1, colour2 = -1;
         vehicles::colours(vehicles::id_of(car), colour1, colour2);
         snprintf(line, sizeof(line), "AddStaticVehicle(%d,%.4f,%.4f,%.4f,%.4f,%d,%d); // %s\r\n", car::model(car), at.x,
                  at.y, at.z, angle, colour1, colour2, comment.c_str());
-        done = "-> Место в машине записано";
+        done = Id::say_saved_in_vehicle;
     } else {
         const int skin = mem::field<int16_t>(me, off::kEntityModel);
         snprintf(line, sizeof(line), "AddPlayerClass(%d,%.4f,%.4f,%.4f,%.4f,0,0,0,0,0,0); // %s\r\n", skin, at.x, at.y,
                  at.z, angle, comment.c_str());
     }
-    if (append(file, line)) chat::say("%s", done);
-    else chat::say("Не получилось записать в папку SAMP в документах");
+    chat::say(tr(append(file, line) ? done : Id::say_save_failed));
 }
 
 void quit(net::Session* session) {
@@ -110,25 +112,25 @@ void quit(net::Session* session) {
     TerminateProcess(GetCurrentProcess(), 0);
 }
 
-// A setting given as a number: shown without one, changed with one.
-void numeric(const char* command, Key key, const std::string& args, int least, int most, const char* what,
-             bool zero_allowed = false) {
+// A setting given as a number: shown without one, changed with one. limit: 0 stands for none.
+void numeric(const char* command, Key key, const std::string& args, int least, int most, Id name, bool limit = false) {
+    const std::string setting = tr(name), from = std::to_string(least), to = std::to_string(most);
     int value = 0;
     if (!number(args, value)) {
-        chat::say("%s: сейчас %d. Использование: %s %d..%d%s", what, settings::get(key), command, least, most,
-                  zero_allowed ? ", 0 - без ограничения" : "");
+        chat::say(tr(limit ? Id::say_limit_now : Id::say_number_now, {{"setting", setting}, {"now", std::to_string(settings::get(key))},
+                                                                      {"command", command}, {"least", from}, {"most", to}}));
         return;
     }
-    if ((value < least || value > most) && !(zero_allowed && value == 0)) {
-        chat::say("%s: нужно число от %d до %d%s", what, least, most, zero_allowed ? " или 0" : "");
+    const bool none = limit && value == 0;
+    if ((value < least || value > most) && !none) {
+        chat::say(tr(limit ? Id::say_limit_wrong : Id::say_number_wrong, {{"setting", setting}, {"least", from}, {"most", to}}));
         return;
     }
     settings::set(key, value);
-    if (zero_allowed && value == 0) chat::say("%s: без ограничения", what);
-    else chat::say("%s: %d", what, value);
+    chat::say(tr(none ? Id::say_no_limit : Id::say_number_set, {{"setting", setting}, {"now", std::to_string(value)}}));
 }
 
-void toggle(Key key, const char* on, const char* off) { chat::say("%s", settings::toggle(key) ? on : off); }
+void toggle(Key key, Id on, Id off) { chat::say(tr(settings::toggle(key) ? on : off)); }
 
 }  // namespace
 
@@ -144,31 +146,30 @@ bool run(const std::string& text, net::Session* session) {
         save(args, name == "rs");
     } else if (name == "interior") {
         const uintptr_t me = ped::local();
-        if (me) chat::say("Интерьер: %d", ped::area(me));
+        if (me) chat::say(tr(Id::say_interior, {{"number", std::to_string(ped::area(me))}}));
     } else if (name == "fpslimit") {
-        numeric("/fpslimit", Key::FpsLimit, args, 20, 500, "Ограничение FPS", true);
+        numeric("/fpslimit", Key::FpsLimit, args, 20, 500, Id::setting_fps_limit, true);
     } else if (name == "pagesize") {
-        numeric("/pagesize", Key::ChatLines, args, 10, 20, "Строк в чате");
+        numeric("/pagesize", Key::ChatLines, args, 10, 20, Id::setting_chat_lines);
     } else if (name == "fontsize") {
-        numeric("/fontsize", Key::FontStep, args, -3, 5, "Размер текста");
+        numeric("/fontsize", Key::FontStep, args, -3, 5, Id::setting_font_size);
     } else if (name == "timestamp") {
-        toggle(Key::Timestamp, "Время в чате включено", "Время в чате выключено");
+        toggle(Key::Timestamp, Id::say_timestamp_on, Id::say_timestamp_off);
     } else if (name == "nametagstatus") {
-        toggle(Key::PausedSign, "Песочные часы у свернувших игру включены", "Песочные часы у свернувших игру выключены");
+        toggle(Key::PausedSign, Id::say_paused_sign_on, Id::say_paused_sign_off);
     } else if (name == "dl") {
-        toggle(Key::VehicleLabels, "Данные машин включены", "Данные машин выключены");
+        toggle(Key::VehicleLabels, Id::say_vehicle_data_on, Id::say_vehicle_data_off);
     } else if (name == "mem") {
         PROCESS_MEMORY_COUNTERS_EX m = {};
         m.cb = sizeof(m);
         if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m), sizeof(m)))
-            chat::say("Память игры: %llu МБ, в работе %llu МБ", static_cast<unsigned long long>(m.PrivateUsage >> 20),
-                      static_cast<unsigned long long>(m.WorkingSetSize >> 20));
+            chat::say(tr(Id::say_memory, {{"all", std::to_string(m.PrivateUsage >> 20)}, {"now", std::to_string(m.WorkingSetSize >> 20)}}));
     } else if (name == "rcon") {
-        if (args.empty()) chat::say("Использование: /rcon команда, например /rcon login пароль");
+        if (args.empty()) chat::say(tr(Id::say_rcon_usage));
         else if (session) session->send_rcon(args);
     } else if (name == "headmove" || name == "audiomsg" || name == "logurls" || name == "ctd" || name == "hudscalefix" ||
                name == "testdw") {
-        chat::say("/%s здесь пока ничего не делает", name.c_str());
+        chat::say(tr(Id::say_nothing_yet, {{"command", name}}));
     } else {
         return false;
     }

@@ -11,6 +11,7 @@
 #include "game/boot.h"
 #include "game/mapmark.h"
 #include "hooks.h"
+#include "langfiles.h"
 #include "log.h"
 #include "proxy_version.h"
 #include "version.h"
@@ -110,6 +111,7 @@ void on_attach(HMODULE self) {
     }
 
     sampde::crashlog::install(g_exe, self, dir);
+    sampde::langfiles::start(dir);
     sampde::worldmod::prepare(g_exe, self, dir);
     const sampde::worldmod::Places game = sampde::worldmod::places(dir);
     sampde::previews::set_game(game.game, game.oodle);

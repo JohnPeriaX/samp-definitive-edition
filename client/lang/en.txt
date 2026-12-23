@@ -1,0 +1,264 @@
+; The texts of the samp-de client: English
+;
+; To translate the client, or to change its words:
+;   1. Copy this file beside itself and name the copy after your language: de.txt, pl.txt, pt-BR.txt ...
+;   2. Translate what stands after each "=". What stands before it stays as it is.
+;   3. Save it as UTF-8 and choose the language in the game: F3, Language. A file you save while you play is read again
+;      at once.
+; {words in braces} are filled in by the client: put them where your language needs them, but do not translate them.
+; {FF8000} is a colour for the words after it, \n starts a new line. A line that starts with ";" is a remark.
+; A file you have changed stays as it is when the client is updated. Lines it lacks are taken from the client itself.
+;
+; Send a translation to github.com/PainFrenemy2/samp-definitive-edition (folder client/lang) and everybody gets it.
+
+language_name = English
+
+; --- Buttons and words of several windows
+
+button_choose = Choose
+button_back = Back
+button_close = Close
+word_on = on
+word_off = off
+percent = {number}%
+
+; --- F1, the keys
+
+help_title = Keys
+help_key = Key
+help_what = What it does
+help_press = Press
+key_chat = T or F6
+help_chat = type in the chat or enter a command, F6 again closes it
+help_players = player list (tap it, do not hold)
+help_help = this help
+help_commands = client commands
+help_settings = client settings
+help_class = choose your character again after the next death
+key_network = F5 (hold)
+help_network = ping, packet loss and FPS instead of the chat
+help_fade = fade or hide the chat
+help_screenshot = screenshot
+help_scroll = scroll the chat
+key_history = Up and Down in the chat
+help_history = earlier messages and commands
+help_server_keys = keys the server listens to
+
+; --- F2, the commands
+
+commands_title = Client commands
+commands_name = Command
+commands_now = Now
+commands_run = Run
+command_timestamp = time before chat messages
+command_fontsize = text size, from -3 to 5
+command_pagesize = visible chat lines, from 10 to 20
+command_fpslimit = FPS limit, 0 for none
+command_nametagstatus = hourglass over players who minimised the game
+command_dl = info about nearby vehicles
+command_save = save this position to savedpositions.txt
+command_rs = save the coordinates to rawpositions.txt
+command_interior = interior number
+command_mem = how much memory the game uses
+command_rcon = server admin command
+command_q = quit the game
+
+; --- F3, the settings
+
+settings_title = Client settings
+settings_name = Setting
+settings_change = Change
+setting_language = Language
+setting_accent = Button colour
+setting_window_opacity = Window opacity
+setting_font_size = Text size
+setting_chat_lines = Chat lines
+setting_chat_opacity = Chat opacity (F7)
+setting_timestamp = Time in chat
+setting_name_tags = Names above heads
+setting_paused_sign = Hourglass over minimised players
+setting_fps_limit = FPS limit
+setting_reset = Reset to defaults
+value_as_the_game = same as the game ({language})
+value_solid = solid
+value_normal = normal
+value_hidden = hidden
+value_no_limit = none
+
+; --- The colours of the buttons
+
+colour_blue = Blue
+colour_sky = Sky blue
+colour_teal = Teal
+colour_violet = Violet
+colour_pink = Pink
+colour_red = Red
+colour_orange = Orange
+colour_gold = Gold
+colour_green = Green
+colour_grey = Grey
+colour_white = White
+colour_own = custom colour
+colour_before = before
+
+; --- /rcon and /q in the list of commands
+
+rcon_text = A command for the server, for example: login password
+rcon_send = Send
+quit_title = Quit
+quit_text = Quit the game?
+quit_leave = Quit
+quit_stay = Stay
+
+; --- TAB, the players
+
+players_count = Players: {count}
+players_found = Found: {count}
+players_search = Name or ID
+players_name = Name
+players_score = Score
+players_ping = Ping
+
+; --- Choosing a character
+
+class_spawn = Spawn
+
+; --- F5, the connection and the game
+
+network_ping = Ping
+network_ms = ms
+network_loss = Loss
+network_lost_count = packets: {count}
+network_minute = last minute
+network_no_connection = no connection
+network_received = Received
+network_sent = Sent
+network_speed = {number} KB/s
+network_not_arrived = Lost from the server
+network_sent_again = Resent
+network_part = {part} of {all}
+network_waiting = Waiting to be sent
+network_sync = Synchronisation
+network_sync_rate = every {number} ms
+network_lag_comp = Lag compensation
+network_lag_comp_on = on
+network_lag_comp_place = by position
+network_lag_comp_off = off
+network_vehicles = Vehicles nearby
+network_people = People nearby
+network_objects = Objects
+network_longest_frame = Longest frame
+network_time = {number} ms
+network_video_memory = Video memory
+network_memory = Memory
+network_gb = {number} GB
+network_processor = Processor
+network_processor_use = game {game}%, all {all}%
+network_threads = threads: {count}
+
+; How good it is: the ping, the loss, the FPS
+ping_good = good
+ping_fair = fair
+ping_high = high
+loss_none = none
+loss_almost_none = almost none
+loss_noticeable = noticeable
+loss_heavy = heavy
+fps_good = good
+fps_fair = fair
+fps_low = low
+fps_stutters = stutters
+
+; --- The chat
+
+chat_copied = Copied
+chat_name_copied = Name copied
+chat_caps_on = CAPS ON
+chat_caps_off = Caps off
+
+; --- What the client says in the chat
+
+say_not_in_world = You need to spawn first
+say_saved_on_foot = -> OnFoot position saved.
+say_saved_in_vehicle = -> InVehicle position saved.
+say_saved_raw = -> Raw position saved.
+say_save_failed = Could not write to the SAMP folder in your documents
+say_interior = Interior: {number}
+say_number_now = {setting}: now {now}. Usage: {command} {least}..{most}
+say_limit_now = {setting}: now {now}. Usage: {command} {least}..{most}, 0 for no limit
+say_number_wrong = {setting}: enter a number from {least} to {most}
+say_limit_wrong = {setting}: enter a number from {least} to {most}, or 0
+say_number_set = {setting}: {now}
+say_no_limit = {setting}: no limit
+say_timestamp_on = Time in chat is on
+say_timestamp_off = Time in chat is off
+say_paused_sign_on = Hourglass over minimised players is on
+say_paused_sign_off = Hourglass over minimised players is off
+say_vehicle_data_on = Vehicle info is on
+say_vehicle_data_off = Vehicle info is off
+say_memory = Game memory: {all} MB, in use {now} MB
+say_rcon_usage = Usage: /rcon command, for example /rcon login password
+say_nothing_yet = /{command} does nothing here yet
+say_screenshot = Screenshot saved: {file}
+say_screenshot_failed = The screenshot could not be saved
+say_crash_report = The client saved a crash report: {file}
+say_class_after_death = Returning to class selection after next death
+
+; --- The connection, in SA-MP's words
+
+net_started = SA-MP 0.3.7 Started (samp-de {version})
+net_connecting = Connecting to {server}...
+net_cannot_connect = Unable to connect to {server}
+net_joining = Connected. Joining the game...
+net_joined = Connected to {B9C9BF}{server}
+net_no_answer = The server didn't respond. Retrying..
+net_full = The server is full. Retrying...
+net_closed = Server closed the connection.
+net_banned = You are banned from this server.
+net_wrong_password = Wrong server password.
+net_lost = Lost connection to the server. Reconnecting..
+net_restarting = The server is restarting..
+net_rejected_version = CONNECTION REJECTED: Incorrect Version.
+net_rejected_name = CONNECTION REJECTED: Unacceptable NickName
+net_rejected_name_length = Please choose another nick between 3-20 characters
+net_rejected_name_letters = Please use only a-z, A-Z, 0-9
+net_rejected_mod = CONNECTION REJECTED: Bad mod version.
+net_rejected_slot = CONNECTION REJECTED: Unable to allocate a player slot.
+
+; --- When the world of SA-MP cannot be made from the game's files
+
+world_failed = SA-MP's world could not be made from the game's files:
+world_failed_advice = Without it the story would start instead of the server, so the game closes now.\n\nCheck the game's files in Steam (Properties > Installed Files > Verify integrity of game files) and join again. Details are in samp-de.log next to SanAndreas.exe.
+
+; --- The crash report (folder samp-de-crashes)
+
+crash_title = SA-MP DE {version} (built {built}), crash report
+crash_time = Time: {date} {time}, the game had run for {seconds} s
+crash_caught = Outcome: the client caught the error, the game went on
+crash_not_caught = Outcome: no code of the client catches it, the game most likely closed
+crash_session = Session: {session}
+crash_session_text = {server}, name {name}, {where}, other players: {count}
+crash_in_world = in the world
+crash_not_in_world = not in the world yet
+crash_stamps = Builds: game {game}, client {client}
+crash_error = Error: {code}, {name}
+crash_reading = reading at address {address}
+crash_writing = writing at address {address}
+crash_running = running at address {address}
+crash_where = Where: {place}
+crash_thread = Thread: {number}
+crash_main_thread = Thread: {number} (the main thread of the game)
+crash_stack = Call stack:
+crash_registers = Registers:
+crash_log = Last lines of the log:
+crash_dump = Dump: {file}
+crash_no_dump = The dump could not be written
+crash_function = function {address}
+crash_access = no access to this memory
+crash_illegal = illegal instruction
+crash_privileged = privileged instruction
+crash_divide = division by zero
+crash_page = a page of memory cannot be read from the disk
+crash_bounds = out of the bounds of an array
+crash_heap = the heap is damaged
+crash_exception = exception

@@ -23,4 +23,19 @@ Only the Steam release of the game is supported; reports from pirated copies are
 - `launcher/` is the open.mp launcher: keep its name, icons and branding as they are (its license requires it).
   Changes there are under its license, MPL 2.0.
 
+## Translating
+
+Every text of the client stands in one file for each language: `client/lang/<language>.txt`, named as the game names
+languages (`de`, `fr`, `pt-BR`, `zh-Hans` ...). The client speaks the language the game is in, and English where there is
+no file for it. No programming is needed:
+
+1. Copy [`client/lang/en.txt`](client/lang/en.txt) and translate what stands behind each `=`. The first lines of the
+   file say what `{name}`, `{FF8000}` and `\n` mean.
+2. Try it: put the file into `samp-de-lang` in the game's `Gameface\Binaries\Win64` folder and choose it with F3,
+   Language. The client reads it again whenever you save it, and names mistakes and missing lines in `samp-de.log`.
+3. Send it as a pull request, or attach it to an issue. A new file in `client/lang` is built in by itself.
+
+The setup's texts are in `installer/lang`, one `.nsh` file for each language; those of the launcher are in
+`launcher/src/locales/translations`.
+
 By sending a contribution you agree to section 7 of the [license](LICENSE).

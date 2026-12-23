@@ -9,6 +9,7 @@
 #include <mutex>
 #include <utility>
 
+#include "lang.h"
 #include "ui/chat.h"
 #include "ui/dialog.h"
 #include "ui/palette.h"
@@ -20,6 +21,9 @@
 
 namespace sampde::scoreboard {
 namespace {
+
+using lang::Id;
+using lang::tr;
 
 constexpr ULONGLONG kTapMs = 250;  // a longer press of TAB is the game's
 
@@ -235,7 +239,7 @@ void draw(const overlay::Frame& f) {
     };
 
     theme::panel(f.draw, a, b, 10 * s, s, shown);
-    const std::string count = "Игроков: " + std::to_string(g_rows.size());
+    const std::string count = tr(Id::players_count, {{"count", std::to_string(g_rows.size())}});
     const float count_w = theme::width(f.font.text, size, count);
     f.draw->PushClipRect(a, ImVec2(b.x - pad - count_w - 16 * s, b.y), true);
     const float title = f.font.title->FontSize;
@@ -254,10 +258,10 @@ void draw(const overlay::Frame& f) {
     f.draw->AddCircle(lens, glass, tint(theme::kGrey), 24, thick);
     f.draw->AddLine(ImVec2(lens.x + glass * 0.72f, lens.y + glass * 0.72f), ImVec2(lens.x + glass * 1.75f, lens.y + glass * 1.75f),
                     tint(theme::kGrey), thick);
-    const std::string found = wanted.empty() ? std::string() : "Найдено: " + std::to_string(count_found);
+    const std::string found = wanted.empty() ? std::string() : tr(Id::players_found, {{"count", std::to_string(count_found)}});
     const float text_x = lens.x + glass + std::round(14 * s), found_x = box1.x - (pad - side);
     if (!found.empty()) right(found_x, box_y, found, tint(theme::kGrey));
-    else left(text_x, box_y, "Ник или ID", tint(theme::kGrey, 0.7f));
+    else left(text_x, box_y, tr(Id::players_search), tint(theme::kGrey, 0.7f));
     ui::TextField::Look look;
     look.font = f.font.text;
     look.size = size;
@@ -272,9 +276,9 @@ void draw(const overlay::Frame& f) {
 
     const float columns_y = box1.y + columns_h / 2;
     right(id_x, columns_y, "ID", tint(theme::kGrey));
-    left(name_x, columns_y, "Имя", tint(theme::kGrey));
-    right(score_x, columns_y, "Счёт", tint(theme::kGrey));
-    right(ping_x, columns_y, "Пинг", tint(theme::kGrey));
+    left(name_x, columns_y, tr(Id::players_name), tint(theme::kGrey));
+    right(score_x, columns_y, tr(Id::players_score), tint(theme::kGrey));
+    right(ping_x, columns_y, tr(Id::players_ping), tint(theme::kGrey));
 
     const float most = std::max(0.0f, all - view);
     if (live) scroll_to -= io.MouseWheel * 3 * row_h;

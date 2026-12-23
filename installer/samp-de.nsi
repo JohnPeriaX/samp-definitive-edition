@@ -101,81 +101,21 @@ Var LauncherExe  ; the open.mp launcher once it is installed, "" while it is not
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
-; Russian first: what Ukrainian, Belarusian and other systems without a language of their own here get.
-!insertmacro MUI_LANGUAGE "Russian"
-!insertmacro MUI_LANGUAGE "English"
-
 ; ---------------------------------------------------------------------------------------------------------------
-; Texts
+; Texts: one file for each language, all of them named after it. The setup takes the one of Windows. The first here is
+; what everybody without a language of their own gets, see PickLanguage for the exceptions.
+!include "lang\en.nsh"
+!include "lang\ru.nsh"
+!include "lang\uk.nsh"
 
-LangString welcomeTitle ${LANG_RUSSIAN} "Установка samp-de ${VERSION}"
-LangString welcomeTitle ${LANG_ENGLISH} "samp-de ${VERSION} setup"
-LangString welcomeText ${LANG_RUSSIAN} "Мастер установит samp-de — клиент SA-MP для ${GAME} — в папку игры и лаунчер open.mp, через который вы заходите на серверы.$\r$\n$\r$\nЗапущенная сама по себе (через Steam) игра останется обычной игрой.$\r$\n$\r$\nЗакройте игру перед установкой и нажмите «Далее»."
-LangString welcomeText ${LANG_ENGLISH} "This puts samp-de, the SA-MP client for ${GAME}, into the game's folder, and installs the open.mp launcher you join servers with.$\r$\n$\r$\nStarted by itself (from Steam) the game stays the plain game.$\r$\n$\r$\nClose the game before you go on, then click Next."
-LangString secClient ${LANG_RUSSIAN} "Клиент samp-de"
-LangString secClient ${LANG_ENGLISH} "samp-de client"
-LangString secLauncher ${LANG_RUSSIAN} "Лаунчер open.mp"
-LangString secLauncher ${LANG_ENGLISH} "open.mp launcher"
-LangString descClient ${LANG_RUSSIAN} "Клиент в папке игры: version.dll рядом с SanAndreas.exe."
-LangString descClient ${LANG_ENGLISH} "The client in the game's folder: version.dll beside SanAndreas.exe."
-LangString descLauncher ${LANG_RUSSIAN} "Лаунчер open.mp с Definitive Edition: список серверов, вход на сервер, обновления клиента."
-LangString descLauncher ${LANG_ENGLISH} "The open.mp launcher with the Definitive Edition: server list, joining, client updates."
-LangString dirTop ${LANG_RUSSIAN} "Выберите папку ${GAME} (в ней есть папка Gameface). Если игра стоит в Steam, установщик уже нашёл её."
-LangString dirTop ${LANG_ENGLISH} "Choose the folder of ${GAME} (the one with the Gameface folder). With the game in Steam, setup has found it already."
-LangString dirDest ${LANG_RUSSIAN} "Папка игры"
-LangString dirDest ${LANG_ENGLISH} "Game folder"
-LangString noGameHere ${LANG_RUSSIAN} "В этой папке нет игры: не найден Gameface\Binaries\Win64\SanAndreas.exe.$\r$\n$\r$\nВыберите папку ${GAME}."
-LangString noGameHere ${LANG_ENGLISH} "The game is not in this folder: there is no Gameface\Binaries\Win64\SanAndreas.exe.$\r$\n$\r$\nChoose the folder of ${GAME}."
-LangString unknownBuild ${LANG_RUSSIAN} "Эта версия игры не проверена с samp-de ${VERSION}: клиент может не заработать (например, после обновления игры).$\r$\n$\r$\nВсё равно установить?"
-LangString unknownBuild ${LANG_ENGLISH} "This build of the game was not tried with samp-de ${VERSION}: the client may not work with it (after an update of the game, say).$\r$\n$\r$\nInstall anyway?"
-LangString gameRunning ${LANG_RUSSIAN} "Игра запущена. Закройте ${GAME} и нажмите «Повтор»."
-LangString gameRunning ${LANG_ENGLISH} "The game is running. Close ${GAME} and click Retry."
-LangString cannotWrite ${LANG_RUSSIAN} "Нет доступа к папке игры:$\r$\n$GameWin64$\r$\n$\r$\nЗапустите установку от имени администратора."
-LangString cannotWrite ${LANG_ENGLISH} "The game's folder cannot be written to:$\r$\n$GameWin64$\r$\n$\r$\nRun setup as administrator."
-LangString keptOther ${LANG_RUSSIAN} "В папке игры был другой version.dll (файл другого мода). Он сохранён как ${KEPT_DLL} и вернётся на место, если удалить samp-de."
-LangString keptOther ${LANG_ENGLISH} "The game's folder had another version.dll (another mod's). It is kept as ${KEPT_DLL} and comes back if samp-de is removed."
-LangString cannotKeep ${LANG_RUSSIAN} "Не удалось сохранить version.dll другого мода. Ничего не изменено."
-LangString cannotKeep ${LANG_ENGLISH} "Another mod's version.dll could not be kept. Nothing was changed."
-LangString damagedSetup ${LANG_RUSSIAN} "Установщик повреждён: клиент внутри него не совпадает. Скачайте установщик заново."
-LangString damagedSetup ${LANG_ENGLISH} "This setup is damaged: the client in it does not match. Download it again."
-LangString inUse ${LANG_RUSSIAN} "version.dll в папке игры занят. Закройте игру и программы, которые её держат, и запустите установку снова."
-LangString inUse ${LANG_ENGLISH} "version.dll in the game's folder is in use. Close the game and whatever holds it, then run setup again."
-LangString verifyFailed ${LANG_RUSSIAN} "Клиент не удалось записать в папку игры: после копирования файл пропал или изменился. Чаще всего его убирает антивирус — добавьте папку игры в исключения и запустите установку снова."
-LangString verifyFailed ${LANG_ENGLISH} "The client could not be written into the game's folder: after copying, the file is gone or different. Most often an antivirus took it: exclude the game's folder and run setup again."
-LangString launcherFailed ${LANG_RUSSIAN} "Лаунчер open.mp не установился (код $0). Клиент установлен, лаунчер можно поставить позже."
-LangString launcherFailed ${LANG_ENGLISH} "The open.mp launcher did not install (code $0). The client is installed; the launcher can be installed later."
-LangString detailGame ${LANG_RUSSIAN} "Папка игры:"
-LangString detailGame ${LANG_ENGLISH} "Game folder:"
-LangString detailBuild ${LANG_RUSSIAN} "Версия игры:"
-LangString detailBuild ${LANG_ENGLISH} "Game build:"
-LangString buildKnown ${LANG_RUSSIAN} "проверенная (Steam)"
-LangString buildKnown ${LANG_ENGLISH} "a known one (Steam)"
-LangString buildOther ${LANG_RUSSIAN} "не проверенная"
-LangString buildOther ${LANG_ENGLISH} "not tried"
-LangString detailKeep ${LANG_RUSSIAN} "Сохраняю version.dll другого мода как ${KEPT_DLL}"
-LangString detailKeep ${LANG_ENGLISH} "Keeping another mod's version.dll as ${KEPT_DLL}"
-LangString detailUpdate ${LANG_RUSSIAN} "Обновляю клиент samp-de"
-LangString detailUpdate ${LANG_ENGLISH} "Updating the samp-de client"
-LangString detailVerified ${LANG_RUSSIAN} "Клиент записан и проверен (SHA-256 совпадает)."
-LangString detailVerified ${LANG_ENGLISH} "The client is written and checked (SHA-256 matches)."
-LangString detailLauncher ${LANG_RUSSIAN} "Устанавливаю лаунчер open.mp..."
-LangString detailLauncher ${LANG_ENGLISH} "Installing the open.mp launcher..."
-LangString detailLauncherDone ${LANG_RUSSIAN} "Лаунчер open.mp установлен:"
-LangString detailLauncherDone ${LANG_ENGLISH} "The open.mp launcher is installed:"
-LangString runLauncher ${LANG_RUSSIAN} "Запустить лаунчер open.mp"
-LangString runLauncher ${LANG_ENGLISH} "Start the open.mp launcher"
-LangString finishText ${LANG_RUSSIAN} "samp-de ${VERSION} установлен.$\r$\n$\r$\nЗаходите на серверы через лаунчер open.mp. Если в нём выбрана классическая GTA: Настройки → Игра → GTA: San Andreas - The Definitive Edition.$\r$\n$\r$\nНовые версии клиента лаунчер ставит сам."
-LangString finishText ${LANG_ENGLISH} "samp-de ${VERSION} is installed.$\r$\n$\r$\nJoin servers from the open.mp launcher. If it has the classic GTA chosen: Settings → Game → GTA: San Andreas - The Definitive Edition.$\r$\n$\r$\nThe launcher installs new versions of the client by itself."
-LangString needWin10x64 ${LANG_RUSSIAN} "Нужна 64-разрядная Windows 10 или 11."
-LangString needWin10x64 ${LANG_ENGLISH} "64-bit Windows 10 or 11 is needed."
-LangString alreadyRunning ${LANG_RUSSIAN} "Установка samp-de уже запущена."
-LangString alreadyRunning ${LANG_ENGLISH} "samp-de setup is running already."
-LangString displayName ${LANG_RUSSIAN} "samp-de (SA-MP для ${GAME})"
-LangString displayName ${LANG_ENGLISH} "samp-de (SA-MP for ${GAME})"
-LangString unRemoved ${LANG_RUSSIAN} "Клиент samp-de убран из папки игры. Настройки и логи (samp-de.ini, samp-de*.log) остались."
-LangString unRemoved ${LANG_ENGLISH} "The samp-de client is gone from the game's folder. Its settings and logs (samp-de.ini, samp-de*.log) stay."
-LangString unRestored ${LANG_RUSSIAN} "version.dll другого мода возвращён на место."
-LangString unRestored ${LANG_ENGLISH} "Another mod's version.dll is back in place."
+; Windows in Belarusian: Russian is nearer than English.
+!macro PickLanguage
+  System::Call 'kernel32::GetUserDefaultUILanguage() i .r0'
+  IntOp $0 $0 & 0x3FF
+  ${If} $0 = 0x23
+    StrCpy $LANGUAGE ${LANG_RUSSIAN}
+  ${EndIf}
+!macroend
 
 ; ---------------------------------------------------------------------------------------------------------------
 ; Checks, for setup and for the uninstaller
@@ -330,6 +270,7 @@ Function CheckGameBuild
 FunctionEnd
 
 Function .onInit
+  !insertmacro PickLanguage
   !ifndef TEST
     ${IfNot} ${RunningX64}
     ${OrIfNot} ${AtLeastWin10}
@@ -548,6 +489,7 @@ FunctionEnd
 ; Uninstall: the client goes, another mod's version.dll comes back, the player's settings and logs stay.
 
 Function un.onInit
+  !insertmacro PickLanguage
   InitPluginsDir
 FunctionEnd
 

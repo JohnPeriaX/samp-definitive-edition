@@ -81,6 +81,11 @@ To play the story, start the game from Steam as usual: without the launcher it i
 **Updates are automatic.** The launcher installs a new client when one comes out (at its start, and again before
 you join), and updates itself the same way.
 
+**Language.** The client speaks the language your game is in: English, Russian or Ukrainian so far, English for all
+others. F3 → *Language* chooses another one. All of its texts lie in the folder `samp-de-lang` next to `SanAndreas.exe`,
+one text file for each language: change them as you like, or add your own language
+([how to translate](CONTRIBUTING.md#translating)).
+
 **To remove it:** *Settings → Apps → samp-de* removes the client (a `version.dll` of another mod that the setup
 found in its place comes back); the open.mp launcher is removed on its own the same way.
 
@@ -255,7 +260,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Score board (Tab) with search and `OnPlayerClickPlayer`
 - [x] Name tags with health and armour bars
 - [x] Players and vehicles on the radar and the map
-- [x] Loading screen
+- [x] Loading screen, menus for the keys, commands and settings; all texts in English, Russian and Ukrainian, any other language from a text file in `samp-de-lang`
 - [x] Screenshots (F8)
 - [x] `OnPlayerClickMap`; the radar and the map also show the way along the roads to the mark or to the server's checkpoint
 

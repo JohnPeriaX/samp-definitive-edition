@@ -10,11 +10,15 @@
 #include <string>
 #include <vector>
 
+#include "lang.h"
 #include "log.h"
 #include "version.h"
 
 namespace sampde::crashlog {
 namespace {
+
+using lang::Id;
+using lang::tr;
 
 struct Image {
     uintptr_t begin = 0, end = 0;
@@ -279,23 +283,23 @@ std::string what(uintptr_t a) {
     }
     DWORD64 base = 0;
     if (const PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(a, &base, nullptr)) {
-        char text[64];
-        snprintf(text, sizeof(text), "функция +%#lx", f->BeginAddress);
-        return text;
+        char at[32];
+        snprintf(at, sizeof(at), "+%#lx", f->BeginAddress);
+        return tr(Id::crash_function, {{"address", at}});
     }
     return {};
 }
 
 const char* name_of(DWORD code) {
     switch (code) {
-    case EXCEPTION_ACCESS_VIOLATION: return "обращение к недоступной памяти";
-    case EXCEPTION_ILLEGAL_INSTRUCTION: return "недопустимая инструкция";
-    case EXCEPTION_PRIV_INSTRUCTION: return "привилегированная инструкция";
-    case EXCEPTION_INT_DIVIDE_BY_ZERO: return "деление на ноль";
-    case EXCEPTION_IN_PAGE_ERROR: return "страница памяти не читается с диска";
-    case EXCEPTION_ARRAY_BOUNDS_EXCEEDED: return "выход за границы массива";
-    case 0xC0000374: return "куча памяти повреждена";
-    default: return "исключение";
+    case EXCEPTION_ACCESS_VIOLATION: return tr(Id::crash_access);
+    case EXCEPTION_ILLEGAL_INSTRUCTION: return tr(Id::crash_illegal);
+    case EXCEPTION_PRIV_INSTRUCTION: return tr(Id::crash_privileged);
+    case EXCEPTION_INT_DIVIDE_BY_ZERO: return tr(Id::crash_divide);
+    case EXCEPTION_IN_PAGE_ERROR: return tr(Id::crash_page);
+    case EXCEPTION_ARRAY_BOUNDS_EXCEEDED: return tr(Id::crash_bounds);
+    case 0xC0000374: return tr(Id::crash_heap);
+    default: return tr(Id::crash_exception);
     }
 }
 
@@ -349,33 +353,38 @@ void report(Request& q) {
     const uintptr_t at = reinterpret_cast<uintptr_t>(r.ExceptionAddress);
     const ULONGLONG ran = GetTickCount64() - g_start_ms;
 
+    const auto print = [](const char* fmt, auto... values) {
+        std::string out;
+        add(out, fmt, values...);
+        return out;
+    };
     std::string text;
     text.reserve(16384);
-    add(text, "SA-MP DE %s (сборка %s %s), отчёт о сбое\r\n", SAMPDE_VERSION, __DATE__, __TIME__);
-    add(text, "Время: %02u.%02u.%04u %02u:%02u:%02u, игра шла %llu.%llu с\r\n", t.wDay, t.wMonth, t.wYear, t.wHour,
-        t.wMinute, t.wSecond, ran / 1000, ran % 1000 / 100);
-    add(text, "Итог: %s\r\n", q.caught ? "ошибку перехватил клиент, игра продолжила работу"
-                                       : "её не перехватывает ни один код клиента: игра, скорее всего, закрылась");
+    const auto line_of = [&text](const std::string& one) { text += one + "\r\n"; };
+    line_of(tr(Id::crash_title, {{"version", SAMPDE_VERSION}, {"built", __DATE__ " " __TIME__}}));
+    line_of(tr(Id::crash_time, {{"date", print("%02u.%02u.%04u", t.wDay, t.wMonth, t.wYear)},
+                                {"time", print("%02u:%02u:%02u", t.wHour, t.wMinute, t.wSecond)},
+                                {"seconds", print("%llu.%llu", ran / 1000, ran % 1000 / 100)}}));
+    line_of(tr(q.caught ? Id::crash_caught : Id::crash_not_caught));
     std::string state;
-    if (read_text(g_state, state) && !state.empty()) add(text, "Сессия: %s\r\n", state.c_str());
-    add(text, "Метки сборок: игра %08lX, клиент %08lX\r\n\r\n", stamp_of(g_exe), stamp_of(g_self));
+    if (read_text(g_state, state) && !state.empty()) line_of(tr(Id::crash_session, {{"session", state}}));
+    line_of(tr(Id::crash_stamps, {{"game", print("%08lX", stamp_of(g_exe))}, {"client", print("%08lX", stamp_of(g_self))}}));
 
-    add(text, "Ошибка: 0x%08lX, %s", r.ExceptionCode, name_of(r.ExceptionCode));
+    text += "\r\n" + tr(Id::crash_error, {{"code", print("0x%08lX", r.ExceptionCode)}, {"name", name_of(r.ExceptionCode)}});
     if ((r.ExceptionCode == EXCEPTION_ACCESS_VIOLATION || r.ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
         r.NumberParameters >= 2) {
         const ULONG_PTR kind = r.ExceptionInformation[0];
-        add(text, ": %s по адресу %#llx", kind == 0 ? "чтение" : kind == 8 ? "выполнение" : "запись",
-            static_cast<unsigned long long>(r.ExceptionInformation[1]));
+        text += ": " + tr(kind == 0 ? Id::crash_reading : kind == 8 ? Id::crash_running : Id::crash_writing,
+                          {{"address", print("%#llx", static_cast<unsigned long long>(r.ExceptionInformation[1]))}});
     }
-    add(text, "\r\nГде: %s", place(at).c_str());
     const std::string here = what(at);
-    if (!here.empty()) add(text, "  %s", here.c_str());
-    add(text, "\r\nПоток: %lu%s\r\n\r\n", q.thread, q.thread == g_main_thread ? " (основной поток игры)" : "");
+    line_of("\r\n" + tr(Id::crash_where, {{"place", place(at) + (here.empty() ? "" : "  " + here)}}));
+    line_of(tr(q.thread == g_main_thread ? Id::crash_main_thread : Id::crash_thread, {{"number", std::to_string(q.thread)}}));
 
     DWORD64 frames[kFrames] = {};
     const int count = walk(&c, frames);
     std::string line = "crash: stack:";
-    add(text, "Стек вызовов:\r\n");
+    line_of(std::string("\r\n") + tr(Id::crash_stack));
     for (int i = 0; i < count; ++i) {
         const uintptr_t a = static_cast<uintptr_t>(frames[i]);
         const std::string where = place(a), name = what(a);
@@ -384,7 +393,7 @@ void report(Request& q) {
     }
     SLOG("%s", line.c_str());
 
-    add(text, "\r\nРегистры:\r\n");
+    line_of(std::string("\r\n") + tr(Id::crash_registers));
     const struct {
         const char* name;
         DWORD64 value;
@@ -397,7 +406,7 @@ void report(Request& q) {
 
     std::string recent;
     if (log::recent(recent) && !recent.empty()) {
-        add(text, "\r\nПоследние строки лога:\r\n");
+        line_of(std::string("\r\n") + tr(Id::crash_log));
         text += recent;
     }
 
@@ -417,7 +426,8 @@ void report(Request& q) {
             const bool ok = g_help.dump(GetCurrentProcess(), GetCurrentProcessId(), f, type, &exception, nullptr, nullptr);
             CloseHandle(f);
             if (!ok) DeleteFileW(dump_path.c_str());
-            write_file(report_path, ok ? "\r\nДамп: " + log::utf8(stem) + ".dmp\r\n" : std::string("\r\nДамп не записался\r\n"), true);
+            const std::string end = ok ? tr(Id::crash_dump, {{"file", log::utf8(stem) + ".dmp"}}) : tr(Id::crash_no_dump);
+            write_file(report_path, "\r\n" + end + "\r\n", true);
         }
     }
     trim(L"crash-*.txt", kKeepReports);

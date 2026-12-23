@@ -8,8 +8,10 @@ struct ImDrawList;
 struct ImFont;
 struct ImVec2;
 
-// Text from SA-MP servers: CP1251 strings with {RRGGBB} colour codes.
+// Text from SA-MP servers: CP1251 strings with {RRGGBB} colour codes. The client's own texts are UTF-8 with the same codes.
 namespace sampde::text {
+
+enum class Coding { Server, Utf8 };
 
 struct Segment {
     uint32_t rgb;      // 0xRRGGBB
@@ -18,10 +20,10 @@ struct Segment {
 };
 using Rich = std::vector<Segment>;
 
-Rich parse(const std::string& server_text, uint32_t base_rgb);
+Rich parse(const std::string& text, uint32_t base_rgb, Coding coding = Coding::Server);
 // The same for a text of several lines: a colour goes on in the next line.
-std::vector<Rich> parse_lines(const std::string& server_text, uint32_t base_rgb);
-std::string strip_codes(const std::string& server_text);
+std::vector<Rich> parse_lines(const std::string& text, uint32_t base_rgb, Coding coding = Coding::Server);
+std::string strip_codes(const std::string& text);
 
 std::string utf8_from_server(const std::string& server_text);
 std::string to_server(const std::string& utf8_text);

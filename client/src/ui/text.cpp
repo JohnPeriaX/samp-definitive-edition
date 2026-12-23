@@ -48,16 +48,16 @@ ImU32 rgba(uint32_t rgb) { return IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF
 
 }  // namespace
 
-std::vector<Rich> parse_lines(const std::string& server_text, uint32_t base_rgb) {
+std::vector<Rich> parse_lines(const std::string& text, uint32_t base_rgb, Coding coding) {
     std::vector<Rich> out(1);
     std::string run;
     uint32_t colour = base_rgb & 0xFFFFFF;
     bool coded = false;
     auto flush = [&] {
-        if (!run.empty()) out.back().push_back({colour, utf8_from_server(run), coded});
+        if (!run.empty()) out.back().push_back({colour, coding == Coding::Utf8 ? run : utf8_from_server(run), coded});
         run.clear();
     };
-    for (const char* p = server_text.c_str(); *p; ++p) {
+    for (const char* p = text.c_str(); *p; ++p) {
         uint32_t next = 0;
         if (colour_code(p, next)) {
             flush();
@@ -75,17 +75,17 @@ std::vector<Rich> parse_lines(const std::string& server_text, uint32_t base_rgb)
     return out;
 }
 
-Rich parse(const std::string& server_text, uint32_t base_rgb) {
-    std::string line = server_text;
+Rich parse(const std::string& text, uint32_t base_rgb, Coding coding) {
+    std::string line = text;
     for (char& c : line) {
         if (static_cast<unsigned char>(c) < 32) c = ' ';
     }
-    return parse_lines(line, base_rgb).front();
+    return parse_lines(line, base_rgb, coding).front();
 }
 
-std::string strip_codes(const std::string& server_text) {
+std::string strip_codes(const std::string& text) {
     std::string out;
-    for (const char* p = server_text.c_str(); *p; ++p) {
+    for (const char* p = text.c_str(); *p; ++p) {
         uint32_t ignored = 0;
         if (colour_code(p, ignored)) {
             p += 7;

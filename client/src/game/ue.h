@@ -101,6 +101,7 @@ private:
     std::unordered_map<uintptr_t, std::pair<Name, T>> known_;
 };
 
+std::string language();                               // the one the game's texts are in: "en", "pt-BR"; "" = not known
 uintptr_t default_object(const char* cls);           // Default__<cls>, e.g. of KismetSystemLibrary; 0 = none
 bool make_name(const std::string& text, Name& out);  // FName of a text (KismetStringLibrary.Conv_StringToName)
 std::string text_of(const Name& name);               // with its number, as Unreal writes it

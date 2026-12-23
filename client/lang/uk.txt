@@ -1,0 +1,263 @@
+; Тексти клієнта samp-de: українська
+;
+; Як перекласти клієнт або змінити його слова:
+;   1. Скопіюйте цей файл поруч і назвіть копію за мовою: de.txt, pl.txt, pt-BR.txt ...
+;   2. Перекладіть те, що стоїть після кожного «=». Що стоїть до нього, не чіпайте.
+;   3. Збережіть у UTF-8 і виберіть мову в грі: F3, «Мова». Файл, збережений під час гри, одразу читається заново.
+; {слова в дужках} підставляє клієнт: ставте їх там, де треба вашій мові, але не перекладайте.
+; {FF8000} - колір слів, що йдуть далі, \n - новий рядок. Рядок, який починається з «;», - примітка.
+; Файл, який ви змінили, під час оновлення клієнта лишається як є. Яких рядків у ньому нема, ті клієнт бере свої.
+;
+; Надішліть переклад на github.com/PainFrenemy2/samp-definitive-edition (тека client/lang), і він буде в усіх.
+
+language_name = Українська
+
+; --- Кнопки і слова з різних вікон
+
+button_choose = Вибрати
+button_back = Назад
+button_close = Закрити
+word_on = увімк
+word_off = вимк
+percent = {number} %
+
+; --- F1, клавіші
+
+help_title = Що можна натиснути
+help_key = Клавіша
+help_what = Що робить
+help_press = Натиснути
+key_chat = T або F6
+help_chat = написати в чат або ввести команду, F6 ще раз - закрити
+help_players = список гравців (натиснути й одразу відпустити)
+help_help = ця довідка
+help_commands = команди клієнта
+help_settings = налаштування клієнта
+help_class = після наступної смерті знову вибрати персонажа
+key_network = F5 (тримати)
+help_network = пінг, втрати пакетів і FPS замість чату
+help_fade = зробити чат прозорішим або сховати
+help_screenshot = знімок екрана
+help_scroll = гортати чат
+key_history = Вгору і вниз у чаті
+help_history = попередні повідомлення й команди
+help_server_keys = клавіші, які читає сервер
+
+; --- F2, команди
+
+commands_title = Команди клієнта
+commands_name = Команда
+commands_now = Зараз
+commands_run = Виконати
+command_timestamp = час перед повідомленнями чату
+command_fontsize = розмір тексту, від -3 до 5
+command_pagesize = скільки рядків чату видно, від 10 до 20
+command_fpslimit = обмеження FPS, 0 - без нього
+command_nametagstatus = пісочний годинник у тих, хто згорнув гру
+command_dl = дані машин поруч
+command_save = записати місце в savedpositions.txt
+command_rs = записати координати в rawpositions.txt
+command_interior = номер інтер'єру
+command_mem = скільки пам'яті займає гра
+command_rcon = команда адміністратора сервера
+command_q = вийти з гри
+
+; --- F3, налаштування
+
+settings_title = Налаштування клієнта
+settings_name = Налаштування
+settings_change = Змінити
+setting_language = Мова (Language)
+setting_accent = Колір кнопок
+setting_window_opacity = Прозорість вікон
+setting_font_size = Розмір тексту
+setting_chat_lines = Рядків у чаті
+setting_chat_opacity = Прозорість чату (F7)
+setting_timestamp = Час у чаті
+setting_name_tags = Ніки над головою
+setting_paused_sign = Пісочний годинник у тих, хто згорнув гру
+setting_fps_limit = Обмеження FPS
+setting_reset = Повернути як було
+value_as_the_game = як у грі ({language})
+value_solid = непрозорі
+value_normal = звичайний
+value_hidden = прихований
+value_no_limit = немає
+
+; --- Кольори кнопок
+
+colour_blue = Синій
+colour_sky = Блакитний
+colour_teal = Бірюзовий
+colour_violet = Фіолетовий
+colour_pink = Рожевий
+colour_red = Червоний
+colour_orange = Помаранчевий
+colour_gold = Золотий
+colour_green = Зелений
+colour_grey = Сірий
+colour_white = Білий
+colour_own = свій колір
+colour_before = було
+
+; --- /rcon і /q у списку команд
+
+rcon_text = Команда серверу, наприклад: login пароль
+rcon_send = Надіслати
+quit_title = Вихід
+quit_text = Вийти з гри?
+quit_leave = Вийти
+quit_stay = Залишитися
+
+; --- TAB, гравці
+
+players_count = Гравців: {count}
+players_found = Знайдено: {count}
+players_search = Нік або ID
+players_name = Ім'я
+players_score = Рахунок
+players_ping = Пінг
+
+; --- Вибір персонажа
+
+class_spawn = Грати
+
+; --- F5, зв'язок і гра
+
+network_ping = Пінг
+network_ms = мс
+network_loss = Втрати
+network_lost_count = пакетів: {count}
+network_minute = за хвилину
+network_no_connection = немає зв'язку
+network_received = Приймання
+network_sent = Надсилання
+network_speed = {number} КБ/с
+network_not_arrived = Не дійшло від сервера
+network_sent_again = Надіслано повторно
+network_part = {part} із {all}
+network_waiting = Чекає на надсилання
+network_sync = Синхронізація
+network_sync_rate = раз на {number} мс
+network_lag_comp = Лагокомпенсація
+network_lag_comp_on = є
+network_lag_comp_place = за місцем
+network_lag_comp_off = немає
+network_vehicles = Машин поруч
+network_people = Людей поруч
+network_objects = Об'єктів
+network_longest_frame = Найдовший кадр
+network_time = {number} мс
+network_video_memory = Відеопам'ять
+network_memory = Пам'ять
+network_gb = {number} ГБ
+network_processor = Процесор
+network_processor_use = гра {game} %, усього {all} %
+network_threads = потоків: {count}
+
+; Наскільки це добре: пінг, втрати, FPS
+ping_good = добрий
+ping_fair = середній
+ping_high = високий
+loss_none = немає
+loss_almost_none = майже немає
+loss_noticeable = помітні
+loss_heavy = сильні
+fps_good = добрий
+fps_fair = середній
+fps_low = низький
+fps_stutters = ривки
+
+; --- Чат
+
+chat_copied = Скопійовано
+chat_name_copied = Нік скопійовано
+chat_caps_on = CAPS УВІМК
+chat_caps_off = Caps вимк
+
+; --- Що клієнт пише в чат
+
+say_not_in_world = Спочатку треба з'явитися у світі
+say_saved_on_foot = -> Місце пішки записано
+say_saved_in_vehicle = -> Місце в машині записано
+say_saved_raw = -> Координати записано
+say_save_failed = Не вдалося записати в теку SAMP у документах
+say_interior = Інтер'єр: {number}
+say_number_now = {setting}: зараз {now}. Використання: {command} {least}..{most}
+say_limit_now = {setting}: зараз {now}. Використання: {command} {least}..{most}, 0 - без обмеження
+say_number_wrong = {setting}: потрібне число від {least} до {most}
+say_limit_wrong = {setting}: потрібне число від {least} до {most} або 0
+say_number_set = {setting}: {now}
+say_no_limit = {setting}: без обмеження
+say_timestamp_on = Час у чаті увімкнено
+say_timestamp_off = Час у чаті вимкнено
+say_paused_sign_on = Пісочний годинник у тих, хто згорнув гру, увімкнено
+say_paused_sign_off = Пісочний годинник у тих, хто згорнув гру, вимкнено
+say_vehicle_data_on = Дані машин увімкнено
+say_vehicle_data_off = Дані машин вимкнено
+say_memory = Пам'ять гри: {all} МБ, у роботі {now} МБ
+say_rcon_usage = Використання: /rcon команда, наприклад /rcon login пароль
+say_nothing_yet = /{command} тут поки нічого не робить
+say_screenshot = Знімок збережено: {file}
+say_screenshot_failed = Знімок не зберігся
+say_crash_report = Клієнт записав звіт про збій: {file}
+say_class_after_death = Після наступної смерті ви повернетеся до вибору персонажа
+
+; --- Зв'язок із сервером
+
+net_started = SA-MP 0.3.7 запущено (samp-de {version})
+net_connecting = Підключення до {server}...
+net_cannot_connect = Не вдалося підключитися до {server}
+net_joining = Підключено. Вхід у гру...
+net_joined = Ви підключилися до {B9C9BF}{server}
+net_no_answer = Сервер не відповідає. Ще одна спроба..
+net_full = Сервер заповнений. Ще одна спроба...
+net_closed = Сервер закрив з'єднання.
+net_banned = Вас забанено на цьому сервері.
+net_wrong_password = Неправильний пароль сервера.
+net_lost = Зв'язок із сервером втрачено. Підключення заново..
+net_restarting = Сервер перезапускається..
+net_rejected_version = СЕРВЕР НЕ ПУСТИВ: не та версія.
+net_rejected_name = СЕРВЕР НЕ ПУСТИВ: такий нік не підходить
+net_rejected_name_length = Виберіть інший нік, від 3 до 20 символів
+net_rejected_name_letters = Тільки a-z, A-Z і 0-9
+net_rejected_mod = СЕРВЕР НЕ ПУСТИВ: не та версія мода.
+net_rejected_slot = СЕРВЕР НЕ ПУСТИВ: немає місця для гравця.
+
+; --- Коли світ SA-MP не вдається зробити з файлів гри
+
+world_failed = Не вдалося підготувати світ SA-MP з файлів гри:
+world_failed_advice = Без нього замість сервера запустився б сюжет, тому гра закриється.\n\nПеревірте файли гри в Steam (Властивості > Установлені файли > Перевірити цілісність файлів гри) і зайдіть знову. Подробиці в samp-de.log поруч із SanAndreas.exe.
+
+; --- Звіт про збій (тека samp-de-crashes)
+
+crash_title = SA-MP DE {version} (збірка {built}), звіт про збій
+crash_time = Час: {date} {time}, гра йшла {seconds} с
+crash_caught = Підсумок: помилку перехопив клієнт, гра продовжила роботу
+crash_not_caught = Підсумок: її не перехоплює жоден код клієнта: гра, найімовірніше, закрилася
+crash_session = Сесія: {session}
+crash_session_text = {server}, нік {name}, {where}, інших гравців {count}
+crash_in_world = у світі
+crash_not_in_world = ще не у світі
+crash_stamps = Мітки збірок: гра {game}, клієнт {client}
+crash_error = Помилка: {code}, {name}
+crash_reading = читання за адресою {address}
+crash_writing = запис за адресою {address}
+crash_running = виконання за адресою {address}
+crash_where = Де: {place}
+crash_thread = Потік: {number}
+crash_main_thread = Потік: {number} (основний потік гри)
+crash_stack = Стек викликів:
+crash_registers = Регістри:
+crash_log = Останні рядки логу:
+crash_dump = Дамп: {file}
+crash_no_dump = Дамп не записався
+crash_function = функція {address}
+crash_access = звернення до недоступної пам'яті
+crash_illegal = неприпустима інструкція
+crash_privileged = привілейована інструкція
+crash_divide = ділення на нуль
+crash_page = сторінка пам'яті не читається з диска
+crash_bounds = вихід за межі масиву
+crash_heap = купу пам'яті пошкоджено
+crash_exception = виняток
