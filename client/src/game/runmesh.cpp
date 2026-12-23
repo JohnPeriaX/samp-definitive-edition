@@ -74,6 +74,7 @@ void build(const rwmodel::Model& model, bool both_sides, Mesh& out) {
         Section s;
         s.part = static_cast<size_t>(&part - model.parts.data());
         s.material = part.material;
+        s.slide = part.slide;
         s.texture = part.texture_name;
         s.txd = part.texture >= 0 && static_cast<size_t>(part.texture) < model.dictionaries.size()
                     ? model.dictionaries[static_cast<size_t>(part.texture)] : model.txd;

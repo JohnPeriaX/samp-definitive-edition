@@ -820,12 +820,10 @@ void __fastcall hk_real_move_anim(uintptr_t ped) {
     if (sprint && field<float>(sprint, off::kAnimationSpeed) == 1.0f) field<float>(sprint, off::kAnimationSpeed) = pace;
 }
 
-// SA-MP players hop with San Andreas' key for it, whatever this game has it on.
+// Another player's bicycle hops with that player's key, ours with this game's own.
 uint8_t __fastcall hk_pad_hop(uintptr_t pad) {
     if (g_active) return (g_active->drive.keys & kCarAction) ? 1 : 0;
-    if (o_pad_hop(pad)) return 1;
-    if (field<uint16_t>(pad, off::kPadDisabled) || field<uint8_t>(pad, off::kPadNoHop)) return 0;
-    return (input::extra_keys(true) & kCarAction) ? 1 : 0;
+    return o_pad_hop(pad);
 }
 
 // The hop of another player's bicycle: its rider's movement. The leap itself comes with the packets, and what else the

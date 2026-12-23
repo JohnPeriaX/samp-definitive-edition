@@ -479,6 +479,82 @@ uintptr_t add_mesh(uintptr_t actor, const runmesh::Mesh& mesh, const Transform* 
     return add.out;
 }
 
+// The meshes with a texture that moves.
+struct Sliding {
+    ue::Ref mesh;
+    std::shared_ptr<const runmesh::Mesh> shape;
+    std::vector<rwmodel::Slide::Key> now;  // per section, as it is drawn
+};
+std::vector<Sliding> g_sliding;
+size_t g_slides_next = 0;
+
+void watch_slides(const ue::Ref& mesh, const std::shared_ptr<const runmesh::Mesh>& shape) {
+    for (const runmesh::Section& s : shape->sections) {
+        if (!s.slide) continue;
+        g_sliding.push_back({mesh, shape, std::vector<rwmodel::Slide::Key>(shape->sections.size())});
+        return;
+    }
+}
+
+bool on_screen(uintptr_t component) {
+    struct {
+        float within;  // seconds
+        bool out;
+        uint8_t pad[3];
+    } p{0.25f, false, {}};
+    return ue::call(component, "WasRecentlyRendered", &p, sizeof(p)) && p.out;
+}
+
+// The places of a section again, as Unreal takes the rest only with them, and its texture's coordinates as they are now.
+void move_texture(uintptr_t component, int index, const runmesh::Section& s, const rwmodel::Slide::Key& now) {
+    static std::vector<runmesh::Uv> uvs;
+    uvs.resize(s.uvs.size());
+    for (size_t i = 0; i < uvs.size(); ++i)
+        uvs[i] = {s.uvs[i].u * now.scale[0] + now.move[0], s.uvs[i].v * now.scale[1] + now.move[1]};
+    struct {
+        int32_t index, pad;
+        ue::Array<const runmesh::Vector> vertices, normals;
+        ue::Array<const runmesh::Uv> uv[4];
+        ue::Array<const float> colours;
+        ue::Array<const runmesh::Tangent> tangents;
+    } p{index, 0, array_of(s.vertices), {}, {array_of(std::as_const(uvs))}, {}, {}};
+    static_assert(sizeof(p) == 136);
+    ue::call(component, "UpdateMeshSection_LinearColor", &p, sizeof(p));
+}
+
+void slide_all(double seconds) {
+    constexpr size_t kMostVertices = 50000;  // in one frame; the others have their turn in the next one
+    size_t moved = 0;
+    for (size_t left = g_sliding.size(); left > 0 && moved < kMostVertices; --left) {
+        if (g_slides_next >= g_sliding.size()) g_slides_next = 0;
+        Sliding& s = g_sliding[g_slides_next];
+        if (!ue::there(s.mesh)) {
+            g_sliding.erase(g_sliding.begin() + static_cast<std::ptrdiff_t>(g_slides_next));
+            continue;
+        }
+        ++g_slides_next;
+        if (!on_screen(s.mesh.object)) continue;
+        for (size_t i = 0; i < s.shape->sections.size(); ++i) {
+            const runmesh::Section& section = s.shape->sections[i];
+            if (!section.slide || section.vertices.empty()) continue;
+            const rwmodel::Slide::Key now = section.slide->at(seconds);
+            if (now.looks_like(s.now[i])) continue;  // the lights that blink stand still most of the time
+            s.now[i] = now;
+            move_texture(s.mesh.object, static_cast<int>(i), section, now);
+            moved += section.vertices.size();
+        }
+    }
+}
+
+bool slides_go_well(double seconds) {
+    __try {
+        slide_all(seconds);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 void hide(uintptr_t component, bool hidden) {
     struct {
         bool hidden, children;
@@ -665,14 +741,15 @@ void apply_own_inner(Job& job) {
         take_off_inner(job);  // the object has another actor now
         if (!g_mesh_component) g_mesh_component = ue::find_class("StaticMeshComponent");
         const uintptr_t turning = job.place == Place::pickup ? component_named(job.actor, g_mesh_component, "PickupMesh") : 0;
+        std::shared_ptr<const runmesh::Mesh> shape = mesh;
         if (texts || land) {
-            runmesh::Mesh moved = *mesh;
-            if (land) lay_on_ground(moved, shown, job.facing);
-            push_texts(moved, texts, job.facing);
-            own.mesh = ue::ref_to(add_mesh(job.actor, moved));
-        } else {
-            own.mesh = ue::ref_to(add_mesh(job.actor, *mesh));
+            auto moved = std::make_shared<runmesh::Mesh>(*mesh);
+            if (land) lay_on_ground(*moved, shown, job.facing);
+            push_texts(*moved, texts, job.facing);
+            shape = std::move(moved);
         }
+        own.mesh = ue::ref_to(add_mesh(job.actor, *shape));
+        if (own.mesh.object) watch_slides(own.mesh, shape);
         own.pushed = texts;
         own.shown = shown;
         own.actor = ue::ref_to(job.actor);
@@ -758,6 +835,7 @@ void wear_inner(WearJob& job) {
         }
         if (job.result == Result::waiting) return;
         made = add_mesh(job.actor, *mesh, &place);
+        if (made) watch_slides(ue::ref_to(made), mesh);
         for (size_t i = 0; made && i < looks.size(); ++i) {
             std::string how;
             paint(made, static_cast<int>(i), looks[i], true, false, how);
@@ -975,6 +1053,14 @@ void take_off(Worn& worn) {
     if (!worn.mesh.object || g_broken || !ue::ready()) return;
     WearJob job{worn.actor.object, nullptr, &worn, Result::not_ready};
     if (!guarded(&job, &take_off_worn)) SLOG("materials: a worn mesh did not come off");
+}
+
+void slide(double seconds) {
+    static bool failed = false;
+    if (failed || g_sliding.empty() || slides_go_well(seconds)) return;
+    failed = true;
+    g_sliding.clear();
+    SLOG("materials: the textures that move failed with an exception: they stay where they are");
 }
 
 void take_off(Own& own) {

@@ -84,6 +84,7 @@ private:
     int texture_ = -1;
 };
 Rect measure(float x, float y, const std::string& text, const Style& s);  // its box, whether it has one or not
+float width(const std::string& text, const Style& s);  // of the whole text in one line, pixels
 
 // A sprite of hud.txd by its name, any case. Null when there is no such sprite. Render thread.
 void* hud_sprite(const std::string& name);

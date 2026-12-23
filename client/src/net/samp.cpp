@@ -101,6 +101,9 @@ constexpr uint8_t kDamageActor = 177;
 constexpr uint8_t kInteriorChange = 118;
 constexpr uint8_t kClickMap = 119;
 constexpr uint8_t kPickedUp = 131;
+constexpr uint8_t kMenuRow = 132;
+constexpr uint8_t kMenuLeft = 140;
+constexpr uint8_t kCameraTarget = 168;
 constexpr uint8_t kTextDrawClick = 83;
 constexpr uint8_t kScores = 155;
 // both ways
@@ -743,6 +746,23 @@ void Session::send_click_map(float x, float y, float z) {
     queue_rpc(rpc::kClickMap, std::move(bs));
 }
 
+void Session::send_menu_row(int row) {
+    BitStream bs;
+    bs.write_u8(static_cast<uint8_t>(row));
+    queue_rpc(rpc::kMenuRow, std::move(bs));
+}
+
+void Session::send_menu_left() { queue_rpc(rpc::kMenuLeft, BitStream()); }
+
+void Session::send_camera_target(const CameraTarget& target) {
+    BitStream bs;
+    bs.write_u16(target.object);
+    bs.write_u16(target.vehicle);
+    bs.write_u16(target.player);
+    bs.write_u16(target.actor);
+    queue_rpc(rpc::kCameraTarget, std::move(bs));
+}
+
 void Session::send_rcon(const std::string& command) {
     BitStream bs;
     bs.write_u8(kRconCommand);
@@ -894,6 +914,8 @@ void Session::run() {
             info.name_tags_through_walls = !tags_need_sight;
             if (ok && !in.read_bytes(info.vehicle_models, sizeof(info.vehicle_models)))
                 memset(info.vehicle_models, 0, sizeof(info.vehicle_models));
+            uint32_t protects = 0;
+            info.vehicle_friendly_fire = ok && in.read_u32(protects) && protects != 0;
             if (!ok) {
                 NLOG("samp: InitGame did not parse fully");
                 info = ServerInfo();

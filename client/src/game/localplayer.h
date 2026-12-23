@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "game/ped.h"
 #include "net/bitstream.h"
 #include "net/samp.h"
 
@@ -12,7 +13,8 @@ namespace sampde::localplayer {
 void reset();
 
 bool on_rpc(uint8_t id, net::BitStream in);  // false: not one of ours
-void get_out();  // of the vehicle at once, the server moves the player somewhere else
+void stay_out();                   // the server puts the player elsewhere now than into the vehicle it wanted it in
+void put_at(const ped::Vec3& at);  // there, and out of the vehicle it sits in
 // A spawn begins, as SA-MP's CLocalPlayer::Spawn: out of the vehicle the last life sat in, straight onto the spawn
 // point, and what was still to be done for the last life is forgotten. The script that spawns puts the player where it
 // is and would take that vehicle along: the server got a driver of it at the spawn, a "teleport into a vehicle" (104).

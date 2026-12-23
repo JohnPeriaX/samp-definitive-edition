@@ -21,7 +21,8 @@ namespace {
 constexpr uint32_t kStruct = 0x01, kString = 0x02, kExtension = 0x03, kTexture = 0x06, kMaterial = 0x07,
                    kMaterialList = 0x08, kFrameList = 0x0e, kGeometry = 0x0f, kClump = 0x10, kAtomic = 0x14,
                    kGeometryList = 0x1a, kBinMesh = 0x50e, kFrameName = 0x253f2fe,
-                   kSkin = 0x116, kHAnim = 0x11e;
+                   kSkin = 0x116, kHAnim = 0x11e, kAnimation = 0x1b, kSlides = 0x2b, kSlideOf = 0x135;
+constexpr uint32_t kSlideByParts = 0x1c1;  // the kind of animation whose keys hold a turn, a scale, a skew and a move
 // RpGeometry flags.
 constexpr uint32_t kTextured = 0x04, kPrelit = 0x08, kLight = 0x20, kModulate = 0x40, kTextured2 = 0x80, kNative = 0x01000000;
 
@@ -118,11 +119,13 @@ std::string lower(std::string s) {
     return s;
 }
 
-std::string text_of(const uint8_t* d, const Chunk& c) {
-    std::string s(reinterpret_cast<const char*>(d + c.body), c.size);
+std::string text_at(const uint8_t* d, size_t at, size_t room) {
+    std::string s(reinterpret_cast<const char*>(d + at), room);
     s.resize(strnlen(s.c_str(), s.size()));
     return s;
 }
+
+std::string text_of(const uint8_t* d, const Chunk& c) { return text_at(d, c.body, c.size); }
 
 // RwMatrix: right, up, at, position; a point goes to right * x + up * y + at * z + position.
 struct Matrix {
@@ -157,6 +160,7 @@ struct Frame {
 struct Material {
     uint32_t colour = 0xFFFFFFFF;  // 0xAABBGGRR
     std::string texture;           // lower case, empty: none
+    std::string slide;             // the animation of its texture coordinates, empty: none
 };
 
 struct Geometry {
@@ -192,14 +196,62 @@ bool read_material(const uint8_t* d, const Chunk& material, Material& out) {
     r.get<int32_t>();
     const int32_t textured = r.get<int32_t>();
     if (!r.ok) return false;
-    Chunk c;
-    for (size_t at = s.end(); textured && chunk_at(d, material.end(), at, c); at = c.end()) {
-        if (c.type == kTexture) {
+    Chunk c, e, n;
+    bool found = false;
+    for (size_t at = s.end(); chunk_at(d, material.end(), at, c); at = c.end()) {
+        if (c.type == kTexture && textured && !found) {
             read_texture(d, c, out.texture);
-            break;
+            found = true;
+        }
+        if (c.type != kExtension) continue;
+        for (size_t x = c.body; chunk_at(d, c.end(), x, e); x = e.end()) {
+            if (e.type != kSlideOf || !chunk_at(d, e.end(), e.body, n) || n.type != kStruct) continue;
+            Reader names{d, n.body, n.end()};
+            if (!(names.get<uint32_t>() & 1) || !names.ok) continue;  // bit 0: the first set of coordinates has one
+            out.slide = text_at(d, names.at, std::min<size_t>(32, names.end - names.at));
         }
     }
     return true;
+}
+
+// The animations a .dff begins with, by their names.
+std::map<std::string, std::shared_ptr<const Slide>> read_slides(const uint8_t* d, size_t size) {
+    std::map<std::string, std::shared_ptr<const Slide>> out;
+    Chunk list, c;
+    for (size_t at = 0; chunk_at(d, size, at, list) && list.type != kClump; at = list.end()) {
+        if (list.type != kSlides) continue;
+        for (size_t x = list.body; chunk_at(d, list.end(), x, c); x = c.end()) {
+            if (c.type != kAnimation) continue;
+            Reader r{d, c.body, c.end()};
+            r.get<uint32_t>();  // version
+            const uint32_t kind = r.get<uint32_t>(), count = r.get<uint32_t>();
+            r.get<uint32_t>();  // flags
+            auto slide = std::make_shared<Slide>();
+            slide->length = r.get<float>();
+            r.get<uint32_t>();
+            if (!r.ok || r.end - r.at < 64) continue;
+            const std::string name = text_at(d, r.at, 32);
+            r.skip(64);  // the name, and which key goes to which set of coordinates
+            if (kind != kSlideByParts || count < 2 || count > 4096 || !(slide->length > 0)) continue;
+            for (uint32_t i = 0; i < count && r.ok; ++i) {
+                Slide::Key k;
+                k.time = r.get<float>();
+                r.get<float>();  // a turn: none of the games' models has one, nor a skew
+                k.scale[0] = r.get<float>();
+                k.scale[1] = r.get<float>();
+                r.get<float>();
+                k.move[0] = r.get<float>();
+                k.move[1] = r.get<float>();
+                r.get<int32_t>();  // the key before
+                slide->keys.push_back(k);
+            }
+            if (!r.ok) continue;
+            std::stable_sort(slide->keys.begin(), slide->keys.end(),
+                             [](const Slide::Key& a, const Slide::Key& b) { return a.time < b.time; });
+            out.emplace(name, std::move(slide));
+        }
+    }
+    return out;
 }
 
 bool read_materials(const uint8_t* d, const Chunk& list, std::vector<Material>& out) {
@@ -491,6 +543,22 @@ bool material_textures(const uint8_t* d, size_t size, std::vector<std::vector<st
     return !out.empty();
 }
 
+Slide::Key Slide::at(double seconds) const {
+    Key now;
+    if (keys.empty()) return now;
+    const float t = length > 0 ? static_cast<float>(std::fmod(std::max(seconds, 0.0), length)) : 0;
+    size_t next = 0;
+    while (next < keys.size() && keys[next].time <= t) ++next;
+    const Key &a = keys[next ? next - 1 : 0], &b = keys[std::min(next, keys.size() - 1)];
+    const float share = b.time > a.time ? std::clamp((t - a.time) / (b.time - a.time), 0.0f, 1.0f) : 0;
+    now.time = t;
+    for (int i = 0; i < 2; ++i) {
+        now.scale[i] = a.scale[i] + (b.scale[i] - a.scale[i]) * share;
+        now.move[i] = a.move[i] + (b.move[i] - a.move[i]) * share;
+    }
+    return now;
+}
+
 bool parse_clump(const uint8_t* d, size_t size, Shape shape, FindTexture find, void* context, Model& out,
                  std::string& why) {
     const bool vehicle = shape == Shape::vehicle, atomic = shape == Shape::atomic;
@@ -615,6 +683,7 @@ bool parse_clump(const uint8_t* d, size_t size, Shape shape, FindTexture find, v
     if (shape == Shape::clump && upright(frames, stand))
         for (Placed& p : placed) p.matrix = compose(stand, p.matrix);
 
+    const auto slides = read_slides(d, size);
     std::map<std::string, int> texture_index;
     for (const Placed& p : placed) {
         const Geometry& g = geometries[static_cast<size_t>(p.geometry)];
@@ -644,6 +713,7 @@ bool parse_clump(const uint8_t* d, size_t size, Shape shape, FindTexture find, v
             part.material = static_cast<int>(m);
             part.texture_name = mat.texture;
             part.colour = mat.colour;
+            if (const auto s = slides.find(mat.slide); s != slides.end()) part.slide = s->second;
             part.lit = (g.flags & kLight) != 0;
             if (vehicle) {
                 part.paint = paint_of(mat.colour);

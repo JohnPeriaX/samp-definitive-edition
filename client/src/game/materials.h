@@ -51,6 +51,10 @@ Result apply_own(uintptr_t actor, int model, const std::map<int, net::msg::Objec
 // Takes it off the actor again, if that is still there: the game may have another use for it.
 void take_off(Own& own);
 
+// Some of these models have a texture that moves over them: snow falls, water flows, lights blink (rwmodel::Slide). Every
+// frame, with the game's time in seconds.
+void slide(double seconds);
+
 // The size of what one of this game's pickups shows (its PickupMesh, and SA-MP's mesh on it), in the world: this game
 // makes it twice as big as SA (BP_Pickup_Base: PickupMesh RelativeScale3D 2). False: no such part.
 bool pickup_size(uintptr_t actor, float scale);

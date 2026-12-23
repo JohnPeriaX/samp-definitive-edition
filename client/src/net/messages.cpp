@@ -2,6 +2,7 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 
 #include "net/strcomp.h"
 
@@ -114,6 +115,49 @@ bool VehicleTuning::read(BitStream& in) {
 bool VehicleComponentGone::read(BitStream& in) { return in.read_u16(id) && in.read_u16(component); }
 
 bool VehicleCollisions::read(BitStream& in) { return in.read_bit(off); }
+
+namespace {
+// A text of 32 bytes, filled up with zeros.
+bool read_fixed(BitStream& in, std::string& text) {
+    char raw[32];
+    if (!in.read_bytes(raw, sizeof(raw))) return false;
+    text.assign(raw, strnlen(raw, sizeof(raw)));
+    return true;
+}
+}  // namespace
+
+bool MenuCreate::read(BitStream& in) {
+    uint32_t two = 0, on = 0;
+    if (!(in.read_u8(id) && in.read_u32(two) && read_fixed(in, title) && in.read_float(x) && in.read_float(y) &&
+          in.read_float(width[0])))
+        return false;
+    columns = two ? 2 : 1;
+    if (two && !in.read_float(width[1])) return false;
+    if (!in.read_u32(on)) return false;
+    enabled = on != 0;
+    for (bool& row : row_enabled) {
+        if (!in.read_u32(on)) return false;
+        row = on != 0;
+    }
+    for (int c = 0; c < columns; ++c) {
+        uint8_t count = 0;
+        if (!read_fixed(in, header[c]) || !in.read_u8(count) || count > kRows) return false;
+        rows[c].resize(count);
+        for (std::string& row : rows[c])
+            if (!read_fixed(in, row)) return false;
+    }
+    return true;
+}
+
+bool MenuShow::read(BitStream& in) { return in.read_u8(id); }
+
+bool MenuHide::read(BitStream& in) { return in.read_u8(id); }
+
+bool CameraOnObject::read(BitStream& in) { return in.read_u16(object); }
+
+bool ObjectNoCamera::read(BitStream& in) { return in.read_u16(object); }
+
+bool CameraTargeting::read(BitStream& in) { return in.read_bit(on); }
 
 bool TrailerAttach::read(BitStream& in) { return in.read_u16(trailer) && in.read_u16(vehicle); }
 
@@ -336,6 +380,8 @@ bool is_world_rpc(uint8_t id) {
     case RemoveBuilding::kId: case RaceCheckpointSet::kId: case kRaceCheckpointHide: case GangZoneShow::kId:
     case GangZoneHide::kId: case GangZoneFlash::kId: case GangZoneStop::kId: case AttachObjectToPlayer::kId:
     case AttachedObject::kId: case TextDrawSelect::kId: case Scores::kId:
+    case MenuCreate::kId: case MenuShow::kId: case MenuHide::kId:
+    case CameraOnObject::kId: case ObjectNoCamera::kId: case CameraTargeting::kId:
         return true;
     default:
         return false;
@@ -729,6 +775,38 @@ std::string describe(uint8_t id, BitStream& in) {
         if (parse(in, m, out))
             out = format("camera %s from %.2f %.2f %.2f to %.2f %.2f %.2f in %u ms cut %u",
                          m.position ? "moves" : "turns", m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z, m.time, m.cut);
+        break;
+    }
+    case MenuCreate::kId: {
+        MenuCreate m;
+        if (parse(in, m, out))
+            out = format("menu %u at %.1f %.1f, %d columns of %.0f and %.0f, %zu and %zu rows%s", m.id, m.x, m.y, m.columns,
+                         m.width[0], m.width[1], m.rows[0].size(), m.rows[1].size(), m.enabled ? "" : ", off");
+        break;
+    }
+    case MenuShow::kId: {
+        MenuShow m;
+        if (parse(in, m, out)) out = format("menu %u is shown", m.id);
+        break;
+    }
+    case MenuHide::kId: {
+        MenuHide m;
+        if (parse(in, m, out)) out = format("menu %u is hidden", m.id);
+        break;
+    }
+    case CameraOnObject::kId: {
+        CameraOnObject m;
+        if (parse(in, m, out)) out = format("camera on object %u", m.object);
+        break;
+    }
+    case ObjectNoCamera::kId: {
+        ObjectNoCamera m;
+        if (parse(in, m, out)) out = format("object %u lets the camera through", m.object);
+        break;
+    }
+    case CameraTargeting::kId: {
+        CameraTargeting m;
+        if (parse(in, m, out)) out = m.on ? "the server wants the camera's target" : "the camera's target is not wanted";
         break;
     }
     case Spectating::kId: {

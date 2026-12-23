@@ -59,6 +59,7 @@
 #include "game/walkstyle.h"
 #include "game/ue.h"
 #include "game/worn.h"
+#include "game/world.h"
 #include "game/worldmap.h"
 #include "perf.h"
 #include "hooks.h"
@@ -832,6 +833,7 @@ void apply(const net::GameEvent& e) {
         objects::set_player_handles(&handle_of_player);
         sky::begin();
         orders::start_stats();
+        orders::zone_names(e.server.zone_names);
         break;
     case K::World:
         apply_world(static_cast<uint8_t>(e.i[0]), e.data);
@@ -841,6 +843,8 @@ void apply(const net::GameEvent& e) {
         g_cmds.clear();
         classselect::end();
         const net::SpawnInfo& s = e.spawn;
+        localplayer::stay_out();
+        orders::spawn(s);
         queue(bridge::kCmdSpawn, bits_of(s.x), bits_of(s.y), bits_of(s.z), bits_of(s.rot), static_cast<int32_t>(s.skin));
         g_spawn = SpawnState::Queued;
         walkstyle::respawned();
@@ -850,16 +854,12 @@ void apply(const net::GameEvent& e) {
         break;
     }
     case K::SetPos:
-        if (in_world) {
-            localplayer::get_out();
-            queue(bridge::kCmdSetPos, bits_of(e.f[0]), bits_of(e.f[1]), bits_of(e.f[2]));
-        } else if (classselect::on()) {
-            orders::stand_at(e.f[0], e.f[1], e.f[2]);
-        }
+        if (!in_world && !classselect::on()) break;
+        localplayer::stay_out();
+        orders::stand_at(e.f[0], e.f[1], e.f[2]);
         break;
     case K::SetFacing:
-        if (in_world) queue(bridge::kCmdHeading, bits_of(e.f[0]));
-        else if (classselect::on()) orders::turn_to(e.f[0]);
+        if (in_world || classselect::on()) orders::turn_to(e.f[0]);
         break;
     case K::SpawnInfo:
         localplayer::set_spawn_info(e.spawn);
@@ -1118,7 +1118,8 @@ void pump_commands() {
         localplayer::spawning(g_spawn_info);
         bridge::set(bridge::kState, 0);  // the script sets "spawned" when it is done
         const int skin = skins::shown(c.arg[4]);  // a skin without a body here would crash the game
-        bridge::request_spawn(float_of(c.arg[0]), float_of(c.arg[1]), float_of(c.arg[2]), float_of(c.arg[3]),
+        // SA-MP's spawn is half a metre above the place (samp.dll 0.3.7-R1 0x3c8b); the script's command adds a whole one.
+        bridge::request_spawn(float_of(c.arg[0]), float_of(c.arg[1]), float_of(c.arg[2]) - 0.5f, float_of(c.arg[3]),
                               skin >= 0 ? skin : c.arg[4]);
         g_spawn = SpawnState::Issued;
         return;
@@ -1229,7 +1230,11 @@ void script_tick() {
             replay_shots(in_world);
         }
     }
-    { perf::Scope t(Part::Objects); objects::update(in_world); }
+    {
+        perf::Scope t(Part::Objects);
+        objects::update(in_world);
+        materials::slide(world::time_ms() / 1000.0);
+    }
     { perf::Scope t(Part::Actors); actors::update(in_world); }
     { perf::Scope t(Part::Worn); worn::update(g_session ? g_session->my_id() : -1, &handle_of_player); }
     {
@@ -1248,7 +1253,10 @@ void script_tick() {
         camera::run();
         sacamera::update();
     }
-    { perf::Scope t(Part::Orders); orders::run(g_spawn == SpawnState::Done); }
+    {
+        perf::Scope t(Part::Orders);
+        orders::run(g_spawn == SpawnState::Done, g_spawn == SpawnState::Queued || g_spawn == SpawnState::Issued);
+    }
     {
         perf::Scope t(Part::Local);
         if (g_session) {
@@ -1336,7 +1344,6 @@ void tick() {
         bridge::get(bridge::kCmd) == 0) {
         g_spawn = SpawnState::Done;
         g_been_in_world = true;
-        orders::spawned(g_spawn_info);
         g_session->notify_spawned();
         SLOG("online: the player is in the world");
         audio::in_the_world();

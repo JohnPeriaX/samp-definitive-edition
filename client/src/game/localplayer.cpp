@@ -13,6 +13,7 @@
 #include "game/car.h"
 #include "game/damage.h"
 #include "game/driveby.h"
+#include "game/footing.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/objects.h"
@@ -38,7 +39,8 @@ constexpr ULONGLONG kWaitForVehicleMs = 10000;  // the server may put us into on
 constexpr ULONGLONG kExitKeyMs = 60;            // the game lets only drivers out by itself
 constexpr ULONGLONG kDamageEveryMs = 500;
 constexpr int kParachute = 46;
-constexpr uint16_t kKeyEnterExit = 0x10, kKeyHorn = 0x2;
+constexpr float kOverFeet = 1.0f, kOverHead = 1.0f;  // metres from a ped's middle to its feet, and to a little above it
+constexpr uint16_t kActionKey = 0x1, kKeyHorn = 0x2, kKeyEnterExit = 0x10;
 
 struct Order {  // PutPlayerInVehicle
     int vehicle = -1;
@@ -47,7 +49,7 @@ struct Order {  // PutPlayerInVehicle
 };
 
 Order g_put;
-bool g_leave = false, g_get_out = false;
+bool g_leave = false;
 uintptr_t g_into = 0, g_out_of = 0;  // the vehicles of the tasks that run
 uintptr_t g_put_in = 0;              // the one the server has put us into
 uintptr_t g_trusted = 0;             // the one we sit in, as far as the server may hear of it
@@ -80,10 +82,6 @@ int g_aimed_player = kNobody, g_aimed_actor = kNobody, g_weapon_in_hand = 0;  //
 int g_interior = 0;  // the one the server knows of: 0 until we tell it, as in SA-MP
 
 void carry_out_orders(uintptr_t me) {
-    if (g_get_out) {
-        if (const uintptr_t c = ped::vehicle(me)) car::take_out(me, riders::beside(c, 0));
-        g_get_out = false;
-    }
     if (g_leave) {
         if (const uintptr_t c = ped::vehicle(me)) riders::leave(me, c);
         g_leave = false;
@@ -318,6 +316,21 @@ ULONGLONG g_hold_since = 0;
 bool g_holding = false;
 bool g_gave_up = false;  // where it waited in vain it does not wait again, until the player is far from there
 ped::Vec3 g_gave_up_at{};
+bool g_look_under = false;  // the server has just put the player here
+
+// This game's ground is not SA's everywhere. A ped comes up on a floor that is below its middle; where it is higher than
+// that at the place the server gave, the player is put on it instead of falling through the world.
+void out_of_the_ground(uintptr_t me) {
+    if (!g_look_under) return;
+    g_look_under = false;
+    ped::Vec3 p = ped::position(me);
+    float floor = 0;
+    if (!footing::floor_under({p.x, p.y, p.z + kOverHead}, kOverHead, floor)) return;
+    SLOG("localplayer: the ground at %.1f %.1f %.1f is %.2f m higher here: the player stands on it", p.x, p.y, p.z,
+         floor + kOverFeet - p.z);
+    p.z = floor + kOverFeet;
+    ped::teleport(me, p);
+}
 
 void hold_until_ground(uintptr_t me) {
     const ped::Vec3 p = ped::position(me);
@@ -333,7 +346,10 @@ void hold_until_ground(uintptr_t me) {
         g_gave_up = false;
     }
     if (!g_holding) {
-        if (ready) return;
+        if (ready) {
+            out_of_the_ground(me);
+            return;
+        }
         g_holding = true;
         g_hold_at = p;
         g_hold_since = now;
@@ -355,6 +371,7 @@ void hold_until_ground(uintptr_t me) {
         g_gave_up_at = p;
         SLOG("localplayer: %s after %llu ms", ready ? "the world is there" : "waited long enough",
              static_cast<unsigned long long>(now - g_hold_since));
+        if (ready) out_of_the_ground(me);
         return;
     }
     ped::set_position(me, g_hold_at);
@@ -471,7 +488,7 @@ void life_set_by_server() { g_life_set = true; }
 
 void reset() {
     g_put = Order();
-    g_leave = g_get_out = false;
+    g_leave = false;
     g_into = g_out_of = 0;
     g_put_in = g_trusted = g_stopped = 0;
     g_driven = {};
@@ -495,15 +512,29 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     return false;
 }
 
-void get_out() {
-    g_get_out = true;
+void stay_out() {
     g_put = Order();
+    g_leave = false;
+}
+
+void put_at(const ped::Vec3& at) {
+    const uintptr_t me = ped::local();
+    if (!me) return;
+    if (ped::vehicle(me)) {
+        driveby::sit_back(me);
+        car::take_out(me, at);
+    } else {
+        ped::teleport(me, at);
+    }
+    g_hold_at = at;  // if it waits for the world to load, then there
+    g_hold_since = GetTickCount64();
+    g_look_under = true;
+    DLOG("localplayer: put at %.2f %.2f %.2f", at.x, at.y, at.z);
 }
 
 void spawning(const net::SpawnInfo& s) {
-    g_put = Order();
-    g_leave = g_get_out = false;
     g_put_in = g_trusted = 0;
+    g_look_under = true;
     const uintptr_t me = ped::local();
     const uintptr_t c = me ? ped::vehicle(me) : 0;
     if (!c) return;
@@ -614,7 +645,9 @@ void fill(net::LocalState& s) {
         }
         fill_aim(me, s);
     }
-    s.keys |= input::extra_keys(c != 0);
+    // On a bicycle that key is the hop, which the others then see: it is told when this game's own key makes it hop.
+    const bool bicycle = c && car::kind(c) == car::Kind::Bmx;
+    s.keys |= static_cast<uint16_t>(input::extra_keys(c != 0) & (bicycle ? ~kActionKey : ~0));
     s.extra_key = input::extra_key();
 
     const int id = vehicles::id_of(c);

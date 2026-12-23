@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,7 @@ struct Section {  // one material
     size_t part = 0;           // of the model's parts
     std::string txd, texture;  // lower case; texture empty: none
     uint32_t colour = 0;       // ARGB; 0: as the texture is
+    std::shared_ptr<const rwmodel::Slide> slide;  // how the texture moves over it, null: it does not
 };
 
 struct Mesh {

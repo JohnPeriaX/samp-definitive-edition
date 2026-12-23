@@ -17,16 +17,19 @@ void reset();  // the session is over
 bool on_event(const net::GameEvent& e);      // false: not an order
 bool on_rpc(uint8_t id, net::BitStream in);  // the same for the World RPCs
 
-// Every frame among the scripts. in_world: the player is spawned.
-void run(bool in_world);
+// Every frame among the scripts. in_world: the player is spawned; spawning: the world's script is about to do it.
+void run(bool in_world, bool spawning);
 
 int32_t drunk_level();      // SA-MP's, for the stats the server gets: it falls by one every frame
 acting::Doing doing();      // the special actions the server has us do and that still go on, for our sync
 
-// While the player chooses its class it stands where the server puts it, as the one it would be.
-void hold_still();  // the game has just put it back after a death
+// Exactly where the server says, as SA-MP (samp.dll 0.3.7-R1 0x9a680): the script command for it adds a metre, from
+// which the player fell, and the fall broke off the animation the server had it play there.
 void stand_at(float x, float y, float z);
 void turn_to(float degrees);
+
+// While the player chooses its class it stands there as the one it would be.
+void hold_still();  // the game has just put it back after a death
 void show_class(int skin);
 
 void play_sound(int sound);  // one of SA's, where the player is
@@ -37,7 +40,8 @@ void stop_animation(int32_t ped);
 void set_fighting_style(int32_t ped, int style);
 void start_stats();                    // what a player has before the server says something
 void set_skill(int skill, int level);  // our own player: WEAPONSKILL_*, 0..999
-void spawned(const net::SpawnInfo& s);   // SA-MP's spawn: no weapons but the ones of the spawn info
+void spawn(const net::SpawnInfo& s);   // SA-MP's: no weapons but the ones of the spawn info. What comes later waits for it
+void zone_names(bool on);              // EnableZoneNames
 void kill(int32_t ped);  // another player died: play its death
 
 }  // namespace sampde::orders

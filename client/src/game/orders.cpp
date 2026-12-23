@@ -34,16 +34,27 @@ using net::GameEvent;
 namespace msg = net::msg;
 
 constexpr ULONGLONG kGiveUpMs = 5000;  // a model or an animation file that does not load in this time
+constexpr ULONGLONG kSpawnsWithinMs = 30000;
 constexpr int32_t kDrunkVisible = 2000;  // SA-MP: below this the player walks straight
 constexpr int kForever = 100000000;      // ms, for the tasks that take a time
+
+// The orders are carried out as they came, and one that waits for a model or a file holds up those behind it. But not:
+enum class Turn : uint8_t {
+    InOrder,
+    Place,     // where the player is, as the server counts on it: only a spawn comes first
+    Interior,  // which stays the same at a spawn
+    Spawn,     // nobody's turn before the player is there
+};
 
 struct Order {
     const char* what;
     std::function<bool(uintptr_t me, int32_t handle)> run;  // false: not yet, again in the next frame
     ULONGLONG since = 0;
+    Turn turn = Turn::InOrder;
 };
 
 std::deque<Order> g_orders;
+bool g_spawning = false;
 int32_t g_drunk = 0;
 int g_drunk_shown = 0;  // the game's drunkenness, 0..255
 msg::WorldBounds g_bounds;
@@ -52,8 +63,8 @@ acting::Doing g_doing;  // what the server has our player do, without what the g
 int32_t g_stream = -1;  // the effect of kActionPiss
 bool g_enter_held = false, g_fire_held = false;
 
-void order(const char* what, std::function<bool(uintptr_t, int32_t)> run) {
-    g_orders.push_back({what, std::move(run), 0});
+void order(const char* what, std::function<bool(uintptr_t, int32_t)> run, Turn turn = Turn::InOrder) {
+    g_orders.push_back({what, std::move(run), 0, turn});
 }
 
 int32_t& money() { return mem::at<int32_t>(off::kPlayers + off::kPlayerInfoMoney); }
@@ -381,7 +392,7 @@ bool on_event(const GameEvent& e) {
             native::Command(0x04BB).i(area).run();               // select_interior: what is drawn
             native::Command(0x0860).i(handle).i(area).run();     // link_char_to_interior
             return true;
-        });
+        }, Turn::Interior);
         return true;
     }
     case K::GiveWeapon: {
@@ -474,14 +485,14 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         msg::PosFindZ m;
         if (!m.read(in)) return true;
         const msg::Vec p = m.pos;
-        order("on the ground", [p](uintptr_t, int32_t handle) {
+        order("on the ground", [p](uintptr_t, int32_t) {
             native::Command(0x04E4).f(p.x).f(p.y).run();  // request_collision
             native::Command ground(0x02CE);                  // get_ground_z_for_3d_coord
             ground.f(p.x).f(p.y).f(std::max(p.z, 1000.0f)).out().run();
             const float z = ground.out_float();
-            native::Command(0x00A1).i(handle).f(p.x).f(p.y).f(z > -100.0f && z != 0.0f ? z : p.z).run();
+            localplayer::put_at({p.x, p.y, (z > -100.0f && z != 0.0f ? z : p.z) + 1.0f});  // a ped's middle is above it
             return true;
-        });
+        }, Turn::Place);
         return true;
     }
     case msg::FightingStyle::kId:
@@ -533,7 +544,8 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     }
 }
 
-void run(bool in_world) {
+void run(bool in_world, bool spawning) {
+    g_spawning = spawning;
     const uintptr_t me = ped::local();
     if (g_drunk > 0) --g_drunk;
     if (!me) return;
@@ -548,10 +560,20 @@ void run(bool in_world) {
         if (result < 0) {
             SLOG("orders: %s failed with an exception, dropped", o.what);
         } else if (result == 0) {
-            if (now - o.since < kGiveUpMs) break;  // the ones behind it wait: they may need it
+            if (now - o.since < (o.turn == Turn::Spawn ? kSpawnsWithinMs : kGiveUpMs)) break;  // the ones behind it wait
             SLOG("orders: gave up on: %s", o.what);
         }
         g_orders.pop_front();
+    }
+    bool spawns_first = false;
+    for (auto it = g_orders.begin(); it != g_orders.end();) {
+        spawns_first |= it->turn == Turn::Spawn;
+        if (it->turn != Turn::Interior && (it->turn != Turn::Place || spawns_first)) {
+            ++it;
+            continue;
+        }
+        if (run_guarded(*it, me, handle) < 0) SLOG("orders: %s failed with an exception, dropped", it->what);
+        it = g_orders.erase(it);
     }
     preload_step(now);
     show_drunkenness();
@@ -647,16 +669,23 @@ void hold_still() {
 }
 
 void stand_at(float x, float y, float z) {
-    order("place", [x, y, z](uintptr_t me, int32_t) {
+    order("place", [x, y, z](uintptr_t, int32_t) {
         native::Command(0x04E4).f(x).f(y).run();  // request_collision
-        ped::teleport(me, {x, y, z});
+        localplayer::put_at({x, y, z});
         return true;
-    });
+    }, Turn::Place);
 }
 
 void turn_to(float degrees) {
     order("heading", [degrees](uintptr_t, int32_t handle) {
         native::Command(0x0173).i(handle).f(degrees).run();  // set_char_heading
+        return true;
+    }, Turn::Place);
+}
+
+void zone_names(bool on) {
+    order("zone names", [on](uintptr_t, int32_t) {
+        native::Command(0x09BA).i(on).run();  // display_zone_names
         return true;
     });
 }
@@ -672,12 +701,13 @@ void show_class(int skin) {
     });
 }
 
-void spawned(const net::SpawnInfo& s) {
-    order("spawn weapons", [](uintptr_t, int32_t handle) {
+void spawn(const net::SpawnInfo& s) {
+    order("spawn", [](uintptr_t, int32_t handle) {
+        if (g_spawning) return false;
         end_actions(handle, false);
         native::Command(0x048F).i(handle).run();  // remove_all_char_weapons
         return true;
-    });
+    }, Turn::Spawn);
     for (int i = 2; i >= 0; --i) {  // in SA-MP's order: the last one ends up in hand
         GameEvent e;
         e.kind = GameEvent::Kind::GiveWeapon;

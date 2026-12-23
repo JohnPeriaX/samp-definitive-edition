@@ -3,6 +3,14 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.93](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.93) - 2026-12-24
+
+- **The player stands exactly where the server puts it.** It used to appear one metre too high after every change of place, and fell. The fall broke off the pose the server had it take, so while choosing a character it looked away from the camera. A spawn is now as high above the ground as in SA-MP, too.
+- **Orders keep their order around a spawn.** Weapons, animations and places the server sends right after a spawn now wait for it and are no longer lost. A place does not wait for a model or an animation that is still loading.
+- **Snow falls and water flows.** The textures of SA-MP's own models move as they should: snow, waterfalls, water slides, dance floors, light bars, tubes and arrows.
+- **Left Ctrl no longer makes a bicycle hop.** Only the game's own key does.
+- **The names of zones** are shown only where the server wants them.
+
 ## [0.92](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.92) - 2026-12-24
 
 - **A bicycle is pedalled as in San Andreas.** The game gave a bicycle its extra push for as long as the key was held, and nobody ever tired of it. Holding the key now only pedals along. Tapping it quickly makes the bicycle fast, and that costs breath.

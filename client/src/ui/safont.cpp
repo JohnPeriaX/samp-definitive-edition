@@ -723,6 +723,17 @@ Rect measure(float x, float y, const std::string& text, const Style& s) {
     return text_rect(break_lines(with_keys(game_codes(text, s.font)), x, s).size(), x, y, s);
 }
 
+float width(const std::string& text, const Style& s) {
+    if (!g_ready) return 0;
+    const std::string t = with_keys(game_codes(text, s.font));
+    float sum = 0;
+    for (size_t at = 0; at < t.size();) {
+        if (t[at] == '~') at = token_at(t, at).next;
+        else sum += letter_width(s, t[at++]);
+    }
+    return sum;
+}
+
 void Queue::take_room(ImDrawList* dl, size_t length) {
     // CFont::PrintString: 48 bytes of its state, the letters and their end, in steps of four.
     constexpr size_t kBuffer = 512, kState = 48;

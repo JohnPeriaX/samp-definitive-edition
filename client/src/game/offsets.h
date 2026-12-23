@@ -344,6 +344,9 @@ constexpr uintptr_t kDamageAmount = 0x8;     // float
 constexpr uintptr_t kDamagePart = 0xc;       // int32, ePedPieceTypes 3..9 = BODY_PART_*
 constexpr uintptr_t kDamageWeapon = 0x10;    // int32, eWeaponType
 constexpr uintptr_t kDamageWorkedOut = 0xa;  // the response: bool, nothing is done any more
+// void CVehicle::InflictDamage(this, CEntity* by, int32 weapon, float amount, CVector place)
+constexpr uintptr_t kFnVehicleHurt = 0x13c96b0;
+constexpr char kSigVehicleHurt[] = "F3 0F 11 5C 24 20 55 53 57 41 57 48 8D 6C 24 C9 48 81 EC B8 00 00 00 4D 63 F8";
 constexpr uintptr_t kVtTeleport = 0x70;          // void(this, const CVector*, bool reset rotation), stops it too
 constexpr uintptr_t kFnAddToMovingList = 0x115d580;  // void CPhysical::AddToMovingList(this)
 constexpr uintptr_t kFnUpdateActor = 0x112faa0;  // void(CEntity*): hands the matrix to the UE actor
@@ -659,6 +662,12 @@ constexpr uintptr_t kWantedLevel = 0x2c;  // int32 in CWanted, the first thing C
 constexpr uintptr_t kFnSpawnPart = 0x137fc20;  // CAutomobile::SpawnFlyingComponent
 constexpr char kSigSpawnPart[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 81 EC 00 01 00 00 B8 96 00";
 
+// void CAEFrontendAudioEntity::AddAudioEvent(this, int32 event, float louder, float speed): SA's AE_FRONTEND_*. All the
+// sounds of its menus are still there.
+constexpr uintptr_t kFrontendAudio = 0x50643e8;
+constexpr uintptr_t kFnFrontendSound = 0x1007700;
+constexpr char kSigFrontendSound[] = "4C 8B DC 55 53 41 54 49 8D AB F8 FE FF FF 48 81 EC F0 01 00 00 41 0F 29 73 D8 45 33 E4";
+
 // The sounds of a vehicle, every frame: void CAEVehicleAudioEntity::Service(this).
 constexpr uintptr_t kFnVehicleAudio = 0x101fe90;
 constexpr char kSigVehicleAudio[] = "40 53 48 83 EC 30 80 B9 F0 00 00 00 00 48 8B D9 0F 84";
@@ -852,9 +861,19 @@ constexpr char kSigCamVectors[] = "48 8B C4 48 81 EC B8 00 00 00 0F 29 70 E8 0F 
 constexpr uintptr_t kCamCollisionSkips = 0x523a8d8;   // CEntity*
 constexpr uintptr_t kCamCollisionSkipped = 0x53e2ecc; // int32: how many more
 constexpr uintptr_t kCamCollisionNew = 0x50315a4;     // float, 1 when the kind of the collision has changed
+// CCollision::BuildCacheOfCameraCollision, bool(const CColSphere* from, const CColSphere* to): gathers what stands between
+// the player and the camera. It looks through the map's sectors, of which there are none beyond kMapEnds.
+constexpr uintptr_t kFnCamGathers = 0x1047430;
+constexpr char kSigCamGathers[] = "48 8B C4 53 55 56 57 41 54 41 55 41 57 48 81 EC 20 01 00 00 0F 29 70 B8";
+constexpr float kMapEnds = 3000;
+// CCollision::SphereCastVsEntity, bool(from, to, CEntity*): the same with one entity; minds how much there is room for.
+constexpr uintptr_t kFnCamGathersEntity = 0x1048960;
+constexpr char kSigCamGathersEntity[] = "48 8B C4 55 53 56 57 41 55 41 56 41 57 48 8D A8 C8 FE FF FF 48 81 EC 00 02 00 00";
 
 constexpr uintptr_t kFnEntityBox = 0x1132900;         // const CColModel*(CEntity*): the box, min and max, comes first
 constexpr char kSigEntityBox[] = "40 53 48 83 EC 30 0F B6 41 6A 48 8B D9 24 07 3C 02 75 20";
+constexpr uintptr_t kColModelMiddle = 0x18;           // vec3, then float: the ball around it all
+constexpr uintptr_t kColModelRadius = 0x24;
 constexpr uintptr_t kFnVehicleLook = 0x13c7c40;       // int(CVehicle*): 1 car, 2 bike, 3 helicopter, 4 boat, 5 plane
 constexpr char kSigVehicleLook[] = "48 8B 81 B0 05 00 00 8B 88 CC 00 00 00 81 E1 00 00 00 0F 74";
 
@@ -969,6 +988,11 @@ constexpr char kSigPedalsByPad[] = "44 0F B6 F0 EB 2E 8B 8D E0 07 00 00 85 C9";
 constexpr uintptr_t kPedalsByKeys = 0x13a54b8;
 constexpr char kSigPedalsByKeys[] = "44 0F 45 F3 48 8B 87 A8 06 00 00 48 8B 48 20";
 constexpr uintptr_t kBicyclePedals = 0xbac;          // float: from 5 on they give an extra push
+// void IKChainManager_c::LookAt(manager, const char* purpose, CPed*, CEntity* at, int32 ms, int32 bone, const CVector*
+// where, bool torso, float speed, int32 blend_ms, int32 priority, bool forced): the ped's head turns there. Not when it is
+// dead, unseen or more than 20 m from the camera (0x1265b50).
+constexpr uintptr_t kFnLookAt = 0x1265c20;
+constexpr char kSigLookAt[] = "40 53 57 41 56 48 83 EC 40 80 BC 24 B8 00 00 00 00 4D 8B F1 49 8B F8 0F 85";
 // The hop of a bicycle: void CBmx::ProcessBunnyHop(bmx), which asks bool CPad::(pad) whether the key is held.
 constexpr uintptr_t kFnBunnyHop = 0x13a6870;
 constexpr char kSigBunnyHop[] = "48 89 5C 24 20 55 57 41 56 48 83 EC 30 33 ED 48 8B F9 48 8B 89 A8 06 00 00";

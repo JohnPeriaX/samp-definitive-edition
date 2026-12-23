@@ -21,6 +21,22 @@ struct Vertex {
     uint32_t colour;  // prelit, 0xAABBGGRR; white where the model has none
 };
 
+// A texture that moves over its material (RpUVAnim): at each of these seconds its coordinates are scaled and moved by
+// so much, evenly in between, and after the last one it begins anew.
+struct Slide {
+    struct Key {
+        float time = 0;
+        float scale[2] = {1, 1}, move[2] = {0, 0};
+        bool looks_like(const Key& other) const {
+            return scale[0] == other.scale[0] && scale[1] == other.scale[1] && move[0] == other.move[0] &&
+                   move[1] == other.move[1];
+        }
+    };
+    std::vector<Key> keys;  // by their times
+    float length = 0;       // seconds
+    Key at(double seconds) const;
+};
+
 struct Part {
     uint32_t first = 0, count = 0;  // into Model::indices
     int texture = -1;               // into Model::textures; -1: none, plain colour
@@ -30,6 +46,7 @@ struct Part {
     bool lit = true;                // false: as bright as its prelit colours say, whatever the light
     int material = 0;               // of the geometry: what SetObjectMaterial counts
     std::string texture_name;       // as the material names it (lower case), also when there is no such texture
+    std::shared_ptr<const Slide> slide;  // null: the texture stays where it is
 };
 
 struct Model {

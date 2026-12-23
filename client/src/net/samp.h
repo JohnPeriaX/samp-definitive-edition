@@ -115,6 +115,15 @@ struct BulletSync {
     uint8_t weapon = 0;
 };
 
+// What the camera looks at (RPC 168), 0xFFFF: nothing of the kind.
+struct CameraTarget {
+    uint16_t object = 0xFFFF, vehicle = 0xFFFF, player = 0xFFFF, actor = 0xFFFF;
+    bool operator==(const CameraTarget& o) const {
+        return object == o.object && vehicle == o.vehicle && player == o.player && actor == o.actor;
+    }
+    bool operator!=(const CameraTarget& o) const { return !(*this == o); }
+};
+
 // Server settings that come with the join (RPC InitGame).
 struct ServerInfo {
     bool name_tags = true;
@@ -130,6 +139,7 @@ struct ServerInfo {
     bool manual_engine = false;       // the server switches engines and lights
     uint32_t foot_rate = 30, car_rate = 30, weapon_rate = 30;  // ms between syncs
     uint32_t lag_comp = 1;  // the server's lagcompmode, SA-MP's ShotCompMode
+    bool vehicle_friendly_fire = false;  // EnableVehicleFriendlyFire: SA-MP's name for it, it PROTECTS: see damage.h
 };
 
 // Something the server wants the game to show or do.
@@ -297,6 +307,9 @@ public:
     std::vector<PlayerRow> players();
     void send_click_player(int player, int source);  // chosen in the score board: source 0
     void send_click_map(float x, float y, float z);  // the mark the player put on the map of the menu
+    void send_menu_row(int row);  // chosen in the server's menu
+    void send_menu_left();        // or the menu was left without
+    void send_camera_target(const CameraTarget& target);  // what the camera looks at, for a server that has asked
     void send_rcon(const std::string& command);       // CP1251
     NetSummary net_summary();
     int my_id() const { return my_id_.load(); }  // -1 until the server gave us one

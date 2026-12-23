@@ -562,6 +562,45 @@ struct AttachedObject {  // SetPlayerAttachedObject
     uint32_t colour1 = 0, colour2 = 0;  // 0xAABBGGRR
     bool read(BitStream& in);
 };
+struct MenuCreate {  // CreateMenu and all that belongs to it, sent before the menu is shown
+    static constexpr uint8_t kId = 76;
+    static constexpr int kRows = 12, kColumns = 2;
+    uint8_t id = 0;
+    int columns = 1;
+    std::string title;
+    float x = 0, y = 0;         // in SA's 640 x 448
+    float width[kColumns] = {};
+    bool enabled = true;        // DisableMenu
+    bool row_enabled[kRows] = {};  // DisableMenuRow
+    std::string header[kColumns];
+    std::vector<std::string> rows[kColumns];
+    bool read(BitStream& in);
+};
+struct MenuShow {
+    static constexpr uint8_t kId = 77;
+    uint8_t id = 0;
+    bool read(BitStream& in);
+};
+struct MenuHide {
+    static constexpr uint8_t kId = 78;
+    uint8_t id = 0;
+    bool read(BitStream& in);
+};
+struct CameraOnObject {  // AttachCameraToObject
+    static constexpr uint8_t kId = 81;
+    uint16_t object = 0;
+    bool read(BitStream& in);
+};
+struct ObjectNoCamera {  // SetObjectNoCameraCol
+    static constexpr uint8_t kId = 169;
+    uint16_t object = 0;
+    bool read(BitStream& in);
+};
+struct CameraTargeting {  // EnablePlayerCameraTarget: the server wants to know what the camera looks at
+    static constexpr uint8_t kId = 170;
+    bool on = false;
+    bool read(BitStream& in);
+};
 struct TextDrawSelect {  // SelectTextDraw / CancelSelectTextDraw
     static constexpr uint8_t kId = 83;
     bool on = false;
