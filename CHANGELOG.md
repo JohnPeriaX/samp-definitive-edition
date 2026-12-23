@@ -3,6 +3,13 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.87](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.87) - 2026-12-23
+
+- **Players are solid again.** You could walk straight through anybody who stood in your way. Now they stop you as in SA-MP. Only when others hold you in from every side, and you have pushed in vain for more than half a second, can you squeeze out between them, slowly, and never through somebody. Players who appear in the same place let go of each other.
+- **Tables can be played and left.** While a server holds you in place it still listens to your keys: to move a chip across a roulette table, to choose from a list it draws, or to get up again. The client told it of no key then, so there was no way out. The arrow keys work there too.
+- **Light in the game's own rooms.** Casinos, clubs and houses were far darker than in San Andreas, with black corners and the player a shadow. They now have a soft light on top of their own. Rooms that were bright already hardly change.
+- The client's file is 3 MB instead of 8.
+
 ## [0.86](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.86) - 2026-12-23
 
 - **A car that rolled away stays where it stopped.** When a driver jumps out and the car rolls on, down a hill or into a wall, or somebody pushes a parked one, the server now hears where it goes, from the player nearest to it, as in SA-MP. It used to believe that the car still stood where the driver left it, and put it back there as soon as you got in.

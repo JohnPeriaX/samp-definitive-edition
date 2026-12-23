@@ -461,6 +461,7 @@ constexpr char kSigHideInView[] = "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 
 constexpr uintptr_t kLightOfActor = 0x220;       // ALight, ASkyLight: its component
 constexpr uintptr_t kSkyLightUniform = 0x274;    // USkyLightComponent::bUseUniformBufferIrradiance, this game's own
 constexpr uintptr_t kVolumeSettings = 0x260;     // APostProcessVolume: FPostProcessSettings, with
+constexpr uintptr_t kVolumeWeight = 0x7b8;       // float APostProcessVolume::BlendWeight
 constexpr uintptr_t kExposureBias = 0x314;       // floats: AutoExposureBias,
 constexpr uintptr_t kExposureMin = 0x340;        // AutoExposureMinBrightness,
 constexpr uintptr_t kExposureMax = 0x344;        // AutoExposureMaxBrightness

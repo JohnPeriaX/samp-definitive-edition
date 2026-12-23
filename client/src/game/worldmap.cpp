@@ -31,7 +31,9 @@ struct Room {
     float min[3], max[3];  // centimetres, Unreal's axes
     uint8_t valid, pad0[3];
     uint8_t own_light;     // 0: the game's light for interiors
-    uint8_t loaded, pad1[2];
+    uint8_t loaded;
+    uint8_t ours_too;      // ours, in what the game leaves empty: it has its own light, and gets some of the other as well
+    uint8_t pad1;
     uintptr_t level;       // ULevelStreaming*
 };
 static_assert(sizeof(Room) == 0x30 && offsetof(Room, own_light) == 0x24 && offsetof(Room, level) == 0x28);
@@ -62,14 +64,24 @@ void widen(Table& table) {
     table = {data, kInteriors, kInteriors};
 }
 
-bool holds(const Rooms& rooms, const float* at) {
+const Room* room_at(const Rooms& rooms, const float* at) {
     for (int32_t i = 0; i < rooms.count; ++i) {
         const Room& r = rooms.data[i];
         bool in = true;
         for (int k = 0; k < 3; ++k) in = in && at[k] > r.min[k] && at[k] < r.max[k];
-        if (in) return true;
+        if (in) return &r;
     }
-    return false;
+    return nullptr;
+}
+
+// The game loads its level with the light for interiors where a room has none of its own. Now all of them get it.
+void light_them_all(const Rooms& rooms) {
+    for (int32_t i = 0; i < rooms.count; ++i) {
+        Room& r = rooms.data[i];
+        if (!r.own_light) continue;
+        r.own_light = 0;
+        r.ours_too = 1;
+    }
 }
 
 constexpr float kElsewhere = 5000.0f;       // centimetres: a move no camera makes between two frames
@@ -90,6 +102,7 @@ struct {
 struct {
     int count = 0;      // the servers' interiors the player has been in
     bool now = false;   // it is in one
+    bool lit = false;   // it is in one of the game's that has light of its own
     uintptr_t map = 0;
 } g_visits;
 
@@ -130,7 +143,11 @@ void __fastcall hk_stream(uintptr_t map, float seconds, const float* at, uint8_t
 
     Rooms before{};
     static std::vector<Room> rooms;
-    const bool own = ours && area > 0 && area < table.count && !holds(table.data[area], at);
+    const bool inside_one = ours && area > 0 && area < table.count;
+    const Room* const games = inside_one ? room_at(table.data[area], at) : nullptr;
+    const bool own = inside_one && !games;
+    if (games) light_them_all(table.data[area]);
+    if (inside_one) g_visits.lit = games && games->ours_too;
     if (own) {
         // A room of ours at the end of the interior's list, of no map: as in the game's own interiors, the outside is
         // hidden and stays loaded, and the light is the one for interiors.
@@ -192,7 +209,7 @@ void __fastcall hk_update(uintptr_t world) {
 }  // namespace
 
 void update() {
-    roomlight::update(g_visits.now ? g_visits.count : 0, g_visits.map);
+    roomlight::update(g_visits.now ? g_visits.count : 0, g_visits.lit, g_visits.map);
     roomsky::update();
 }
 

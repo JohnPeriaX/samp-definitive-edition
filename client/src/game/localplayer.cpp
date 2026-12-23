@@ -216,7 +216,8 @@ void let_go(uintptr_t me, bool pressed, ULONGLONG now) {
 }
 
 void exit_key(uintptr_t me) {
-    const bool down = (remote::local_input().keys & kKeyEnterExit) != 0;
+    const remote::LocalInput input = remote::local_input();
+    const bool down = !input.off && (input.keys & kKeyEnterExit) != 0;
     const ULONGLONG now = GetTickCount64();
     let_go(me, down && !g_exit_key, now);
     const uintptr_t c = ped::vehicle(me);
@@ -573,6 +574,11 @@ void fill(net::LocalState& s) {
         s.keys = in.keys;
         s.left_right = in.left_right;
         s.up_down = in.up_down;
+        if (in.off && !s.left_right && !s.up_down) {  // whatever this game binds to them
+            const input::Arrows held = input::arrows();
+            s.left_right = held.left_right;
+            s.up_down = held.up_down;
+        }
         if (!c) {
             acting::Doing d = orders::doing();
             d.jetpack = ped::task_running(me, off::kTaskJetpack);

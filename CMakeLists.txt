@@ -200,6 +200,8 @@ set_source_files_properties(client/res/samp_de.rc PROPERTIES OBJECT_DEPENDS
 target_compile_definitions(samp_client PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_compile_options(samp_client PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /EHsc>)
 target_link_libraries(samp_client PRIVATE minhook imgui samp_net user32 ole32 shell32 windowscodecs)
+# RelWithDebInfo links for the debugger unless told otherwise: padded, every call through a table, all unused code kept.
+target_link_options(samp_client PRIVATE /INCREMENTAL:NO /OPT:REF /OPT:ICF)
 
 # The test and debug programs live in tools/, which only the development copy has.
 if(EXISTS "${CMAKE_SOURCE_DIR}/tools/targets.cmake")

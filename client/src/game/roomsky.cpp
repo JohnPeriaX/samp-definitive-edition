@@ -138,6 +138,7 @@ void install() {
 
 void hang(uintptr_t actor) {
     if (ue::same(g_sky.actor, actor)) return;
+    if (!actor && ue::there(g_sky.actor)) materials::take_off(g_sky.shell);
     g_sky = {};
     g_sky.actor = ue::ref_to(actor);
 }

@@ -29,6 +29,9 @@ constexpr float kEye = -1.83f, kStronger = 3.555f;  // 2^-kEye
 constexpr float kAround = 0.55f * kStronger;
 constexpr float kAbove = 1.05f * kStronger;  // over pi, as Unreal counts a sun
 constexpr float kAboveShine = 0.3f;
+// The same on top of the light a room of the game's has. The eye there takes 2^-0.5 of what there is.
+constexpr float kGamesStronger = 1.414f;
+constexpr float kGamesAround = 0.2f * kGamesStronger, kGamesAbove = 0.3f * kGamesStronger;
 
 // The engine's own plain cube map, the average of its colours, and what makes them grey.
 constexpr char kCube[] = "/Engine/EngineResources/DefaultTextureCube.DefaultTextureCube";
@@ -44,6 +47,12 @@ void set(uintptr_t object, const char* function, T value) {
     ue::call(object, function, &value, sizeof(value));
 }
 
+struct {
+    ue::Ref around, above, volume;
+    float cube = kCubeLight;
+    bool some = false;  // only some of it, in a room of the game's
+} g_light;
+
 void light_around(uintptr_t light) {
     field<uint8_t>(light, off::kSkyLightUniform) = 1;  // as the outside's has it
     set<uint8_t>(light, "SetMobility", 2);             // movable: the kind this game draws
@@ -53,13 +62,14 @@ void light_around(uintptr_t light) {
         set(light, "SetCubemap", cube);
         set(light, "SetLightColor", kCubeToGrey);
     }
-    set(light, "SetIntensity", kAround / (cube ? kCubeLight : kLevelsCubeLight));
+    g_light.cube = cube ? kCubeLight : kLevelsCubeLight;
+    g_light.around = ue::ref_to(light);
 }
 
 void light_above(uintptr_t light) {
     set<uint8_t>(light, "SetCastShadows", 0);  // the room's roof lets it through
     set(light, "SetSpecularScale", kAboveShine);
-    set(light, "SetIntensity", kAbove);
+    g_light.above = ue::ref_to(light);
 }
 
 // The eye stays as it is, whatever is looked at.
@@ -67,21 +77,38 @@ void expose(uintptr_t volume) {
     const uintptr_t s = volume + off::kVolumeSettings;
     field<float>(s, off::kExposureBias) = kEye;
     field<float>(s, off::kExposureMin) = field<float>(s, off::kExposureMax) = 1.0f;
+    g_light.volume = ue::ref_to(volume);
+}
+
+// How much of it there is. A room of the game's keeps its own eye, and has no sky behind its walls.
+void measure_out() {
+    const bool some = g_light.some;
+    if (ue::there(g_light.around)) set(g_light.around.object, "SetIntensity", (some ? kGamesAround : kAround) / g_light.cube);
+    if (ue::there(g_light.above)) set(g_light.above.object, "SetIntensity", some ? kGamesAbove : kAbove);
+    if (!ue::there(g_light.volume)) return;
+    field<float>(g_light.volume.object, off::kVolumeWeight) = some ? 0.0f : 1.0f;
+    roomsky::hang(some ? 0 : g_light.volume.object);
 }
 
 // The rooms of this game have a haze in them, thick in clubs, garages and casinos. SA's have none, and one of them on a
 // server is as wide as a street: its far end was grey (2026-12-23). The fog of the open air is another class.
-void clear_the_air(uintptr_t level) {
+// They also have a sky light each, of use only while their light was baked. The engine draws with the sky light that
+// came last, and that has to be the one of InteriorLighting.
+void clear_out(uintptr_t level, const std::string& map) {
     const auto* actors = field<const uintptr_t*>(level, off::kLevelActors);
     const int32_t count = field<int32_t>(level, off::kLevelActors + 8);
     for (int32_t i = 0; actors && i < count; ++i) {
         const uintptr_t cls = actors[i] ? ue::class_of(actors[i]) : 0;
-        if (!cls || ue::name_of(cls).rfind("BP_HeightFog_", 0) != 0) continue;
-        const uintptr_t fog = field<uintptr_t>(actors[i], off::kFogOfActor);
-        if (!fog) continue;
+        if (!cls) continue;
+        const std::string& kind = ue::name_of(cls);
+        const bool haze = kind.rfind("BP_HeightFog_", 0) == 0;
+        const bool baked = kind.rfind("BP_InteriorFillLight", 0) == 0 || (kind == "SkyLight" && map.rfind("int_", 0) == 0);
+        if (!haze && !baked) continue;
+        const uintptr_t part = field<uintptr_t>(actors[i], haze ? off::kFogOfActor : off::kLightOfActor);
+        if (!part) continue;
         uint8_t unseen[2] = {0, 0};  // not visible, its children as they are
-        ue::call(fog, "SetVisibility", &unseen, sizeof(unseen));
-        SLOG("roomlight: no haze in %s", ue::name_of(ue::outer_of(level)).c_str());
+        ue::call(part, "SetVisibility", &unseen, sizeof(unseen));
+        SLOG("roomlight: no %s in %s", haze ? "haze" : "sky light", map.c_str());
     }
 }
 
@@ -144,8 +171,9 @@ void shown(uintptr_t level) {
     if (!ue::ready() || !level) return;
     const uintptr_t world = ue::outer_of(level);
     if (!world) return;
-    if (ue::name_of(world) != "InteriorLighting") {
-        clear_the_air(level);
+    const std::string& map = ue::name_of(world);
+    if (map != "InteriorLighting") {
+        clear_out(level, map);
         return;
     }
     const auto* actors = field<const uintptr_t*>(level, off::kLevelActors);
@@ -157,7 +185,6 @@ void shown(uintptr_t level) {
         const std::string& kind = ue::name_of(ue::class_of(actor));
         if (kind == "PostProcessVolume") {
             expose(actor);
-            roomsky::hang(actor);
         } else if (kind == "SkyLight" || kind == "DirectionalLight") {
             const uintptr_t light = field<uintptr_t>(actor, off::kLightOfActor);
             if (!light) continue;
@@ -168,10 +195,15 @@ void shown(uintptr_t level) {
         }
         ++done;
     }
-    SLOG("roomlight: the light for rooms is set, %d of 3", done);
+    measure_out();
+    SLOG("roomlight: the light for rooms is set, %d of 3%s", done, g_light.some ? ", some of it" : "");
 }
 
-void update(int visit, uintptr_t map) {
+void update(int visit, bool lit, uintptr_t map) {
+    if (g_light.some != lit) {
+        g_light.some = lit;
+        if (ue::ready()) measure_out();
+    }
     if (!visit) {
         // Out again the game shows the sky itself. In a room of its own it does not know that the sky is still there.
         if (g_room.open && mem::at<int32_t>(off::kCurrentArea) != 0) show(map, "NewSkyLighting", false);

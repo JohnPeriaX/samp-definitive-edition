@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "game/car.h"
+#include "game/crowd.h"
 #include "game/enginesound.h"
 #include "game/rotor.h"
 #include "game/memory.h"
@@ -450,12 +451,27 @@ void read_local_driving(uintptr_t pad) {
     if (held(off::kFnPadLookRight)) g_local.keys |= kCarLookRight;
 }
 
+// The game's functions answer with nothing while the controls are off. SA-MP reads the pad itself, and a server that
+// has frozen the player asks for its keys just then: to move a chip about a table, or to leave it.
+class ControlsOn {
+  public:
+    ControlsOn() : before_(first_pad_off()) { first_pad_off() = 0; }
+    ~ControlsOn() { first_pad_off() = before_; }
+    ControlsOn(const ControlsOn&) = delete;
+    ControlsOn& operator=(const ControlsOn&) = delete;
+    bool were_off() const { return before_ != 0; }
+
+  private:
+    const uint16_t before_;
+};
+
 void read_local_input(uintptr_t ped) {
     const uintptr_t pad = reinterpret_cast<uintptr_t>(&at<uint8_t>(off::kPads));
     g_local = LocalInput();
     g_local_at = net::now_us();
     g_local.ducking = ped::ducking(ped);
-    if (field<uint16_t>(pad, off::kPadDisabled) != 0) return;
+    const ControlsOn on;
+    g_local.off = on.were_off();
     if (action_held(kActionEnterExit)) g_local.keys |= kKeyEnterExit;
     if (ped::in_vehicle(ped)) {
         read_local_driving(pad);
@@ -498,6 +514,7 @@ void __fastcall hk_process_control(uintptr_t ped) {
         if (control_safely(ped)) {
             pillion::after(ped, marks);
             if (ped == ped::local()) {
+                crowd::after_control(ped);
                 read_local_input(ped);
                 poses::bend(ped, poses::own());
             }

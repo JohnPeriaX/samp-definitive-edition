@@ -50,6 +50,7 @@ struct LocalInput {
     uint16_t keys = 0;  // in a vehicle the bits have other meanings, see SA-MP's GetPlayerKeys
     int16_t left_right = 0, up_down = 0;
     bool ducking = false;
+    bool off = false;  // the controls are off: the server hears of the keys, nothing here acts on them
 };
 LocalInput local_input();
 void hold_back(uint16_t keys);  // SA-MP's keys on foot that do nothing for the local player: sprint, jump, crouch

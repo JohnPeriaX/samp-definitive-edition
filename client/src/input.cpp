@@ -40,6 +40,11 @@ uint16_t extra_keys(bool in_vehicle) {
     return bits;
 }
 
+Arrows arrows() {
+    const auto axis = [](int less, int more) { return static_cast<int16_t>((down(more) ? 128 : 0) - (down(less) ? 128 : 0)); };
+    return {axis(VK_LEFT, VK_RIGHT), axis(VK_UP, VK_DOWN)};
+}
+
 uint8_t extra_key() {
     if (down('Y')) return 1;
     if (down('N')) return 2;

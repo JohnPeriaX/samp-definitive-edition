@@ -235,7 +235,8 @@ void taste(uintptr_t me) {
 
 // Every frame: what ends an action and what it keeps the player from.
 void carry_on(uintptr_t me, int32_t handle) {
-    const uint16_t keys = remote::local_input().keys;
+    const remote::LocalInput input = remote::local_input();
+    const uint16_t keys = input.off ? 0 : input.keys;
     const bool enter = (keys & 0x10) && !g_enter_held, fire = (keys & 0x4) && !g_fire_held;
     g_enter_held = (keys & 0x10) != 0;
     g_fire_held = (keys & 0x4) != 0;

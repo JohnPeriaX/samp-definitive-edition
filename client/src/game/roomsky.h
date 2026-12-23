@@ -12,7 +12,8 @@
 namespace sampde::roomsky {
 
 void install();
-void hang(uintptr_t actor);  // of the level that lights servers' rooms, when it is to be seen: the shell goes with it
+// The actor of the level that lights servers' rooms, when it is to be seen: the shell goes with it. 0: no sky here.
+void hang(uintptr_t actor);
 void update();               // every step
 
 struct Colour {
