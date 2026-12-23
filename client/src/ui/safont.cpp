@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -12,6 +13,8 @@
 #include <optional>
 
 #include "log.h"
+#include "ui/letterart.h"
+#include "ui/letters.h"
 #include "ui/overlay.h"
 
 namespace sampde::safont {
@@ -454,39 +457,36 @@ constexpr float kLetterBottom[4] = {17.89f, 15.26f, 15.26f, 16.32f};
 // within limits around the face's usual scale, so a letter SA draws far wider (Bank Gothic's 1) keeps its shape, set
 // in the middle. The usual scale: SA's width over the face's of its letters and digits, the median. Render thread.
 struct FaceScale {
-    ImFont* face = nullptr;
-    float usual = 0;  // SA's units per pixel of the face
+    int of = 0;       // letters::generation()
+    float usual = 0;  // SA's units for a height of the face
 };
 FaceScale g_face_scale[4];
 
-float usual_scale(ImFont* face, int font) {
+float usual_scale(int font) {
     FaceScale& known = g_face_scale[font];
-    if (known.face == face) return known.usual;
+    if (known.of == letters::generation()) return known.usual;
     std::vector<float> ratios;
     for (const char c : std::string("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")) {
         const Glyph g = glyph_of(c, font);
-        const ImFontGlyph* fg = face->FindGlyphNoFallback(static_cast<ImWchar>(g.letter));
+        const letters::Shape* drawn = letters::shape(font, g.letter);
         const uint8_t w = g_metrics[metric_of(font)][std::min<uint16_t>(g.sa, 0xd1)];
-        if (fg && fg->AdvanceX > 0 && w) ratios.push_back(static_cast<float>(w) / fg->AdvanceX);
+        if (drawn && w) ratios.push_back(static_cast<float>(w) / drawn->advance);
     }
     std::sort(ratios.begin(), ratios.end());
-    known = {face, ratios.empty() ? 0.0f : ratios[ratios.size() / 2]};
+    known = {letters::generation(), ratios.empty() ? 0.0f : ratios[ratios.size() / 2]};
     return known.usual;
 }
 
 // A face as a line of some height needs it.
 struct Drawn {
-    ImFont* face = nullptr;
     float usual = 0;  // see FaceScale
-    float k = 0;      // pixels of the screen per pixel of the face, down; 0: the face cannot be used
-    float e_top = 0;  // where the face's E starts
+    float k = 0;      // pixels for a height of the face; 0: the face cannot be used
 
-    Drawn(int font, float scale_y) : face(overlay::sa_face(font)) {
-        const ImFontGlyph* e = face ? face->FindGlyphNoFallback('E') : nullptr;
-        if (!e || e->Y1 <= e->Y0) return;
-        usual = usual_scale(face, font);
-        if (usual > 0) k = (kLetterBottom[font] - kLetterTop[font]) * scale_y / (e->Y1 - e->Y0);
-        e_top = e->Y0;
+    Drawn(int font, float scale_y) {
+        const letters::Shape* e = letters::shape(font, 'E');
+        if (!e || !e->visible()) return;
+        usual = usual_scale(font);
+        if (usual > 0) k = (kLetterBottom[font] - kLetterTop[font]) * scale_y / (e->y1 - e->y0);
     }
 };
 
@@ -494,8 +494,11 @@ struct Drawn {
 constexpr float kStar[4] = {1.0f, 1.9f, 31.0f, 16.4f};
 
 // One line as RenderFontBuffer draws it, with this game's faces of SA's fonts; SA's own picture of a letter the face
-// has not got. A shade, a pass of the outline or the shadow, keeps its colour; else the codes change it.
-void draw_line(ImDrawList* dl, const std::string& text, float x, float y, const Style& s, uint32_t colour, bool shade) {
+// has not got. A shade, the edge or the shadow, keeps its colour; else the codes change it. The edge (more than 0): only
+// that.
+void draw_line(ImDrawList* dl, const std::string& text, float x, float y, const Style& s, uint32_t colour, bool shade,
+               float edge_x, float edge_y) {
+    const bool edge = edge_x > 0 || edge_y > 0;
     ImTextureID tex = reinterpret_cast<ImTextureID>(g_font_tex[texture_of(s.font)].view);
     const int font = std::clamp(s.font, 0, 3);
     std::optional<Drawn> faces[4];
@@ -506,7 +509,7 @@ void draw_line(ImDrawList* dl, const std::string& text, float x, float y, const 
             at = code.next;
             if (code.symbol != Symbol::None) {
                 const float size = 17.0f * s.scale_y;
-                draw_symbol(dl, code.symbol, x, y + 2.0f * s.scale_y, size, colour >> 24);
+                if (!edge) draw_symbol(dl, code.symbol, x, y + 2.0f * s.scale_y, size, colour >> 24);
                 x += size + static_cast<float>(s.outline);
             } else if (!shade && code.tag) {
                 colour = coloured(colour, code.tag);
@@ -518,34 +521,37 @@ void draw_line(ImDrawList* dl, const std::string& text, float x, float y, const 
         x += advance(s, g.sa);
         // The game leaves out a letter whose corner is off the screen: of a text at y -1 only the shadow is seen.
         if (g.sa == 0 || g.sa == 0xd0 || !(colour >> 24)) continue;
-        if (left < 0 || left > screen.x || y < 0 || y > screen.y) continue;
+        if (left < -edge_x || left > screen.x + edge_x || y < -edge_y || y > screen.y + edge_y) continue;
         if (!faces[g.face]) faces[g.face].emplace(g.face, s.scale_y);
         const Drawn& d = *faces[g.face];
-        const ImFontGlyph* fg = d.k > 0 && g.letter ? d.face->FindGlyphNoFallback(static_cast<ImWchar>(g.letter)) : nullptr;
-        if (fg && fg->Visible && g.star) {
-            dl->AddImage(d.face->ContainerAtlas->TexID, ImVec2(left + kStar[0] * s.scale_x, y + kStar[1] * s.scale_y),
-                         ImVec2(left + kStar[2] * s.scale_x, y + kStar[3] * s.scale_y), ImVec2(fg->U0, fg->V0),
-                         ImVec2(fg->U1, fg->V1), colour);
+        const letters::Shape* drawn = d.k != 0 && g.letter ? letters::shape(g.face, g.letter) : nullptr;
+        if (drawn && drawn->visible() && g.star) {
+            const float kx = (kStar[2] - kStar[0]) * s.scale_x / (drawn->x1 - drawn->x0);
+            const float ky = (kStar[3] - kStar[1]) * s.scale_y / (drawn->y1 - drawn->y0);
+            letters::draw(dl, g.face, g.letter, left + kStar[0] * s.scale_x - drawn->x0 * kx,
+                          y + kStar[3] * s.scale_y + drawn->y0 * ky, kx, ky, colour, edge_x, edge_y);
             continue;
         }
-        if (fg && fg->AdvanceX > 0) {
+        if (drawn) {
             const float width = g_metrics[metric_of(s.font)][std::min<uint16_t>(g.sa, 0xd1)];  // of the letter, proportional
-            const float across = std::clamp(width / fg->AdvanceX, d.usual * 0.75f, d.usual * 1.35f);
-            const float kx = across * s.scale_x;
-            const float x0 = left + (width - fg->AdvanceX * across) * 0.5f * s.scale_x;
-            const float top = y + kLetterTop[g.face] * s.scale_y;  // of an E
-            if (fg->Visible)
-                dl->AddImage(d.face->ContainerAtlas->TexID, ImVec2(x0 + fg->X0 * kx, top + (fg->Y0 - d.e_top) * d.k),
-                             ImVec2(x0 + fg->X1 * kx, top + (fg->Y1 - d.e_top) * d.k), ImVec2(fg->U0, fg->V0),
-                             ImVec2(fg->U1, fg->V1), colour);
+            const float across = std::clamp(width / drawn->advance, d.usual * 0.75f, d.usual * 1.35f);
+            const float x0 = left + (width - drawn->advance * across) * 0.5f * s.scale_x;
+            letters::draw(dl, g.face, g.letter, x0, y + kLetterBottom[g.face] * s.scale_y, across * s.scale_x, d.k, colour,
+                          edge_x, edge_y);
             continue;
         }
         if (!tex || g.sa >= 0xd0) continue;
         const float u0 = static_cast<float>(g.sa & 15) * 0.0625f;
         const float v0 = static_cast<float>(g.sa >> 4) / 12.8f;
         const bool low = g.sa >= 0xc0;  // the last rows of the sub fonts are shorter
-        dl->AddImage(tex, ImVec2(left, y), ImVec2(left + 32.0f * s.scale_x, y + (low ? 16.0f : 20.0f) * s.scale_y),
-                     ImVec2(u0, v0 + 0.0021f), ImVec2(u0 + 0.0615f, v0 + (low ? 0.063125f : 0.076025f)), colour);
+        const auto put = [&](float to_x, float to_y) {
+            dl->AddImage(tex, ImVec2(left + to_x, y + to_y), ImVec2(left + to_x + 32.0f * s.scale_x, y + to_y + (low ? 16.0f : 20.0f) * s.scale_y),
+                         ImVec2(u0, v0 + 0.0021f), ImVec2(u0 + 0.0615f, v0 + (low ? 0.063125f : 0.076025f)), colour);
+        };
+        if (!edge) put(0, 0);
+        else
+            for (int i = 0; i < 9; ++i)
+                if (i != 4) put(static_cast<float>(i % 3 - 1) * edge_x, static_cast<float>(i / 3 - 1) * edge_y);
     }
 }
 
@@ -677,17 +683,20 @@ Rect measure(float x, float y, const std::string& text, const Style& s) {
     return text_rect(break_lines(with_keys(game_codes(text, s.font)), x, s).size(), x, y, s);
 }
 
-void Queue::add(ImDrawList* dl, Run run) {
+void Queue::take_room(ImDrawList* dl, size_t length) {
     // CFont::PrintString: 48 bytes of its state, the letters and their end, in steps of four.
     constexpr size_t kBuffer = 512, kState = 48;
-    const size_t length = run.text.size();
     if (bytes_ + length >= kBuffer - kState - 4) flush(dl);
     bytes_ += (kState + length + 1 + 3) & ~size_t{3};
+}
+
+void Queue::add(ImDrawList* dl, Run run) {
+    take_room(dl, run.text.size());
     runs_.push_back(std::move(run));
 }
 
 void Queue::flush(ImDrawList* dl) {
-    for (const Run& r : runs_) draw_line(dl, r.text, r.x, r.y, r.style, r.colour, r.shade);
+    for (const Run& r : runs_) draw_line(dl, r.text, r.x, r.y, r.style, r.colour, r.shade, r.edge_x, r.edge_y);
     runs_.clear();
     bytes_ = 0;
 }
@@ -699,18 +708,19 @@ void Queue::text(ImDrawList* dl, float x, float y, const std::string& raw, const
         const Rect r = text_rect(lines.size(), x, y, s);
         dl->AddRectFilled(ImVec2(r.x0, r.y0), ImVec2(r.x1, r.y1), s.box_colour);
     }
-    const float ox = s.outline_x, oy = s.outline_y;
-    const float around[8][2] = {{ox, -oy}, {-ox, -oy}, {ox, oy}, {-ox, oy}, {ox, 0}, {-ox, 0}, {0, oy}, {0, -oy}};
     if (texture_ != texture_of(s.font)) flush(dl);
     texture_ = texture_of(s.font);
     uint32_t colour = s.colour;
     for (const Line& line : lines) {
         if (s.outline != 0) {
-            for (const auto& o : around) add(dl, {line.text, line.x + o[0], y + o[1], s, s.back_colour, true});
+            // CFont prints the line eight times round its place. Here that is one picture, but it takes as much room.
+            for (int i = 0; i < 7; ++i) take_room(dl, line.text.size());
+            const uint32_t strong = with_alpha(s.back_colour, letters::edge_alpha(s.back_colour >> 24));
+            add(dl, {line.text, line.x, y, s, strong, true, std::fabs(s.outline_x), std::fabs(s.outline_y)});
         } else if (s.shadow_x != 0 || s.shadow_y != 0) {
-            add(dl, {line.text, line.x + s.shadow_x, y + s.shadow_y, s, s.back_colour, true});
+            add(dl, {line.text, line.x + s.shadow_x, y + s.shadow_y, s, s.back_colour, true, 0, 0});
         }
-        add(dl, {line.text, line.x, y, s, colour, false});
+        add(dl, {line.text, line.x, y, s, colour, false, 0, 0});
         colour = colour_after(line.text, colour);
         y += line_height(s);
     }

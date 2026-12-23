@@ -3,6 +3,10 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.79](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.79) - 2026-12-23
+
+- **Sharp text draws.** Every letter of a text draw or a game text is now drawn from the outlines of the game's fonts at exactly the size it has on your screen, up to 4K, instead of being shrunk or stretched from a picture. The edge round it is one smooth line; it used to be eight copies of the letter, ragged round small text and with a double rim round large text. Sizes, places and line breaks are as before.
+
 ## [0.78](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.78) - 2026-12-23
 
 - **Aiming is yours alone.** A moment after the right mouse button went down with fists, a club or a bat in hand, this game picked the nearest person on the screen by itself and turned the player and the camera to them. SA-MP does nothing like that, and neither does this any more.

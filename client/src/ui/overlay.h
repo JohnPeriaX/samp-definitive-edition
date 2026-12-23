@@ -59,9 +59,7 @@ Texture load_texture(int resource_id);
 // shrinks: it is shown much smaller than it is and has to stay smooth.
 Texture create_texture(const txd::Image& image, bool shrinks = false);
 void free_texture(Texture& texture);
-
-// Render thread only: the face this game draws SA's font 0 gothic, 1 subtitles, 2 menu or 3 pricedown with, Latin
-// and Cyrillic, large. Null before the first frame and while the game's font files are not read.
-ImFont* sa_face(int sa_font);
+// Render thread only: other pixels (BGRA, rows without gaps) for a part of a BGRA8 texture made without `shrinks`.
+void update_texture(const Texture& texture, int x, int y, int width, int height, const uint8_t* pixels);
 
 }  // namespace sampde::overlay

@@ -9,7 +9,7 @@
 struct ImDrawList;
 
 // Text the way SA's CFont lays it out, by SA's letter widths (fonts.dat), in the faces this game draws SA's fonts with
-// (see overlay::sa_face; SA's pictures of its fonts, fonts.txd, for a letter a face lacks): text draws and game texts.
+// (see letters.h; SA's pictures of its fonts, fonts.txd, for a letter a face lacks): text draws and game texts.
 // The sprites of hud.txd come along for text draws like "hud:radar_burgerShot".
 namespace sampde::safont {
 
@@ -75,7 +75,9 @@ private:
         Style style;
         uint32_t colour = 0;
         bool shade = false;
+        float edge_x = 0, edge_y = 0;  // more than 0: only the edge round the letters, pixels
     };
+    void take_room(ImDrawList* dl, size_t length);
     void add(ImDrawList* dl, Run run);
     std::vector<Run> runs_;
     size_t bytes_ = 0;

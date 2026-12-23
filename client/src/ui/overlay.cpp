@@ -29,6 +29,7 @@
 #include "ui/dialog.h"
 #include "ui/palette.h"
 #include "ui/labels.h"
+#include "ui/letters.h"
 #include "ui/loading.h"
 #include "ui/previews.h"
 #include "ui/pointer.h"
@@ -62,7 +63,6 @@ ID3D11DeviceContext* g_context = nullptr;
 UINT g_font_height = 0;
 int g_font_step = 0;
 Fonts g_fonts;
-ImFont* g_sa_faces[4] = {};  // SA's fonts as this game draws them, see sa_face
 double g_last_time = 0;
 double g_sampled_at = 0;
 bool g_game_visible = false;
@@ -179,31 +179,12 @@ void load_fonts(UINT height, double now) {
     static const ImWchar figures[] = {0x0020, 0x0020, 0x002C, 0x0039, 0x0048, 0x0048, 0x00A0, 0x00A0, 0};  // and "H" to centre them by
     g_fonts.figure = add(g_segoe, 42.0f * zoom(step), figures, kShapes);
     // SA's four fonts for text draws and game texts, in the faces this game draws them with (its Beckett_Font,
-    // Arial_Font, BankGothic__Font and PRICEDOWN_Font): Latin and Cyrillic, large, so large letters stay sharp.
-    // Its Beckett has no Cyrillic; the Russian Beckett it uses for that fills in.
-    static const ImWchar latin[] = {0x0020, 0x007E, 0};
-    static const ImWchar russian[] = {0x0401, 0x0401, 0x0410, 0x044F, 0x0451, 0x0451, 0};
-    static const ImWchar both[] = {0x0020, 0x007E, 0x0401, 0x0401, 0x0410, 0x044F, 0x0451, 0x0451, 0};
-    const float big = std::clamp(std::round(64.0f * scale), 48.0f, 96.0f);
-    auto face = [&](const std::vector<uint8_t>& file, const std::vector<uint8_t>& cyrillic) -> ImFont* {
-        if (file.empty()) return nullptr;
-        ImFontConfig cfg;
-        cfg.FontDataOwnedByAtlas = false;
-        cfg.FontBuilderFlags = kShapes;
-        cfg.OversampleH = cfg.OversampleV = 1;
-        const bool apart = &cyrillic != &file && !cyrillic.empty();
-        ImFont* font = atlas->AddFontFromMemoryTTF(const_cast<uint8_t*>(file.data()), static_cast<int>(file.size()), big, &cfg,
-                                                   apart ? latin : both);
-        if (font && apart) {
-            cfg.MergeMode = true;
-            atlas->AddFontFromMemoryTTF(const_cast<uint8_t*>(cyrillic.data()), static_cast<int>(cyrillic.size()), big, &cfg, russian);
-        }
-        return font;
-    };
-    g_sa_faces[0] = g_beckett_latin.data.empty() ? face(g_beckett.data, g_beckett.data) : face(g_beckett_latin.data, g_beckett.data);
-    g_sa_faces[1] = face(g_arial.data, g_arial.data);
-    g_sa_faces[2] = face(g_bank.data, g_bank.data);
-    g_sa_faces[3] = face(g_pricedown.data, g_pricedown.data);
+    // Arial_Font, BankGothic__Font and PRICEDOWN_Font). Its Beckett has no Cyrillic; the Russian Beckett it uses for
+    // that fills in.
+    letters::set_font(0, g_beckett_latin.data.empty() ? &g_beckett.data : &g_beckett_latin.data, &g_beckett.data);
+    letters::set_font(1, &g_arial.data, &g_arial.data);
+    letters::set_font(2, &g_bank.data, &g_bank.data);
+    letters::set_font(3, &g_pricedown.data, &g_pricedown.data);
     ImGui::GetIO().FontDefault = g_fonts.text;
     ImGui_ImplDX11_InvalidateDeviceObjects();  // the font texture is rebuilt on the next frame
     ImGui::GetStyle().MouseCursorScale = std::max(1.0f, scale);
@@ -321,6 +302,7 @@ bool render(IDXGISwapChain* chain) {
     g_last_time = now;
     pointer::before_frame(io.DisplaySize.x, io.DisplaySize.y);
     textdraws::before_frame();
+    letters::before_frame();
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
 
@@ -538,7 +520,14 @@ Texture create_texture(const txd::Image& image, bool shrinks) {
     return out;
 }
 
-ImFont* sa_face(int sa_font) { return g_sa_faces[std::clamp(sa_font, 0, 3)]; }
+void update_texture(const Texture& texture, int x, int y, int width, int height, const uint8_t* pixels) {
+    if (!texture.view || width <= 0 || height <= 0) return;
+    ID3D11Resource* resource = nullptr;
+    texture.view->GetResource(&resource);
+    const D3D11_BOX box = {static_cast<UINT>(x), static_cast<UINT>(y), 0, static_cast<UINT>(x + width), static_cast<UINT>(y + height), 1};
+    g_context->UpdateSubresource(resource, 0, &box, pixels, static_cast<UINT>(width) * 4, 0);
+    resource->Release();
+}
 
 void free_texture(Texture& texture) {
     release(texture.view);

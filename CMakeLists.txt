@@ -151,6 +151,7 @@ add_library(samp_client SHARED
   client/src/ui/txd.cpp
   client/src/ui/rwmodel.cpp
   client/src/ui/previews.cpp
+  client/src/ui/letters.cpp
   client/src/ui/safont.cpp
   client/src/ui/sprites.cpp
   client/src/ui/classic.cpp
