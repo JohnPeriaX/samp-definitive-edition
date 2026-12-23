@@ -671,6 +671,14 @@ constexpr uint16_t kSoundAsksEntity = 4;   // its entity sets its volume every f
 constexpr uintptr_t kSoundStop = 0x7c;     // uint16, 1 = end it
 constexpr uintptr_t kFnStopEngineSound = 0x1023820;  // (entity, int16 slot, bool fade)
 constexpr char kSigStopEngineSound[] = "48 89 5C 24 18 55 56 57 48 83 EC 20 48 8B D9 48 0F BF F2 48 8B 0D";
+// A helicopter nobody flies (ProcessDummyHeli, 0x10281b0) has its sounds from the bank of the player's own engine, if
+// that holds this helicopter's; else the function returns at once and leaves them as they are.
+constexpr uintptr_t kAudioKind = 0xbc;           // int8 of the entity
+constexpr int kAudioHelicopter = 4;
+constexpr uintptr_t kAudioOwnEngine = 0x12a;     // int16 of the entity: the bank its engine has with the player at the wheel
+constexpr uintptr_t kAudioBanks = 0x53c1630;     // what is loaded: a pointer to a bank for each place
+constexpr uintptr_t kAudioOwnEngineBank = 0x140; // of it: the player's own engine
+constexpr uintptr_t kAudioBankId = 0x68;         // int32 of a bank
 
 // create_car puts a car on the road nearby before the car has its parts: a trailer has no suspension lines yet then
 // and the game crashes. The cars of missions skip it.
@@ -1060,6 +1068,14 @@ constexpr RadarOnce kRadarOnce[] = {
 // radar stays, with the map under the interior.
 constexpr uintptr_t kFnDrawMap = 0x11c1790;  // void()
 constexpr char kSigDrawMap[] = "48 89 5C 24 10 48 89 74 24 18 4C 89 74 24 20 55 48 8D 6C 24 A9 48 81 EC 90 00 00 00";
+// The artificial horizon in the round radar: void(radar actor, texture, float roll, float pitch), asked for at
+// 0x11c5b75 for planes and helicopters alike, after the bar of the altitude beside the radar. SA has the bar for both,
+// for everybody aboard, and the horizon for planes only (CHud::DrawRadar: IsSubPlane).
+constexpr uintptr_t kFnRadarHorizon = 0xb862b0;
+constexpr char kSigRadarHorizon[] = "F3 0F 11 5C 24 20 4C 8B DC 55 53 56 41 54 41 55 41 56 41 57 48 8D 6C 24 90 48 81 EC 70 01 00 00";
+constexpr uintptr_t kFnClearHorizon = 0xc889c0;  // void(what the horizon is drawn with)
+constexpr char kSigClearHorizon[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 8B B9 98 04 00 00 48 8B E9";
+constexpr uintptr_t kRadarHorizon = 0x328;       // of the actor: what the horizon is drawn with
 constexpr uintptr_t kRadarInteriorArea = 0x11c1a87;  // jne 0x11c1ad1, after cmp CGame::currArea, 0
 constexpr char kSigRadarInteriorArea[] = "75 48";
 constexpr uintptr_t kRadarInteriorPed = 0x11c1a9c;  // jne 0x11c1ad1, after cmp [player ped + 0x57], 0

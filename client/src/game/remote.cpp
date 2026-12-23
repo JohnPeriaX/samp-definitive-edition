@@ -923,6 +923,33 @@ void quiet_stopped_engine(uintptr_t audio, uintptr_t vehicle) {
     if (tell) SLOG("remote: our vehicle's engine sounds %s", stopped ? "stopped" : "could not be stopped");
 }
 
+// A helicopter without our own player at the controls, see rotor::sound.
+void empty_heli_audio(uintptr_t audio, uintptr_t vehicle) {
+    const uintptr_t banks = at<uintptr_t>(off::kAudioBanks);
+    const uintptr_t own = banks ? field<uintptr_t>(banks, off::kAudioOwnEngineBank) : 0;
+    const bool holds = own && field<int32_t>(own, off::kAudioBankId) == field<int16_t>(audio, off::kAudioOwnEngine);
+    bool any = false;
+    for (int i = 0; i < off::kAudioEngineSoundCount; ++i)
+        any |= field<uintptr_t>(audio, off::kAudioEngineSounds + static_cast<uintptr_t>(i) * off::kAudioEngineSoundStep) != 0;
+    uint8_t& state = field<uint8_t>(vehicle, off::kEntityStatus);
+    const uint8_t was = state;
+    switch (rotor::sound(was >> 3 == off::kStatusWrecked, holds, field<float>(vehicle, off::kHeliRotorSpeed), any)) {
+        case rotor::Sound::TheGames:
+            return o_vehicle_audio(audio);
+        case rotor::Sound::ByRotor:
+            state = static_cast<uint8_t>((was & 7) | off::kStatusPhysics << 3);
+            o_vehicle_audio(audio);
+            state = was;
+            return;
+        case rotor::Sound::End:
+            const bool ended = stop_engine_sounds(audio, -1);
+            static int told = 0;
+            if (told < 20 && ++told) SLOG("remote: helicopter %d, its rotor standing: its sounds %s", vehicles::id_of(vehicle),
+                                          ended ? "ended" : "could not be ended");
+            return o_vehicle_audio(audio);
+    }
+}
+
 // The game takes every vehicle with a player at the wheel for the one its own player drives: the engine goes into the
 // only place for that and the radio comes on. A dozen of them throw each other out all the time, and the sound
 // stutters. With a passer-by at the wheel they sound like the traffic does.
@@ -940,6 +967,8 @@ void __fastcall hk_vehicle_audio(uintptr_t audio) {
     }
     const uintptr_t driver = vehicle ? field<uintptr_t>(vehicle, off::kVehicleDriver) : 0;
     if (!driver || driver == ped::local() || field<uint32_t>(driver, off::kPedType) > 1) {
+        if (vehicle && driver != ped::local() && field<int8_t>(audio, off::kAudioKind) == off::kAudioHelicopter)
+            return empty_heli_audio(audio, vehicle);
         o_vehicle_audio(audio);
         // A helicopter sounds by its rotor, and the game starts those sounds again as soon as they are gone: stopped
         // twice a second they stuttered for as long as the engine was off. They fade by themselves, see rotor.h.

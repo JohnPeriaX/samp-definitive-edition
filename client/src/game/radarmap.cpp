@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "game/car.h"
 #include "game/memory.h"
 #include "game/offsets.h"
 #include "game/ped.h"
@@ -97,6 +98,25 @@ void __fastcall hk_draw_map() {
     speed = own;
 }
 
+// No artificial horizon in a helicopter, see offsets.h. One left from a plane is taken away: a server can put the
+// player from the one straight into the other.
+using HorizonFn = void(__fastcall*)(uintptr_t radar, const void* texture, float roll, float pitch);
+using ClearHorizonFn = void(__fastcall*)(uintptr_t);
+HorizonFn o_horizon = nullptr;
+bool g_can_clear = false;
+
+void __fastcall hk_horizon(uintptr_t radar, const void* texture, float roll, float pitch) {
+    static bool shown = false;
+    const uintptr_t me = ped::local(), vehicle = me ? ped::vehicle(me) : 0;
+    if (!vehicle || car::kind(vehicle) != car::Kind::Heli) {
+        shown = true;
+        return o_horizon(radar, texture, roll, pitch);
+    }
+    const uintptr_t drawn = mem::field<uintptr_t>(radar, off::kRadarHorizon);
+    if (shown && g_can_clear && drawn) mem::fn<ClearHorizonFn>(off::kFnClearHorizon)(drawn);
+    shown = false;
+}
+
 }  // namespace
 
 bool install() {
@@ -117,13 +137,17 @@ bool install() {
                                      off::kSigRadarInInterior, "\xB0\x01\xC3", 3);
     const bool steady = hooks::attach("CRadar::DrawMap", &mem::at<uint8_t>(off::kFnDrawMap), off::kSigDrawMap,
                                       reinterpret_cast<void*>(&hk_draw_map), reinterpret_cast<void**>(&o_draw_map));
+    g_can_clear = hooks::check("radar: horizon away", &mem::at<uint8_t>(off::kFnClearHorizon), off::kSigClearHorizon);
+    const bool level = hooks::attach("radar: horizon", &mem::at<uint8_t>(off::kFnRadarHorizon), off::kSigRadarHorizon,
+                                     reinterpret_cast<void*>(&hk_horizon), reinterpret_cast<void**>(&o_horizon));
     bool once = true;
     for (const off::RadarOnce& p : off::kRadarOnce)
         once = hooks::patch(p.name, &mem::at<uint8_t>(p.rva), p.signature, p.own, p.size) && once;
     const auto yes = [](bool b) { return b ? "yes" : "no"; };
-    SLOG("radar: squares by SA's size %s, with their alpha %s, at the edge %s, in interiors %s, each mark once %s, steady for passengers %s",
-         yes(small), yes(faint), yes(edge), yes(inside), yes(once), yes(steady));
-    return small && faint && sized && edge && inside && once && steady;
+    SLOG("radar: squares by SA's size %s, with their alpha %s, at the edge %s, in interiors %s, each mark once %s, steady for passengers %s, "
+         "horizon only in planes %s",
+         yes(small), yes(faint), yes(edge), yes(inside), yes(once), yes(steady), yes(level));
+    return small && faint && sized && edge && inside && once && steady && level;
 }
 
 }  // namespace sampde::radarmap

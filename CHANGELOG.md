@@ -3,6 +3,11 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.90](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.90) - 2026-12-23
+
+- **A helicopter falls silent with its rotor.** When its pilot got out, the rotor ran down and stopped, but the sound stayed in the air for good: the game leaves the sounds of a helicopter nobody flies as they were at that moment. San Andreas and SA-MP have the same fault. They now fade as the rotor slows and end with it.
+- **No artificial horizon in helicopters.** The green half over the radar belongs to planes, as in San Andreas. The bar with the altitude beside the radar stays, for the pilot and for passengers.
+
 ## [0.89](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.89) - 2026-12-23
 
 - **Other players' cars turn with their drivers.** In a turn a car pointed where its driver had pointed a moment ago and seemed to slide sideways. It now goes on turning between two packets, and packets that come early or late no longer make it speed up and slow down. Measured on 47,000 recorded packets: in turns the heading is off by less than half of what it was, the jolts are half as strong.
