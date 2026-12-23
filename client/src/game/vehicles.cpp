@@ -13,6 +13,7 @@
 #include "game/carparts.h"
 #include "game/follow.h"
 #include "game/footing.h"
+#include "game/gangzones.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/objects.h"
@@ -732,6 +733,7 @@ bool gliding(uintptr_t vehicle) { return std::find(g_gliding.begin(), g_gliding.
 void install() {
     car::install();
     radarmap::install();
+    gangzones::install();
     hooks::attach("CAutomobile::PlaceOnRoadProperly", &mem::at<uint8_t>(off::kFnPlaceOnRoad), off::kSigPlaceOnRoad,
                   reinterpret_cast<void*>(&hk_place_on_road), reinterpret_cast<void**>(&o_place_on_road));
 }

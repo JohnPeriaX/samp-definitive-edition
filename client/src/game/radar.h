@@ -23,6 +23,8 @@ struct Player {
 };
 void run(const std::vector<Player>& players, int32_t me, const ped::Vec3& me_at);  // me: our ped's handle, -1 = none
 
+bool goal(ped::Vec3& at);  // where the server's checkpoint is (else its race checkpoint), if it is marked: true
+
 void reset();  // the session is over: everything goes off the radar in the next run()
 
 }  // namespace sampde::radar

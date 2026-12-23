@@ -1001,6 +1001,34 @@ constexpr char kSigRadarInteriorPed[] = "75 33";
 constexpr uintptr_t kFnRadarInInterior = 0x11c56e0;
 constexpr char kSigRadarInInterior[] = "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 20";
 constexpr char kSigRadarSprite[] = "40 57 41 54 41 57 48 81 EC C0 00 00 00";
+constexpr uintptr_t kGameRadar = 0x128;    // of UGameterface: the radar's actor (AGTARadar)
+constexpr uintptr_t kRadarMarks = 0x3e8;   // of the actor: TArray of the round radar's marks, 0x58 bytes each
+constexpr uintptr_t kRadarMarkSize = 0x58;
+constexpr uintptr_t kRadarMarkWeight = 0x4c;    // float: 1 / (distance from the middle in radii)^2, the least one goes
+constexpr uintptr_t kRadarMarkDistance = 0x54;  // float: from the player, in cm; the nearest is drawn last, on top
+constexpr int kRadarMostMarks = 50;
+// CRadar::DrawCoordBlip (0x11c25f0) hands a mark of "short range" over as one that is not to be seen beyond the disc.
+// SA asks that of pictures only: its coloured squares wait at the edge whatever they are (0x586d60), and SA-MP makes
+// every one of its own with 04CE, "short range": and dl, 1 -> and dl, 0, where a square is drawn.
+constexpr uintptr_t kRadarSquareShort = 0x11c2a3a;
+constexpr char kSigRadarSquareShort[] = "80 E2 01 48 8B 88 28 01 00 00";
+constexpr char kRadarSquareShortOwn[] = "\x80\xE2\x00";
+// The gangs' territories: the overlay puts an area of 0x20 bytes (gangzones.h) for each into a TArray of the radar's
+// actor, for the radar (false) and for the map of the menu (true). It does nothing more while the gang wars are off,
+// as they are without the story. The actor makes a mesh of them (procedural, a square each) when the list is not the
+// one of the frame before, and empties the list.
+constexpr uintptr_t kFnTurfOverlay = 0x11c5190;  // void(bool in_menu)
+constexpr char kSigTurfOverlay[] = "48 81 EC 18 01 00 00 84 C9 74 18 48 8B 05";
+constexpr uintptr_t kFnRadarAreas = 0xb82680;  // bool(AGTARadar*)
+constexpr char kSigRadarAreas[] = "40 55 56 41 54 48 8D AC 24 60 FF FF FF 48 81 EC A0 01 00 00 8B 81 08 05 00 00";
+constexpr uintptr_t kFnGrowAreas = 0xada910;  // void(TArray*): room for the count it has, elements of 0x20 bytes
+constexpr char kSigGrowAreas[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 83 79 0C 00 48 8B D9 48 63 79 08 BA 04 00 00 00";
+constexpr uintptr_t kRadarAreas = 0x4f0;         // the TArray
+constexpr uintptr_t kRadarAreaPart = 0x310;      // GangComponent, the mesh
+constexpr uintptr_t kRadarAreaPaint = 0x368;     // GangMI: MI_GangTerritory, ColorMult 1 1 1 0.6
+constexpr uintptr_t kRadarAreaPatterns = 0x370;  // two TArrays of materials for the colour-blind, by gang; [0] = none's
+constexpr uintptr_t kRadarAreaLift = 0x2bc;      // float, 0.0025: how much higher each lies than the one before
+constexpr uintptr_t kRadarPathPart = 0x320;      // PathComponent, the mesh of the route's line
 
 constexpr uintptr_t kAnimGroupsRocket = 0x1251c18;
 constexpr char kSigAnimGroupsRocket[] = "48 85 C0 74 37";  // test rax, rax; je +0x37

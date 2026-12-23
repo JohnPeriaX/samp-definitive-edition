@@ -117,13 +117,13 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | Sync | `████████░░` 11 / 13 |
 | Players | `████████░░` 21 / 25 |
 | Vehicles | `████████░░` 9 / 12 |
-| Objects and the world | `████████░░` 15 / 20 |
+| Objects and the world | `████████░░` 16 / 20 |
 | Camera | `████████░░` 4 / 5 |
 | Interface | `█████████░` 11 / 12 |
 | Server settings | `█████░░░░░` 5 / 10 |
 | Keys and client commands | `███████░░░` 4 / 6 |
 | The game | `███████░░░` 5 / 7 |
-| **All** | **91 / 117** |
+| **All** | **92 / 117** |
 
 <details>
 <summary><b>Connection</b> (6 of 7)</summary>
@@ -207,7 +207,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Objects and the world</b> (15 of 20)</summary>
+<summary><b>Objects and the world</b> (16 of 20)</summary>
 
 - [x] `CreateObject`, `CreatePlayerObject`, `DestroyObject`
 - [x] `MoveObject`, `StopObject`, `SetObjectPos`, `SetObjectRot`
@@ -224,7 +224,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `CreateExplosion`
 - [x] `SetWeather`, `SetWorldTime`, `SetGravity`
 - [x] Building entrances, `DisableInteriorEnterExits`
-- [ ] Gang zones: `GangZoneShowForPlayer`, `GangZoneFlashForPlayer` and the rest (read, not drawn yet)
+- [x] Gang zones: `GangZoneShowForPlayer`, `GangZoneFlashForPlayer` and the rest, on the radar and the map
 - [ ] Menus: `CreateMenu`, `ShowMenuForPlayer`, `OnPlayerSelectedMenuRow`
 - [ ] `EditObject`, `EditPlayerObject`, `SelectObject`, `EditAttachedObject`
 - [ ] `SetObjectNoCameraCol`

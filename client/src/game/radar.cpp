@@ -20,7 +20,7 @@ namespace msg = net::msg;
 
 constexpr int kIcons = 100;           // SetPlayerMapIcon ids
 constexpr size_t kMostMarkers = 90;   // the game has 175 blips for everything; the nearest players get them
-constexpr int kBlipRed = 0;           // the game's own colours below 9, RGBA above
+constexpr uint32_t kCheckpointRed = 0xAA0000FF;  // colour 1005 of samp.dll's radar table (0x100ad570)
 constexpr int kDisplayBlipOnly = 2;   // on the radar and the map, nothing above the head
 constexpr ULONGLONG kFarForgetMs = 10000;
 
@@ -78,20 +78,23 @@ void set_colour(int32_t blip, uint32_t colour) {
     if (blip >= 0) native::Command(0x0165).i(blip).i(static_cast<int32_t>(colour)).run();  // change_blip_colour
 }
 
+// A coloured square, as samp.dll makes each of its own: scale 3, or 2 for the game's own colours (below 1004). Without
+// the scale it is 1, a third of the size here.
+void paint_square(int32_t blip, uint32_t colour) {
+    set_colour(blip, colour);
+    if (blip >= 0) native::Command(0x0168).i(blip).i(colour >= 1004u ? 3 : 2).run();  // change_blip_scale
+}
+
 void make_icon(Icon& i) {
     // As samp.dll's CreateRadarMarkerIcon (0x1009c350): MAPICON_LOCAL 0 (and any other) 04CE, GLOBAL 1 02A8,
     // LOCAL_CHECKPOINT 2 0570, GLOBAL_CHECKPOINT 3 02A7. 0570 and 02A7 are SA's contact points, with the red sphere in
-    // the world: a local icon made with 0570 put a glowing red cylinder at every house. A plain square (type 0) gets
-    // its colour and scale 3, 2 for the game's own colours (below 1004).
+    // the world: a local icon made with 0570 put a glowing red cylinder at every house. Type 0 is a plain square.
     static const uint16_t kOps[4] = {0x04CE, 0x02A8, 0x0570, 0x02A7};
     native::Command c(i.style >= 1 && i.style <= 3 ? kOps[i.style] : 0x04CE);
     c.f(i.pos.x).f(i.pos.y).f(i.pos.z).i(i.type).out();
     c.run();
     i.blip = c.out_int();
-    if (i.type == 0 && i.blip >= 0) {
-        set_colour(i.blip, i.colour);
-        native::Command(0x0168).i(i.blip).i(i.colour >= 1004u ? 3 : 2).run();  // change_blip_scale
-    }
+    if (i.type == 0) paint_square(i.blip, i.colour);
 }
 
 void make_checkpoint(Checkpoint& c, bool race) {
@@ -102,7 +105,7 @@ void make_checkpoint(Checkpoint& c, bool race) {
         c.handle = make.out_int();
     }
     c.blip = coord_blip(c.pos, 0);
-    set_colour(c.blip, kBlipRed);
+    paint_square(c.blip, kCheckpointRed);
 }
 
 void drop_checkpoint(Checkpoint& c) {
@@ -312,15 +315,25 @@ void run(const std::vector<Player>& players, int32_t me, const ped::Vec3& me_at)
                 make.run();
                 m.blip = make.out_int();
                 if (m.blip >= 0) native::Command(0x018B).i(m.blip).i(kDisplayBlipOnly).run();  // change_blip_display
+                set_colour(m.blip, m.colour);
             } else {
                 m.blip = coord_blip({m.x, m.y, m.z}, 0);
+                paint_square(m.blip, m.colour);
             }
-            set_colour(m.blip, m.colour);
         }
         next[w.id] = m;
     }
     for (auto& [id, m] : g_marks) remove_blip(m.blip);  // players without a marker now
     g_marks.swap(next);
+}
+
+bool goal(ped::Vec3& at) {
+    for (const Checkpoint* c : {&g_check, &g_race}) {
+        if (!c->want || c->blip < 0) continue;
+        at = {c->pos.x, c->pos.y, c->pos.z};
+        return true;
+    }
+    return false;
 }
 
 void reset() {

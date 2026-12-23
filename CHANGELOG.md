@@ -3,6 +3,12 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.80](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.80) - 2026-12-23
+
+- **Gang zones.** `GangZoneShowForPlayer`, `GangZoneFlashForPlayer` and the rest are on the radar and on the map of the menu, up to 1024 of them, flashing in SA-MP's beat. This game mixes colours differently from the original, so each zone gets the colour and transparency that come nearest to the look it has in SA-MP.
+- **You see which way the checkpoint lies.** This game took the marks of a server's checkpoint, race checkpoint and of players far away off the radar as soon as they were beyond its edge. In SA-MP they wait at the edge and show the direction, and now they do here too, in SA-MP's colour and size.
+- **The checkpoint's mark never gives way.** The round radar has room for 50 marks and dropped the farthest ones in a crowd, the checkpoint first. It always keeps its place now and lies over the others.
+
 ## [0.79](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.79) - 2026-12-23
 
 - **Sharp text draws.** Every letter of a text draw or a game text is now drawn from the outlines of the game's fonts at exactly the size it has on your screen, up to 4K, instead of being shrunk or stretched from a picture. The edge round it is one smooth line; it used to be eight copies of the letter, ragged round small text and with a double rim round large text. Sizes, places and line breaks are as before.
