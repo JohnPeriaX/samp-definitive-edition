@@ -18,6 +18,7 @@
 #include "game/crowd.h"
 #include "game/enginesound.h"
 #include "game/follow.h"
+#include "game/legs.h"
 #include "game/rotor.h"
 #include "game/memory.h"
 #include "game/native.h"
@@ -27,6 +28,7 @@
 #include "game/skins.h"
 #include "game/vehicles.h"
 #include "hooks.h"
+#include "input.h"
 #include "log.h"
 #include "net/clock.h"
 
@@ -46,6 +48,7 @@ constexpr uint16_t kKeyAim = 0x80;
 constexpr uint16_t kKeyWalk = 0x400;
 constexpr uint8_t kActionDuck = 1;  // SPECIAL_ACTION_DUCK
 // The same in a vehicle.
+constexpr uint16_t kCarAction = 0x1;  // of a bicycle: it hops
 constexpr uint16_t kCarHorn = 0x2;
 constexpr uint16_t kCarFire = 0x4;
 constexpr uint16_t kCarAccelerate = 0x8;
@@ -95,6 +98,7 @@ struct Player {
     poses::Pose pose = poses::Pose::none;
     follow::Gaze gaze;        // `aim` made even, for as long as it aims
     gunvoice::Gun gun;
+    legs::Key sprint;
     alignas(16) uint8_t data[off::kPlayerDataSize] = {};  // its CPlayerPedData, the ped points here
 };
 
@@ -119,6 +123,7 @@ bool g_installed = false;
 LocalInput g_local;
 uint64_t g_local_at = 0;     // when it was read
 uint16_t g_held_back = 0;    // see hold_back
+legs::Key g_sprint[off::kSprintKinds];
 
 // --- the game's functions ---------------------------------------------------------------------
 
@@ -126,6 +131,7 @@ using ControlFn = void(__fastcall*)(uintptr_t ped);
 using WalkFn = int32_t(__fastcall*)(uintptr_t pad, uint8_t slow, int32_t layer);
 using FireFn = int32_t(__fastcall*)(uintptr_t pad, uintptr_t ped, uint8_t flag);
 using SprintFn = uint8_t(__fastcall*)(uintptr_t pad, int32_t layer, uint8_t flag);
+using SprintButtonFn = float(__fastcall*)(uintptr_t ped, int32_t what, uint8_t no_key);
 using PadBoolFn = uint8_t(__fastcall*)(uintptr_t pad);
 using MeleeFn = int32_t(__fastcall*)(uintptr_t pad, uint8_t flag);
 using DuckFn = uint8_t(__fastcall*)(uintptr_t pad, uintptr_t ped);
@@ -141,6 +147,10 @@ FireFn o_fire = nullptr;
 FireFn o_fire_down = nullptr;
 PadAxisFn o_car_fire = nullptr;
 SprintFn o_sprint = nullptr;
+SprintButtonFn o_sprint_button = nullptr;
+ControlFn o_real_move_anim = nullptr;
+ControlFn o_bunny_hop = nullptr;
+PadBoolFn o_pad_hop = nullptr;
 PadBoolFn o_target = nullptr;
 MeleeFn o_melee = nullptr;
 PadBoolFn o_block = nullptr;
@@ -461,6 +471,8 @@ void read_local_input(uintptr_t ped) {
     if (action_held(kActionEnterExit)) g_local.keys |= kKeyEnterExit;
     if (ped::in_vehicle(ped)) {
         read_local_driving(pad);
+        const uintptr_t vehicle = ped::vehicle(ped);
+        if (vehicle && car::kind(vehicle) == car::Kind::Bmx && o_pad_hop && o_pad_hop(pad)) g_local.keys |= kCarAction;
         return;
     }
     auto stick = [pad](WalkFn fn) {
@@ -745,10 +757,98 @@ int32_t __fastcall hk_fire_down(uintptr_t pad, uintptr_t ped, uint8_t flag) {
     return flag && (g_active->walk.pressed & kKeyFire) ? 1 : 0;
 }
 
+bool with_gamepad() {
+    const uint32_t which = at<uint32_t>(off::kInputDevice);
+    const uintptr_t device = which < 2 ? at<uintptr_t>(off::kInputDevices + which * sizeof(uintptr_t)) : 0;
+    using KindFn = int32_t(__fastcall*)(uintptr_t);
+    return device && field<KindFn>(field<uintptr_t>(device, 0), off::kVtDeviceKind)(device) == 1;
+}
+
 uint8_t __fastcall hk_sprint(uintptr_t pad, int32_t layer, uint8_t flag) {
-    if (!g_active) return g_held_back & kKeySprint ? 0 : o_sprint(pad, layer, flag);
-    // On a BMX it is the pedalling.
+    if (!g_active) {
+        // On a bicycle it is the gas, the same button in San Andreas. This game asks for the key one runs with: with a
+        // keyboard that is the handbrake there.
+        if (layer == off::kSprintBicycle && !with_gamepad()) return o_accelerate(pad) > 0 ? 1 : 0;
+        return g_held_back & kKeySprint ? 0 : o_sprint(pad, layer, flag);
+    }
     return ((g_active->walk.keys & kKeySprint) | (g_active->drive.keys & kCarAccelerate)) ? 1 : 0;
+}
+
+// The taps of the sprint key, which this game no longer counts, see legs.h.
+float __fastcall hk_sprint_button(uintptr_t ped, int32_t what, uint8_t no_key) {
+    const uintptr_t data = field<uintptr_t>(ped, off::kPedPlayerData);
+    if (!data || what < 0 || what >= off::kSprintKinds) return o_sprint_button(ped, what, no_key);
+    float& effort = field<float>(data, off::kPlayerDataEffort);
+    const float ticks = at<float>(off::kTimeStep);
+    const double now = static_cast<double>(net::now_us()) / 1000.0;
+    if (g_active && g_active->ped == ped) {
+        Player& p = *g_active;  // no_key: it has no input device here, like a touch screen
+        const bool held = hk_sprint(0, what, 0) != 0;
+        const bool tap = p.sprint.tapped(held, now);
+        effort = legs::next(effort, held, tap, p.sprint.tapping(now), ticks);
+        if (p.on_foot && !p.walk.left_right && !p.walk.up_down) return 0;  // the game's own: standing is no sprint
+        return legs::pace(effort, at<float>(off::kSprintBonus + what * off::kSprintBonusStep));
+    }
+    if (!no_key && ped == ped::local()) {
+        const uintptr_t pad = reinterpret_cast<uintptr_t>(&at<uint8_t>(off::kPads));
+        if (g_sprint[what].tapped(hk_sprint(pad, what, 0) & 1, now) && !field<uint8_t>(data, off::kPlayerDataNoSprint) &&
+            !legs::tap(effort, field<float>(data, off::kPlayerDataSprint), ticks) && what == off::kSprintBicycle) {
+            if (const uintptr_t bicycle = ped::vehicle(ped))
+                field<float>(bicycle, off::kBicyclePedals) = legs::kPedals + legs::kTires;  // tired: one more turn of them
+        }
+    }
+    return o_sprint_button(ped, what, no_key);
+}
+
+uintptr_t playing(uintptr_t ped, int animation) {
+    const uintptr_t actor = field<uintptr_t>(ped, off::kEntityRwObject);
+    const uintptr_t clump = actor ? field<uintptr_t>(actor, off::kActorClump) : 0;
+    int most = 64;
+    for (uintptr_t link = clump ? field<uintptr_t>(clump, 0) : 0; link && most > 0; link = field<uintptr_t>(link, 0), --most) {
+        if (field<int16_t>(link - off::kAnimationLink, off::kAnimationId) == animation) return link - off::kAnimationLink;
+    }
+    return 0;
+}
+
+// The original has the sprint's animation go as fast as the key is worked (0x60B42C), here it goes at one speed.
+void __fastcall hk_real_move_anim(uintptr_t ped) {
+    o_real_move_anim(ped);
+    const uintptr_t data = field<uintptr_t>(ped, off::kPedPlayerData);
+    const float pace = data ? legs::pace(field<float>(data, off::kPlayerDataEffort), at<float>(off::kSprintBonus)) : 0;
+    if (pace <= 1) return;
+    const uintptr_t sprint = playing(ped, off::kAnimSprint);
+    if (sprint && field<float>(sprint, off::kAnimationSpeed) == 1.0f) field<float>(sprint, off::kAnimationSpeed) = pace;
+}
+
+// SA-MP players hop with San Andreas' key for it, whatever this game has it on.
+uint8_t __fastcall hk_pad_hop(uintptr_t pad) {
+    if (g_active) return (g_active->drive.keys & kCarAction) ? 1 : 0;
+    if (o_pad_hop(pad)) return 1;
+    if (field<uint16_t>(pad, off::kPadDisabled) || field<uint8_t>(pad, off::kPadNoHop)) return 0;
+    return (input::extra_keys(true) & kCarAction) ? 1 : 0;
+}
+
+// The hop of another player's bicycle: its rider's movement. The leap itself comes with the packets, and what else the
+// game does with the pads and the pace of its first player is not meant for ours.
+void __fastcall hk_bunny_hop(uintptr_t bicycle) {
+    if (!g_active) {
+        o_bunny_hop(bicycle);
+        return;
+    }
+    const uintptr_t me = ped::local(), mine = me ? field<uintptr_t>(me, off::kPedPlayerData) : 0;
+    const float effort = mine ? field<float>(mine, off::kPlayerDataEffort) : 0;
+    uint8_t& no_hop = at<uint8_t>(off::kPads + off::kPadSize + off::kPadNoHop);
+    const uint8_t old = no_hop;
+    const uint16_t was_off = second_pad_off();
+    no_hop = 1;
+    second_pad_off() = 0;
+    o_bunny_hop(bicycle);
+    second_pad_off() = was_off;
+    no_hop = old;
+    if (mine) field<float>(mine, off::kPlayerDataEffort) = effort;
+    const uintptr_t hop = playing(g_active->ped, off::kAnimHop);
+    if (hop && field<uintptr_t>(hop, off::kAnimationCalls) == reinterpret_cast<uintptr_t>(&at<uint8_t>(off::kFnHopLeaps)))
+        field<int32_t>(hop, off::kAnimationCallsWhen) = 0;
 }
 
 uint8_t __fastcall hk_target(uintptr_t pad) {
@@ -1038,6 +1138,15 @@ bool install() {
     ok &= hook("CPad::WeaponJustDown", off::kFnPadFireDown, off::kSigPadFire, &hk_fire_down, o_fire_down);
     ok &= hook("CPad::GetCarGunFired", off::kFnPadCarFire, off::kSigPadCarFire, &hk_car_fire, o_car_fire);
     ok &= hook("CPad::GetSprint", off::kFnPadSprint, off::kSigPadSprint, &hk_sprint, o_sprint);
+    if (hook("CPlayerPed::ControlButtonSprint", off::kFnSprintButton, off::kSigSprintButton, &hk_sprint_button, o_sprint_button)) {
+        constexpr uint8_t kNone[] = {0x45, 0x31, 0xF6, 0x90}, kNothing[] = {0x0F, 0x1F, 0x40, 0x00};  // xor r14d, r14d; nop
+        hooks::patch("a bicycle's pedals, gamepad", &at<uint8_t>(off::kPedalsByPad), off::kSigPedalsByPad, kNone, sizeof(kNone));
+        hooks::patch("a bicycle's pedals, keyboard", &at<uint8_t>(off::kPedalsByKeys), off::kSigPedalsByKeys, kNothing, sizeof(kNothing));
+        hook("CPlayerPed::SetRealMoveAnim", off::kFnRealMoveAnim, off::kSigRealMoveAnim, &hk_real_move_anim, o_real_move_anim);
+    }
+    if (hooks::check("a bicycle's leap", &at<uint8_t>(off::kFnHopLeaps), off::kSigHopLeaps) &&
+        hook("CPad hop of a bicycle", off::kFnPadHop, off::kSigPadHop, &hk_pad_hop, o_pad_hop))
+        hook("CBmx::ProcessBunnyHop", off::kFnBunnyHop, off::kSigBunnyHop, &hk_bunny_hop, o_bunny_hop);
     ok &= hook("CPad::GetTarget", off::kFnPadTarget, off::kSigPadTarget, &hk_target, o_target);
     ok &= hook("CPad::GetMeleeAttack", off::kFnPadMelee, off::kSigPadMelee, &hk_melee, o_melee);
     ok &= hook("CPad::GetBlock", off::kFnPadBlock, off::kSigPadBlock, &hk_block, o_block);

@@ -3,6 +3,12 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.92](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.92) - 2026-12-24
+
+- **A bicycle is pedalled as in San Andreas.** The game gave a bicycle its extra push for as long as the key was held, and nobody ever tired of it. Holding the key now only pedals along. Tapping it quickly makes the bicycle fast, and that costs breath.
+- **Tapping counts on foot and in the water too.** The sprint is up to 1.3 times as fast as with a held key, as in SA-MP.
+- **Other players' bicycles hop with their riders.** The rider now crouches and jumps up with the bicycle, and stands on the pedals while tapping. Your own hop is told to the server, and Left Ctrl makes a bicycle hop as in San Andreas.
+
 ## [0.91](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.91) - 2026-12-24
 
 - **Other players' shots are heard when their bullets fly.** A gun sounded by its owner's keys while the bullet came in a packet of its own, so the two went apart, as in SA-MP. The bullet now brings its sound, flash and tracer together. A shot that has no bullet, such as a sniper's miss, is still heard.

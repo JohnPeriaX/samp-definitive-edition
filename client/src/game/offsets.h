@@ -138,6 +138,8 @@ constexpr uintptr_t kPlayerDataSize = 0xe0;
 constexpr uintptr_t kPlayerInfoState = 0x110;    // uint8: 0 = playing, 1 / 2 = wasted / busted
 constexpr uintptr_t kPaysForDeath = 0x5030d96;   // uint8: being wasted costs the player money and its weapons
 constexpr uintptr_t kPlayerDataSprint = 0x24;    // float: sprint energy
+constexpr uintptr_t kPlayerDataEffort = 0x28;    // float: how hard the sprint key is worked, see legs.h
+constexpr uintptr_t kPlayerDataNoSprint = 0xa0;  // bool
 constexpr uintptr_t kPlayerDataFired = 0x38;     // float: how long it has been firing; its bullets scatter the more
 constexpr uintptr_t kPlayerDataFlags = 0x48;     // uint32
 constexpr uint32_t kPlayerAimsFreely = 0x8;      //   by the camera, at nobody in particular
@@ -287,8 +289,11 @@ constexpr uintptr_t kAnimationLink = 0x8;
 constexpr uintptr_t kAnimationGroup = 0x1a;      // int16
 constexpr uintptr_t kAnimationBlend = 0x30;      // float, 0..1
 constexpr uintptr_t kAnimationBlendDelta = 0x34;  // float per second
+constexpr uintptr_t kAnimationSpeed = 0x3c;      // float
 constexpr uintptr_t kAnimationId = 0x44;         // int16
 constexpr uintptr_t kAnimationFlags = 0x46;      // uint16: 4 goes when it has faded out, 0x10 lies over the others
+constexpr uintptr_t kAnimationCallsWhen = 0x48;  // int32: 0 never, 1 at its end, 2 when it goes
+constexpr uintptr_t kAnimationCalls = 0x50;      // void(association, void* argument), the argument behind it
 constexpr int kAnimationOfNoGroup = -1;          // group and number of one that a script ordered by its name
 constexpr uintptr_t kAnimationGroups = 0x572a450;  // CAnimBlendAssocGroup*
 constexpr uintptr_t kAnimationGroupSize = 0x20;
@@ -948,6 +953,31 @@ constexpr uintptr_t kFnPadCarFire = 0x1158ee0;      // int16 CPad::GetCarGunFire
 constexpr char kSigPadCarFire[] = "40 53 48 83 EC 20 66 83 79 30 00 48 8B D9 74 08 33 C0 48 83 C4 20";
 constexpr uintptr_t kFnPadSprint = 0x115a610;       // bool CPad::GetSprint(this, int, bool)
 constexpr char kSigPadSprint[] = "48 89 6C 24 10 48 89 74 24 18 48 89 7C 24";
+// float CPlayerPed::ControlButtonSprint(ped, int what, bool no_key): see legs::pace. On a bicycle the key is the gas.
+constexpr uintptr_t kFnSprintButton = 0x1258170;
+constexpr char kSigSprintButton[] = "48 8B C4 48 89 58 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 50 48 8B 99 F0 05";
+constexpr int kSprintBicycle = 1, kSprintKinds = 4;  // 0 on foot, 2 and 3 in the water and under it
+constexpr uintptr_t kSprintBonus = 0x503218c;        // float for each: how much faster twice the effort makes
+constexpr uintptr_t kSprintBonusStep = 0x20;
+// void CPlayerPed::SetRealMoveAnim(ped)
+constexpr uintptr_t kFnRealMoveAnim = 0x1250100;
+constexpr char kSigRealMoveAnim[] = "40 57 48 81 EC 10 01 00 00 8B 81 E0 07 00 00 48 8B F9 85 C0 75 0E";
+constexpr int kAnimSprint = 2;
+// CBmx::ProcessControl takes a key that is held for a sprint: of a gamepad (movzx r14d, al), of the keyboard (cmovne).
+constexpr uintptr_t kPedalsByPad = 0x13a5488;
+constexpr char kSigPedalsByPad[] = "44 0F B6 F0 EB 2E 8B 8D E0 07 00 00 85 C9";
+constexpr uintptr_t kPedalsByKeys = 0x13a54b8;
+constexpr char kSigPedalsByKeys[] = "44 0F 45 F3 48 8B 87 A8 06 00 00 48 8B 48 20";
+constexpr uintptr_t kBicyclePedals = 0xbac;          // float: from 5 on they give an extra push
+// The hop of a bicycle: void CBmx::ProcessBunnyHop(bmx), which asks bool CPad::(pad) whether the key is held.
+constexpr uintptr_t kFnBunnyHop = 0x13a6870;
+constexpr char kSigBunnyHop[] = "48 89 5C 24 20 55 57 41 56 48 83 EC 30 33 ED 48 8B F9 48 8B 89 A8 06 00 00";
+constexpr uintptr_t kFnPadHop = 0x115a3c0;
+constexpr char kSigPadHop[] = "66 83 79 30 00 75 43 80 B9 62 01 00 00 00 75 3A";
+constexpr uintptr_t kPadNoHop = 0x162;               // bool
+constexpr uintptr_t kFnHopLeaps = 0x13a6c10;         // the end of its animation: void(association, bmx)
+constexpr char kSigHopLeaps[] = "48 83 EC 58 0F 57 E4 4C 8B CA 0F 2F A2 A8 0A 00 00";
+constexpr int kAnimHop = 208;
 constexpr uintptr_t kFnPadTarget = 0x115c500;       // bool CPad::GetTarget(this)
 constexpr char kSigPadTarget[] = "48 89 74 24 18 41 56 48 83 EC 20 66 83 79";
 constexpr uintptr_t kFnPadMelee = 0x1159950;        // int8 CPad::GetMeleeAttack(this, bool): 0, 1 or 2 (aimed)
