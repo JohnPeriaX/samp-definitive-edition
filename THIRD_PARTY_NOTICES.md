@@ -36,6 +36,10 @@ They belong to their owners and are not covered by this project's license.
 GTA San Andreas: The Definitive Edition is a game by Rockstar Games and Take-Two Interactive. No game files are in
 this repository or in its releases; the client works with the player's own copy of the game.
 
+"Grand Theft Auto", "San Andreas" and the logo of the game are trademarks of Take-Two Interactive. The header of the
+README shows that logo, with this project's own plate "SA-MP" under it, to say which game the client is for; it is not
+covered by this project's license. The screenshots in `docs/screens/` are of the game with this client in it.
+
 ## FreeType
 
 Portions of this software are copyright (c) 2024 The FreeType Project (www.freetype.org). All rights reserved.

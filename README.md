@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.svg" alt="SA-MP: Definitive Edition" width="560">
+  <img src="docs/banner.jpg" alt="GTA San Andreas: The Definitive Edition, SA-MP" width="100%">
 </p>
 
 <p align="center">
@@ -39,15 +39,15 @@ The client is one file, `version.dll`, next to the game; the game itself is not 
 game with its story.
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=RdYp5cEgyu8"><img src="docs/screens/sunset.jpg" alt="SA-MP DE on a server at sunset: watch the video" width="100%"></a>
+  <a href="https://www.youtube.com/watch?v=RdYp5cEgyu8"><img src="docs/screens/city.jpg" alt="A car in Commerce, Los Santos, on a server: watch the video" width="100%"></a>
   <br><a href="https://www.youtube.com/watch?v=RdYp5cEgyu8"><b>▶ Watch it on YouTube</b></a> · channel <a href="https://www.youtube.com/@null-code">null code</a>
 </p>
 
 <p align="center">
-  <img src="docs/screens/players.jpg" alt="Players with their name tags in a police station" width="49%">
-  <img src="docs/screens/stats.jpg" alt="A server's dialog" width="49%">
-  <img src="docs/screens/street.jpg" alt="On foot in Los Santos" width="49%">
-  <img src="docs/screens/pershing.jpg" alt="Pershing Square" width="49%">
+  <img src="docs/screens/hall.jpg" alt="A city hall a server has built from objects" width="49%">
+  <img src="docs/screens/quarry.jpg" alt="Players aiming at each other in the quarry" width="49%">
+  <img src="docs/screens/dialog.jpg" alt="A server's dialog" width="49%">
+  <img src="docs/screens/faces.jpg" alt="Two players with things a server has attached to them" width="49%">
 </p>
 
 > [!NOTE]
@@ -442,4 +442,6 @@ Code and logos of others keep their licenses: see [THIRD_PARTY_NOTICES.md](THIRD
 ## Disclaimer
 
 A fan project. Not affiliated with or endorsed by Rockstar Games, Take-Two Interactive, the SA-MP team or open.mp.
+"Grand Theft Auto", "San Andreas" and the logo of the game belong to Take-Two Interactive; they are shown to say which
+game this client is for, and are not under this project's license.
 You need your own copy of the game from Steam; no game files are in this repository or in its releases.

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.svg" alt="SA-MP: Definitive Edition" width="560">
+  <img src="docs/banner.jpg" alt="GTA San Andreas: The Definitive Edition, SA-MP" width="100%">
 </p>
 
 <p align="center">
@@ -34,15 +34,15 @@
 это обычная игра с сюжетом.
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=RdYp5cEgyu8"><img src="docs/screens/sunset.jpg" alt="SA-MP DE на сервере на закате: смотреть видео" width="100%"></a>
+  <a href="https://www.youtube.com/watch?v=RdYp5cEgyu8"><img src="docs/screens/city.jpg" alt="Машина в Коммерсе, Лос-Сантос, на сервере: смотреть видео" width="100%"></a>
   <br><a href="https://www.youtube.com/watch?v=RdYp5cEgyu8"><b>▶ Смотреть видео на YouTube</b></a> · канал <a href="https://www.youtube.com/@null-code">null code</a>
 </p>
 
 <p align="center">
-  <img src="docs/screens/players.jpg" alt="Игроки с никами над головой в полицейском участке" width="49%">
-  <img src="docs/screens/stats.jpg" alt="Диалог сервера" width="49%">
-  <img src="docs/screens/street.jpg" alt="Пешком по Лос-Сантосу" width="49%">
-  <img src="docs/screens/pershing.jpg" alt="Першинг-сквер" width="49%">
+  <img src="docs/screens/hall.jpg" alt="Мэрия, которую сервер собрал из объектов" width="49%">
+  <img src="docs/screens/quarry.jpg" alt="Игроки целятся друг в друга в карьере" width="49%">
+  <img src="docs/screens/dialog.jpg" alt="Диалог сервера" width="49%">
+  <img src="docs/screens/faces.jpg" alt="Два игрока с вещами, которые на них надел сервер" width="49%">
 </p>
 
 > [!NOTE]
@@ -167,4 +167,6 @@
 ## Отказ от ответственности
 
 Фанатский проект. Не связан с Rockstar Games, Take-Two Interactive, командой SA-MP и open.mp и не одобрен ими.
+«Grand Theft Auto», «San Andreas» и логотип игры принадлежат Take-Two Interactive; они показаны, чтобы было видно, для
+какой игры этот клиент, и лицензия проекта на них не распространяется.
 Нужна своя копия игры из Steam; в репозитории и релизах нет файлов игры.
