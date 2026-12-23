@@ -17,4 +17,20 @@ struct Interior {
 };
 Interior interior();  // the one the map is shown for
 
+// Behind the curtain: what the view needs is loaded before all else, for longer in each frame, and the far parts of the
+// town are there at once. They dissolve into view for one to four seconds otherwise, after every change of place.
+void hurry(bool on);
+
+// The last time the map was streamed.
+struct Round {
+    unsigned number = 0;
+    int32_t area = 0;    // the interior it was for
+    float at[3] = {};    // the view, metres
+    int coming = 0;      // parts near the view still on their way; counted in haste only
+    bool room = true;    // the game's room round the view is there, or the light of a server's; looked at in haste only
+};
+const Round& last_round();
+
+void on_jump(void (*fn)());  // called before the first frame that shows the map from a place far from the last one
+
 }  // namespace sampde::worldmap

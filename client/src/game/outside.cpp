@@ -290,6 +290,12 @@ void __fastcall hk_hidden(uintptr_t controller, const float* at, Set* out) {
 
 }  // namespace
 
+void each_part(uintptr_t map, const std::function<void(uintptr_t part)>& fn) {
+    walk(map, [&fn](What what, uintptr_t at) {
+        if (what == What::kPart) fn(at);
+    });
+}
+
 void install() {
     if (!hooks::check("a view's hidden parts", &mem::at<uint8_t>(off::kFnHideInView), off::kSigHideInView)) return;
     hooks::attach("APlayerController::BuildHiddenComponentList", &mem::at<uint8_t>(off::kFnHiddenParts), off::kSigHiddenParts,

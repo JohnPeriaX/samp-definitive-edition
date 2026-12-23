@@ -20,6 +20,7 @@
 #include "debuglog.h"
 #include "game/acting.h"
 #include "game/actors.h"
+#include "game/arrival.h"
 #include "game/bridge.h"
 #include "game/bones.h"
 #include "game/buildings.h"
@@ -799,6 +800,7 @@ void apply(const net::GameEvent& e) {
     using K = net::GameEvent::Kind;
     // Commands queued behind a spawn run after it, so they may come before it finished.
     const bool in_world = g_spawn != SpawnState::None;
+    arrival::on_event(e, in_world);
     if (orders::on_event(e) || camera::on_event(e)) return;
     switch (e.kind) {
     case K::Chat:
@@ -995,6 +997,7 @@ void apply(const net::GameEvent& e) {
         gangzones::reset();
         walkstyle::reset();
         entrances::reset();
+        arrival::reset();
         break;
     case K::Closed:
         SLOG("online: the server closed the connection, its world stays");
@@ -1243,6 +1246,7 @@ void script_tick() {
             tell_of_vehicles();
         }
     }
+    { perf::Scope t(Part::Arrival); arrival::update(); }
 }
 
 // The class selection asks, the server answers with events.

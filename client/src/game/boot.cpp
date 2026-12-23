@@ -13,6 +13,7 @@
 
 #include "audio.h"
 #include "config.h"
+#include "game/arrival.h"
 #include "game/bridge.h"
 #include "game/crowd.h"
 #include "game/damage.h"
@@ -456,6 +457,7 @@ void install(HMODULE exe, HMODULE self) {
     limits::install();
     shapes::install();
     worldmap::install();
+    arrival::install();
     singleplayer::remove();
     remote::install();
     pillion::install();

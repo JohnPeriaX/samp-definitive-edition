@@ -50,6 +50,13 @@ ID3D11Device* device();
 void set_hud_visible(bool visible);
 bool hud_visible();
 
+// Of the card the game draws with, in megabytes: what Windows lets the game have there, and what it uses. 0, 0: not
+// known, or a card without memory of its own. Any thread.
+struct VideoMemory {
+    int budget = 0, used = 0;
+};
+VideoMemory video_memory();
+
 // Glyph rasterizer flags (ImGuiFreeTypeBuilderFlags); call before the first frame.
 void set_font_flags(unsigned flags);
 

@@ -4,7 +4,7 @@
 // worst in milliseconds, with the frame rate the player saw. Any thread; cheap.
 namespace sampde::perf {
 
-enum class Part { Vehicles, Players, Objects, Actors, Worn, Buildings, Pickups, Entrances, Walks, Camera, Orders, Local,
+enum class Part { Vehicles, Players, Objects, Actors, Worn, Buildings, Pickups, Entrances, Walks, Camera, Orders, Local, Arrival,
                   Overlay, Frame, Count };
 
 void add(Part part, double ms);

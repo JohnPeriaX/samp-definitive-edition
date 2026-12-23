@@ -443,6 +443,29 @@ constexpr uintptr_t kQuarterStreaming = 0x198;  // ULevelStreaming*
 constexpr uintptr_t kQuarterParts = 0xb0;       // TArray of kMapPartSize each
 constexpr uintptr_t kMapPartSize = 0x110;
 constexpr uintptr_t kPartStreaming = 0x108;     // ULevelStreaming*
+// A part's box and the smaller ones in it: 6 floats each, least and greatest, centimetres in Unreal's axes, and a valid
+// byte. Then what the game wants of it: asked for, and there to be seen.
+constexpr uintptr_t kPartBox = 0x58;            // FBox
+constexpr uintptr_t kPartBoxes = 0x78;          // TArray<FBox>
+constexpr uintptr_t kBoxSize = 0x1c;
+constexpr uintptr_t kPartAsked = 0xe0, kPartThere = 0xe1;  // uint8
+// The haste the game's map gets when a part the player is about to see is missing: AWorldSettings::bHighPriorityLoading,
+// and for as long s.PriorityAsyncLoadingExtraTime and s.PriorityLevelStreamingActorsUpdateExtraTime, milliseconds of a
+// frame. And gta.worldcomp.fadespeed: the copies of the town dissolve in and out for one to four seconds, times this.
+constexpr uintptr_t kSettingsHaste = 0x22e;     // uint8
+constexpr uint8_t kHasteBit = 0x10;
+constexpr uintptr_t kHasteLoadMs = 0x5042270, kHasteActorsMs = 0x504226c;  // float
+constexpr uintptr_t kFadeSpeed = 0x5025170;     // float, 1
+// IStreamingManager's one object, in it the manager of the textures: its virtual functions, and a TArray of what it
+// streams (see streamer.cpp). The console variables r.Streaming.PoolSize, .HiddenPrimitiveScale (IConsoleVariable*) and
+// what the engine reads of .PoolSize, .MaxTempMemoryAllowed, .FramesForFullUpdate (int32[2]*).
+constexpr uintptr_t kStreamingManager = 0x57ce0d0;
+constexpr uintptr_t kTextureManager = 0x30;
+constexpr uintptr_t kStreamedTextures = 0x10;
+constexpr uintptr_t kVtPauseTextures = 0xe8;
+constexpr uintptr_t kVtVariableSet = 0x80;
+constexpr uintptr_t kStreamingPool = 0x57065a8, kStreamingHiddenScale = 0x5706650;
+constexpr uintptr_t kStreamingPoolRef = 0x57065b0, kStreamingTemporaryRef = 0x57065e0, kStreamingFramesRef = 0x57067a8;
 // Copies of whole parts of the town for the view from afar, their street lights and their marks on the roads: pointers to
 // components, 0 while they are not there.
 constexpr uintptr_t kSectionCopies[] = {0x50, 0x78};

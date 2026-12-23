@@ -36,6 +36,7 @@ struct Standing {
     uintptr_t object;  // CObject*
 };
 void standing(std::vector<Standing>& out);  // those in the world that neither move nor hang on something
+void hurry(bool on);  // nobody sees the frames: more of them are made and dressed in each
 // One of them there is not made yet or not ready to be seen, but will be.
 bool waiting_near(const ped::Vec3& p, float radius);
 

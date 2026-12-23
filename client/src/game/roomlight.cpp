@@ -143,12 +143,15 @@ Vec3 end_of(int ray, const Vec3& p) {
     return {p.x + kFar * std::cos(rise) * std::cos(turn), p.y + kFar * std::cos(rise) * std::sin(turn), p.z + kFar * std::sin(rise)};
 }
 
-void show(uintptr_t map, const char* level_name, bool on) {
+uintptr_t streaming(uintptr_t map, const char* level_name) {
     ue::Name name;
-    if (!g_known || !map || !ue::make_name(level_name, name)) return;
+    if (!g_known || !map || !ue::make_name(level_name, name)) return 0;
     const uint64_t packed = static_cast<uint32_t>(name.index) | static_cast<uint64_t>(static_cast<uint32_t>(name.number)) << 32;
-    const uintptr_t level = mem::fn<uintptr_t(__fastcall*)(uintptr_t, uint64_t)>(off::kFnStreamingLevel)(
-        field<uintptr_t>(map, off::kWorldMapSettings), packed);
+    return mem::fn<uintptr_t(__fastcall*)(uintptr_t, uint64_t)>(off::kFnStreamingLevel)(field<uintptr_t>(map, off::kWorldMapSettings), packed);
+}
+
+void show(uintptr_t map, const char* level_name, bool on) {
+    const uintptr_t level = streaming(map, level_name);
     if (level) mem::fn<void(__fastcall*)(uintptr_t, bool)>(off::kFnShowLevel)(level, on);
 }
 
@@ -165,6 +168,12 @@ void open(uintptr_t map, bool on) {
 void install() {
     g_known = hooks::check("GetStreamingLevel", &mem::at<uint8_t>(off::kFnStreamingLevel), off::kSigStreamingLevel) &&
               hooks::check("SetShouldBeVisible", &mem::at<uint8_t>(off::kFnShowLevel), off::kSigShowLevel);
+}
+
+bool there(uintptr_t map) {
+    if (g_room.open || !ue::ready()) return true;
+    const uintptr_t light = streaming(map, "InteriorLighting"), level = light ? field<uintptr_t>(light, off::kStreamingLevel) : 0;
+    return !light || (level && (field<uint8_t>(level, off::kLevelFlags) & off::kLevelVisible));
 }
 
 void shown(uintptr_t level) {

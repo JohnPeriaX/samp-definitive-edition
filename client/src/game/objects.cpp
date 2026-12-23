@@ -40,6 +40,9 @@ constexpr long long kBusyMs = 3;            // and no more after this much time 
 constexpr float kNearCamera = 150.0f;
 constexpr int kDressedInHaste = 64;
 constexpr long long kHasteMs = 12;
+// And behind the curtain faster still.
+constexpr int kMadeUnseen = 250, kDressedUnseen = 250, kTriedUnseen = 400;
+constexpr long long kUnseenMs = 25;
 constexpr ULONGLONG kUnseenAtMostMs = 3000;  // then it is seen as it is, if it is of a model of this game's
 constexpr float kFrames = 50.0f;           // the game counts speeds per 1/50 s
 
@@ -77,6 +80,7 @@ std::unordered_map<int32_t, int> g_by_handle;  // the server's id by the game's 
 DWORD g_thread = 0;                            // the game's
 std::vector<int32_t> g_dropped;  // the game's objects to delete in the next update
 bool g_reset = false;
+bool g_hurry = false;
 PlayerHandle g_player_handle = nullptr;
 
 uintptr_t object_of(int32_t handle) {
@@ -434,7 +438,7 @@ void update(bool) {
             forget_handle(o);
         }
         if (o.handle < 0) {
-            if (made >= kMadePerFrame || (made && busy(kBusyMs))) continue;
+            if (made >= (g_hurry ? kMadeUnseen : kMadePerFrame) || (made && busy(g_hurry ? kUnseenMs : kBusyMs))) continue;
             o.own = sampmodels::is_one(o.model);
             if (o.own) {
                 const sampmodels::State state = sampmodels::prepare(o.model, o.distance);
@@ -512,8 +516,8 @@ void update(bool) {
     std::sort(undressed.begin(), undressed.end(), [](const Undressed& a, const Undressed& b) { return a.away < b.away; });
     int dressed = 0, tried = 0;
     for (const Undressed& u : undressed) {
-        if (dressed >= (haste ? kDressedInHaste : kDressedPerFrame) || tried >= kTriedPerFrame) break;
-        if (tried++ && busy(haste ? kHasteMs : kBusyMs)) break;
+        if (dressed >= (g_hurry ? kDressedUnseen : haste ? kDressedInHaste : kDressedPerFrame) || tried >= (g_hurry ? kTriedUnseen : kTriedPerFrame)) break;
+        if (tried++ && busy(g_hurry ? 2 * kUnseenMs : haste ? kHasteMs : kBusyMs)) break;
         dress(u.id, g_objects[u.id], u.object, u.actor, dressed);
     }
     tell_haste(haste, dressed, now);
@@ -525,6 +529,8 @@ bool place(int id, Place& out) {
     out.position = it->second.pos;
     return true;
 }
+
+void hurry(bool on) { g_hurry = on; }
 
 int made() {
     int n = 0;

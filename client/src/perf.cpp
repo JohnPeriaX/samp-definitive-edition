@@ -12,7 +12,7 @@ namespace {
 
 constexpr int kParts = static_cast<int>(Part::Count);
 constexpr const char* kNames[kParts] = {"vehicles", "players", "objects", "actors", "worn", "buildings", "pickups",
-                                        "entrances", "walks", "camera", "orders", "local", "overlay", "frame"};
+                                        "entrances", "walks", "camera", "orders", "local", "arrival", "overlay", "frame"};
 constexpr double kEverySeconds = 10;
 
 // In microseconds, summed and the worst, since the last report.

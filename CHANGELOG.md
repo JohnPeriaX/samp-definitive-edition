@@ -3,6 +3,13 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.88](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.88) - 2026-12-23
+
+- **No more flicker when the place changes.** Going into an interior, out of it, a teleport, a spawn: the old picture goes dark smoothly, the new place is loaded behind it and comes out of the dark whole, with its map, the server's objects, their materials and sharp textures. The town no longer dissolves into view in grains for seconds. A change that takes no time shows no dark at all, and the chat, the dialogs and the server's text draws stay on the screen.
+- **Faster too.** While nothing is seen, the client gives the loading far more of each frame, and the game's own habit of holding up the textures while it loads the map is off.
+- **Joining a server.** The loading screen stays until the place the server puts you at is ready, then it fades.
+- **Sharper walls and roads.** The game keeps 1000 MB for textures on every card, a town fills them, and what is left stays blurred. On a card with more free memory it now gets up to 4000 MB.
+
 ## [0.87](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.87) - 2026-12-23
 
 - **Players are solid again.** You could walk straight through anybody who stood in your way. Now they stop you as in SA-MP. Only when others hold you in from every side, and you have pushed in vain for more than half a second, can you squeeze out between them, slowly, and never through somebody. Players who appear in the same place let go of each other.

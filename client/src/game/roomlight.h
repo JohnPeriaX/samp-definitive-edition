@@ -10,6 +10,7 @@
 namespace sampde::roomlight {
 
 void install();
+bool there(uintptr_t map);    // the light of a server's interior is to be seen, or this one has the sky
 void shown(uintptr_t level);  // a level (ULevel*) of the map that is to be seen from now on
 // Every frame. visit: the player's stay in a server's interior, another number each time, 0 = in none; lit: it is in a
 // room of the game's that has light of its own; map: the object that streams the game's map.

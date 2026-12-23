@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -15,6 +16,7 @@
 #include "game/outside.h"
 #include "game/roomlight.h"
 #include "game/roomsky.h"
+#include "game/streamer.h"
 #include "hooks.h"
 #include "log.h"
 
@@ -106,6 +108,20 @@ struct {
     uintptr_t map = 0;
 } g_visits;
 
+constexpr float kNearView = 15000.0f;       // centimetres: what stands this near is waited for
+constexpr float kHasteLoad = 30.0f, kHasteActors = 20.0f;  // milliseconds more of a frame; nobody sees it
+constexpr float kFadeAtOnce = 1000.0f;
+constexpr ULONGLONG kSettleMs = 3000;       // after the haste what is far away still comes, and does not dissolve either
+
+struct {
+    bool on = false;
+    float load = 0, actors = 0, fade = 0;  // the game's own
+    ULONGLONG settles = 0;                 // the fades are the game's again from then on
+} g_haste;
+Round g_round;
+void (*g_on_jump)() = nullptr;
+bool g_jumping = false;
+
 float apart(const float* a, const float* b) {
     const float d[3] = {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
     return std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -129,6 +145,53 @@ bool half_way(const float* at, int32_t area) {
     return false;
 }
 
+struct List {  // TArray
+    uintptr_t data;
+    int32_t count, room;
+};
+
+bool box_near(const float* box, const float* at) {
+    float sum = 0;
+    for (int k = 0; k < 3; ++k) {
+        const float d = std::max({box[k] - at[k], at[k] - box[3 + k], 0.0f});
+        sum += d * d;
+    }
+    return sum < kNearView * kNearView;
+}
+
+bool part_near(uintptr_t part, const float* at) {
+    if (!box_near(&field<float>(part, off::kPartBox), at)) return false;
+    const List boxes = field<List>(part, off::kPartBoxes);
+    if (boxes.count <= 0 || !boxes.data) return true;
+    for (int32_t i = 0; i < boxes.count; ++i)
+        if (box_near(reinterpret_cast<const float*>(boxes.data + static_cast<uintptr_t>(i) * off::kBoxSize), at)) return true;
+    return false;
+}
+
+// Parts of the map the game has asked for that are not to be seen yet: near the view, or all.
+int coming(uintptr_t map, const float* at) {
+    int n = 0;
+    outside::each_part(map, [&](uintptr_t part) {
+        n += field<uint8_t>(part, off::kPartAsked) && !field<uint8_t>(part, off::kPartThere) && (!at || part_near(part, at));
+    });
+    return n;
+}
+
+bool visible(uintptr_t level) { return level && (field<uint8_t>(level, off::kLevelFlags) & off::kLevelVisible); }
+
+// After the game's turn: it sets its own haste there, and holds the textures up for it.
+void haste(uintptr_t map) {
+    if (g_haste.on) {
+        if (const uintptr_t settings = field<uintptr_t>(map, off::kWorldMapSettings)) field<uint8_t>(settings, off::kSettingsHaste) |= off::kHasteBit;
+        mem::at<float>(off::kHasteLoadMs) = kHasteLoad;
+        mem::at<float>(off::kHasteActorsMs) = kHasteActors;
+        streamer::go_on();
+    } else if (g_haste.settles && (GetTickCount64() >= g_haste.settles || !coming(map, nullptr))) {
+        g_haste.settles = 0;
+        mem::at<float>(off::kFadeSpeed) = g_haste.fade;
+    }
+}
+
 void __fastcall hk_stream(uintptr_t map, float seconds, const float* at, uint8_t block) {
     static bool inside = false;  // it calls itself, through its start
     if (inside) {
@@ -139,7 +202,14 @@ void __fastcall hk_stream(uintptr_t map, float seconds, const float* at, uint8_t
     widen(table);
     const int32_t area = mem::at<int32_t>(off::kCurrentArea);
     const bool ours = online::in_session() && field<uint8_t>(map, off::kWorldMapReady) != 0;
-    if (ours && seconds > 0 && half_way(at, area)) return;
+    if (ours && seconds > 0) {
+        if (g_last.known && !g_jumping && apart(at, g_last.at) > kFarOff) {
+            g_jumping = true;
+            if (g_on_jump) g_on_jump();
+        }
+        if (half_way(at, area)) return;
+    }
+    g_jumping = false;
 
     Rooms before{};
     static std::vector<Room> rooms;
@@ -171,6 +241,19 @@ void __fastcall hk_stream(uintptr_t map, float seconds, const float* at, uint8_t
         if (before.count) memcpy(before.data, rooms.data(), static_cast<size_t>(before.count) * sizeof(Room));
         table.data[area] = before;
     }
+    haste(map);
+    ++g_round.number;
+    g_round.area = area;
+    for (int k = 0; k < 3; ++k) g_round.at[k] = (k == 1 ? -at[k] : at[k]) / 100;
+    g_round.coming = g_haste.on && !inside_one ? coming(map, at) : 0;
+    if (!g_haste.on || !inside_one) {
+        g_round.room = true;
+    } else if (games) {
+        const uintptr_t level = games->loaded && games->level ? field<uintptr_t>(games->level, off::kStreamingLevel) : 0;
+        g_round.room = visible(level);
+    } else {
+        g_round.room = roomlight::there(map);
+    }
     if (own && (!g_visits.now || area != g_last.area || apart(at, g_last.at) > kFarOff)) ++g_visits.count;
     g_visits.now = own;
     g_visits.map = map;
@@ -187,8 +270,6 @@ using UpdateFn = void(__fastcall*)(uintptr_t world);
 AddFn o_add = nullptr;
 UpdateFn o_update = nullptr;
 std::vector<uintptr_t> g_shown;  // levels to be seen from the next frame on
-
-bool visible(uintptr_t level) { return level && (field<uint8_t>(level, off::kLevelFlags) & off::kLevelVisible); }
 
 void __fastcall hk_add(uintptr_t world, uintptr_t level, const void* transform, uint8_t limited) {
     const bool before = visible(level);
@@ -218,6 +299,27 @@ Interior interior() {
     if (!g_last.known || area <= 0 || area != g_last.area) return {};
     return {g_visits.map, area, area == kInteriorWithSea};
 }
+
+void hurry(bool on) {
+    if (g_haste.on == on) return;
+    g_haste.on = on;
+    float &load = mem::at<float>(off::kHasteLoadMs), &actors = mem::at<float>(off::kHasteActorsMs), &fade = mem::at<float>(off::kFadeSpeed);
+    if (on) {
+        g_haste.load = load;
+        g_haste.actors = actors;
+        if (!g_haste.settles) g_haste.fade = fade;
+        g_haste.settles = 0;
+        fade = kFadeAtOnce;
+    } else {
+        load = g_haste.load;
+        actors = g_haste.actors;
+        g_haste.settles = GetTickCount64() + kSettleMs;
+    }
+}
+
+const Round& last_round() { return g_round; }
+
+void on_jump(void (*fn)()) { g_on_jump = fn; }
 
 void install() {
     roomlight::install();

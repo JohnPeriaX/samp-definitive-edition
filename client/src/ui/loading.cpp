@@ -13,6 +13,8 @@
 #include "config.h"
 #include "log.h"
 #include "ui/assets.h"
+#include "ui/curtain.h"
+#include "ui/dialog.h"
 #include "ui/theme.h"
 
 namespace sampde::loading {
@@ -30,6 +32,7 @@ constexpr double kBootTimeout = 60.0;  // then get out of the way: the game may 
 constexpr double kWorldTimeout = 90.0;
 constexpr double kNetTimeout = 12.0;   // a silent server: the rest of the waiting is done in the world
 constexpr double kSettleTime = 0.5;    // after the join, for the camera and the first dialogs of the server
+constexpr double kPlaceTime = 4.0;     // and at most this for the place it puts the player at, see game/arrival.h
 constexpr double kFadeTime = 0.6;
 
 // The loading pictures of the Definitive Edition, 2048 x 1024, shown at 16 : 9. Their characters stand on the right.
@@ -251,7 +254,8 @@ int follow(const overlay::Frame& f, int stage) {
         advance(kFadeOut);
     } else if (stage == kConnect || stage == kJoin) {
         if (g_joined && g_joined_at == 0) g_joined_at = f.time;
-        const bool in = g_joined_at != 0 && f.time - g_joined_at >= kSettleTime;
+        const double joined = g_joined_at != 0 ? f.time - g_joined_at : 0;
+        const bool in = joined >= kSettleTime && (!curtain::closed() || dialog::is_open() || joined >= kPlaceTime);
         if (in || f.time - g_started[kConnect - kEngine] >= kNetTimeout) {
             SLOG("loading: %s, %.1f s in total", in ? "on the server" : "the server does not answer yet, into the world",
                  f.time - g_started[0]);

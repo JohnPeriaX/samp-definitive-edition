@@ -6,7 +6,7 @@
 #include "ui/screenshot.h"
 
 #include <d3d11.h>
-#include <dxgi.h>
+#include <dxgi1_4.h>
 #include <imgui.h>
 #include <imgui_impl_dx11.h>
 #include <imgui_freetype.h>
@@ -27,6 +27,7 @@
 #include "ui/assets.h"
 #include "ui/chat.h"
 #include "ui/classselect.h"
+#include "ui/curtain.h"
 #include "ui/dialog.h"
 #include "ui/palette.h"
 #include "ui/labels.h"
@@ -294,6 +295,31 @@ bool picture_visible(ID3D11Texture2D* back, const D3D11_TEXTURE2D_DESC& desc) {
     return lit * 10 >= static_cast<int>(kCols * kRows);  // a tenth of the screen
 }
 
+std::atomic<int> g_budget{0}, g_used{0};
+
+void look_at_card(double now) {
+    static double next = 0;
+    static IDXGIAdapter3* adapter = nullptr;
+    static bool looked = false;
+    if (now < next) return;
+    next = now + 2.0;
+    if (!looked) {
+        looked = true;
+        IDXGIDevice* device = nullptr;
+        IDXGIAdapter* one = nullptr;
+        DXGI_ADAPTER_DESC desc = {};
+        if (SUCCEEDED(g_device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&device))) && SUCCEEDED(device->GetAdapter(&one)) &&
+            SUCCEEDED(one->GetDesc(&desc)) && desc.DedicatedVideoMemory >> 30)
+            one->QueryInterface(__uuidof(IDXGIAdapter3), reinterpret_cast<void**>(&adapter));
+        release(one);
+        release(device);
+    }
+    DXGI_QUERY_VIDEO_MEMORY_INFO info = {};
+    if (!adapter || FAILED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info))) return;
+    g_used = static_cast<int>(info.CurrentUsage >> 20);
+    g_budget = static_cast<int>(info.Budget >> 20);
+}
+
 bool render(IDXGISwapChain* chain) {
     if (!g_device && !init_renderer(chain)) return false;
     debuglog::count(debuglog::Counter::Draw);
@@ -321,6 +347,9 @@ bool render(IDXGISwapChain* chain) {
         g_sampled_at = now;
         g_game_visible = picture_visible(back, desc);
     }
+    look_at_card(now);
+    if (g_hud_visible) curtain::keep(g_device, g_context, back, desc, now);
+    else curtain::forget();
 
     // The archives are open by the first frame. Should they not be, the fonts come a little later.
     const bool fonts_late = g_font_tries < 10 && g_font_height && now - g_fonts_read_at >= 1.0 && read_fonts(now);
@@ -348,6 +377,7 @@ bool render(IDXGISwapChain* chain) {
     f.game_visible = g_game_visible;
     if (g_hud_visible) {
         labels::draw(f);
+        curtain::draw(f);
         textdraws::draw(f);
         classselect::draw(f);
         chat::draw(f);
@@ -477,6 +507,8 @@ ID3D11Device* device() { return g_device; }
 void set_hud_visible(bool visible) { g_hud_visible = visible; }
 
 bool hud_visible() { return g_hud_visible; }
+
+VideoMemory video_memory() { return {g_budget, g_used}; }
 
 void set_font_flags(unsigned flags) { g_font_flags = flags; }
 

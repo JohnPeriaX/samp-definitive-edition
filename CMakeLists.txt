@@ -95,6 +95,8 @@ add_library(samp_client SHARED
   client/src/game/car.cpp
   client/src/game/commands.cpp
   client/src/game/crowd.cpp
+  client/src/game/arrival.cpp
+  client/src/game/streamer.cpp
   client/src/game/footing.cpp
   client/src/game/acting.cpp
   client/src/game/pillion.cpp
@@ -181,6 +183,7 @@ add_library(samp_client SHARED
   client/src/ui/text.cpp
   client/src/ui/theme.cpp
   client/src/ui/loading.cpp
+  client/src/ui/curtain.cpp
   client/src/ui/pointer.cpp
   client/src/ui/overlay.cpp
   client/src/ui/menu.cpp
