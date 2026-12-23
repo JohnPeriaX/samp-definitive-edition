@@ -101,12 +101,6 @@ public:
         uint64_t too_old = 0;       // sequenced messages older than the newest one: thrown away
         uint32_t ack_min_ms = 0, ack_max_ms = 0;  // how long the acks took since the last take_stats()
         size_t unacked = 0;         // our reliable messages without an ack yet
-        // As RakNet's statistics, for F5.
-        uint64_t acks_out = 0;      // message numbers we acked
-        uint64_t acks_in = 0;       // acks of the server for our messages
-        uint64_t acks_in_twice = 0; // of them, for a message acked before
-        uint64_t bytes_resent = 0;  // the data of the messages sent again
-        size_t acks_waiting = 0;    // acks not sent yet
         size_t queued = 0;          // messages not sent yet
     };
     Stats take_stats();

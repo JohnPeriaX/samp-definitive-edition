@@ -272,6 +272,8 @@ constexpr uintptr_t kAnimationGroup = 0x1a;      // int16
 constexpr uintptr_t kAnimationBlend = 0x30;      // float, 0..1
 constexpr uintptr_t kAnimationBlendDelta = 0x34;  // float per second
 constexpr uintptr_t kAnimationId = 0x44;         // int16
+constexpr uintptr_t kAnimationFlags = 0x46;      // uint16: 4 goes when it has faded out, 0x10 lies over the others
+constexpr int kAnimationOfNoGroup = -1;          // group and number of one that a script ordered by its name
 constexpr uintptr_t kAnimationGroups = 0x572a450;  // CAnimBlendAssocGroup*
 constexpr uintptr_t kAnimationGroupSize = 0x20;
 constexpr uintptr_t kGroupAnimations = 0x8;      // its CAnimBlendStaticAssociations
@@ -424,6 +426,7 @@ constexpr char kSigAddToWorld[] = "48 89 5C 24 20 55 56 41 54 41 55 41 57 48 81 
 constexpr uintptr_t kLevelFlags = 0x20c;  // uint8
 constexpr uint8_t kLevelVisible = 0x20;
 constexpr uintptr_t kLevelActors = 0x98;  // TArray<AActor*>
+constexpr uintptr_t kFogOfActor = 0x2a8;  // UExponentialHeightFogComponent* of an AGTAHeightFog
 constexpr uintptr_t kStreamingLevel = 0x128;  // ULevelStreaming: its ULevel, 0 while it is not loaded
 // The parts of the world in the object that streams it: each has quarters, a quarter one map for the view from afar and
 // some for the view from near.
@@ -569,6 +572,9 @@ constexpr Unwanted kUnwanted[] = {
     // void(ped, int next): the gamepad's aim jumps to a ped and stays on it. samp.dll 0.3.7-R1 empties both functions of
     // it (0x60DC50, 0x60E530): everybody aims himself.
     {"CPlayerPed::FindWeaponLockOnTarget", 0x1253e50, "89 54 24 10 55 53 56 57 41 54 41 56 41 57 48 8D 6C 24 F0 48 81 EC 10 01"},
+    // void(ped): this game's own idea. A quarter of a second after the aim button went down it takes the nearest ped on
+    // the screen (with fists, clubs and all that does not shoot straight), and the player and the camera turn to it.
+    {"the target of the mouse", 0x1253b40, "40 53 57 48 81 EC A8 00 00 00 48 0F BE 81 10 0A 00 00 48 8B F9 48 8D 14 80"},
 };
 
 // CPopulation::Update makes the passers-by, but first it looks after what is there: parts that came off vehicles go

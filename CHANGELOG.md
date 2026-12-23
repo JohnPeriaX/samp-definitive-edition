@@ -3,6 +3,14 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.78](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.78) - 2026-12-23
+
+- **Aiming is yours alone.** A moment after the right mouse button went down with fists, a club or a bat in hand, this game picked the nearest person on the screen by itself and turned the player and the camera to them. SA-MP does nothing like that, and neither does this any more.
+- **Back in the saddle after an animation.** Who was given an animation that stays in its last picture while getting on a motorbike or into a car rode along lying down until getting off. It fades away now, for you and for everybody you see.
+- **Animations in vehicles.** `ApplyAnimation` works for people in vehicles too, and `ClearAnimations` there does what it does in SA-MP: it ends the animation, or takes the player out of the vehicle when there was none.
+- **No haze in rooms.** This game fills 136 of its rooms with a fog the original does not have; in a large casino one could not see to the other end. It is gone while you play on a server.
+- **F5 can be read at a glance.** Ping, losses and FPS in large figures with a word on how good that is and a curve of the last minute, and below them what they consist of, in plain words.
+
 ## [0.77](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.77) - 2026-12-23
 
 - **No more feet in the floor of a server's interior.** In rooms that a server builds among the houses of the town, the game still drew its simplified copy of that quarter, the one for the view from afar, and in one bar a roof of it lay 28 cm above the real floor. In such rooms these copies are not drawn any more.

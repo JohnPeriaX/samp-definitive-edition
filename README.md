@@ -132,7 +132,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Server password; wrong password, banned, full and lost connection messages
 - [x] Reconnects like SA-MP when the connection is lost
 - [x] RCON: `/rcon login`, `/rcon <command>`
-- [x] Network statistics (F5)
+- [x] Network statistics (F5): ping, losses and FPS with the curve of the last minute
 - [x] Debug log of the network and the game (`samp-de.debug.log`)
 - [ ] Server browser (favourites, internet list): for now the server is set in `samp-de.ini`
 

@@ -21,6 +21,7 @@ struct Act {
         std::string file, name;
         net::animations::How how;
         uint64_t since = 0;  // when it was wanted; 0: nothing waits
+        bool ordered = false;  // by the server: those are played in vehicles too
     };
 
     int32_t ped = -1;     // the ped all this is about: another one starts anew

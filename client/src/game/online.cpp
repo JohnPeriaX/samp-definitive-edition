@@ -480,7 +480,10 @@ void update_panels() {
     std::vector<int> picked;
     scoreboard::take_clicks(picked);
     for (int id : picked) g_session->send_click_player(id, 0);
-    if (netstats::visible()) {
+    // F5 shows the last minute, so the network is looked at all the time; what is around only while it is open.
+    static ULONGLONG looked_at = 0;
+    if (netstats::visible() || now - looked_at >= 1000) {
+        looked_at = now;
         const net::NetSummary s = g_session->net_summary();
         static netstats::Figures n;
         n.online = s.online;
@@ -491,39 +494,20 @@ void update_panels() {
         n.lost = s.lost;
         n.sent = s.sent;
         n.resent = s.resent;
-        n.bytes_in = s.bytes_in;
-        n.bytes_out = s.bytes_out;
-        n.bytes_resent = s.bytes_resent;
-        n.acks_in = s.acks_in;
-        n.acks_in_twice = s.acks_in_twice;
-        n.acks_out = s.acks_out;
         n.queued = s.queued;
-        n.acks_waiting = s.acks_waiting;
-        n.unacked = s.unacked;
-        // The game's counts, as SA-MP's F5 has them, twice a second.
         static ULONGLONG counted_at = 0;
-        const ULONGLONG tick = GetTickCount64();
-        if (tick - counted_at >= 500) {
-            counted_at = tick;
-            vehicles::counts(n.vehicles, n.vehicle_models);
-            n.models_loaded = 0;
-            for (int model = 400; model < 612; ++model) n.models_loaded += native::model_loaded(model) ? 1 : 0;
+        if (netstats::visible() && now - counted_at >= 500) {
+            counted_at = now;
+            int models = 0;
+            vehicles::counts(n.vehicles, models);
             n.objects = objects::made();
-            const auto used = [](uintptr_t rva) {
-                const pool::Pool* p = mem::at<pool::Pool*>(rva);
-                return p ? p->size - pool::free_slots(p) : 0;
-            };
-            n.ped_slots = used(off::kPedPool);
-            n.object_slots = used(off::kObjectPool);
-            n.free_models = 0;
-            const uintptr_t* infos = &mem::at<uintptr_t>(off::kModelInfos);
-            for (int model = 0; model < 20000; ++model) n.free_models += infos[model] ? 0 : 1;
+            const pool::Pool* peds = mem::at<pool::Pool*>(off::kPedPool);
+            n.people = peds ? std::max(0, peds->size - pool::free_slots(peds) - 1) : 0;  // without the player
             n.shot_comp = shots::shot_comp_mode(g_info.lag_comp);
             const uintptr_t me = ped::local();
-            n.in_car = me && ped::in_vehicle(me);
-            n.send_rate = n.in_car ? g_info.car_rate : g_info.foot_rate;
+            n.send_rate = me && ped::in_vehicle(me) ? g_info.car_rate : g_info.foot_rate;
         }
-        netstats::publish(n);
+        netstats::publish(n, now);
     }
 }
 

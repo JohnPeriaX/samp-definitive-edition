@@ -306,12 +306,14 @@ void order(Act& a, const msg::ActorAnimation& m) {
     how.time = static_cast<int>(m.time);
     a.animations.ordered();
     want(a, m.file.c_str(), m.name.c_str(), how);
+    a.next.ordered = true;
 }
 
 void stop(Act& a, remote::Player* p) {
     a.next.since = 0;
     const uintptr_t ped = p ? remote::ped(p) : 0;
-    if (ped && !ped::vehicle(ped)) native::Command(0x0687).i(ped::handle_of(ped)).run();  // clear_char_tasks
+    if (ped && (!ped::vehicle(ped) || ped::task_running(ped, off::kTaskNamedAnimation)))
+        native::Command(0x0687).i(ped::handle_of(ped)).run();  // clear_char_tasks
 }
 
 void on_foot(int player, Act& a, remote::Player* p, const net::FootSync& s, uint64_t time_us) {
@@ -331,7 +333,10 @@ void in_vehicle(int player, Act& a, remote::Player* p, bool cuffed) {
     }
     if (a.stream >= 0) stop_stream(a.stream);
     a.piss = a.jetpack = a.hands_up = false;  // sitting down has ended them
-    a.next.since = 0;
+    if (!a.next.since) return;
+    if (a.next.ordered && _stricmp(a.next.name.c_str(), "CAR_SIT") == 0) stop(a, p);  // see orders::animate()
+    if (a.next.ordered) play_what_waits(a, ped::handle_of(remote::ped(p)), GetTickCount64());
+    else a.next.since = 0;
 }
 
 void gone(int player, Act& a) {

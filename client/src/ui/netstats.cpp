@@ -8,24 +8,28 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
-#include <cstdio>
 #include <mutex>
 #include <string>
-#include <vector>
 
+#include "ui/chat.h"
+#include "ui/figures.h"
 #include "ui/overlay.h"
-#include "ui/text.h"
 #include "ui/theme.h"
 
 namespace sampde::netstats {
 namespace {
 
+constexpr int kLossSeconds = 10;  // the loss is of this time: of a whole session it says nothing about now
+
 std::atomic<bool> g_visible{false};
 std::atomic<bool> g_held{false};  // F5 is down
-std::mutex g_mutex;
-Figures g_figures;
+std::mutex g_mutex;               // guards the next four
+Figures g_figures, g_a_second_ago;
+uint64_t g_added_at = 0;
+Minute<Traffic> g_traffic;
 
 // The PC the game runs on and how much of it the game takes, looked at once a second while F5 is open.
 struct Machine {
@@ -123,6 +127,129 @@ void look_at_machine(Machine& m) {
     }
 }
 
+// The frames of the game, counted all the time.
+struct Pace {
+    float fps = 0, slowest = 0;  // of one second; the longest frame in ms
+};
+Minute<Pace> g_pace;
+
+void count_frame(double now) {
+    static double last = 0, second = 0;
+    static int frames = 0;
+    static float slowest = 0;
+    if (last > 0) {
+        ++frames;
+        slowest = std::max(slowest, static_cast<float>((now - last) * 1000));
+    } else {
+        second = now;
+    }
+    last = now;
+    if (now - second < 1) return;
+    g_pace.add({static_cast<float>(frames / (now - second)), slowest});
+    second = now;
+    frames = 0;
+    slowest = 0;
+}
+
+float slowest_of(int seconds) {
+    float most = 0;
+    for (int i = std::max(0, g_pace.count() - seconds); i < g_pace.count(); ++i) most = std::max(most, g_pace.at(i).slowest);
+    return most;
+}
+
+// --- drawing --------------------------------------------------------------------------------------
+
+constexpr uint32_t kGround = 0x111214;  // of the window, see theme::panel()
+constexpr float kTile = 0.05f;          // white over it
+
+ImU32 colour_of(Grade grade) {
+    return grade == Grade::kGood ? theme::solid(0x0AAC23) : theme::solid(grade == Grade::kFair ? 0xFBB315 : 0xDC3C3D);
+}
+
+struct Pen {
+    const overlay::Frame& f;
+    float s, size, alpha;
+
+    ImU32 tint(ImU32 colour, float part = 1) const { return theme::fade(colour, alpha * part); }
+    void left(float x, float y, const std::string& t, ImU32 colour) const {
+        f.draw->AddText(f.font.text, size, ImVec2(std::round(x), theme::top_of(f.font.text, size, y)), tint(colour), t.c_str());
+    }
+    float width(const std::string& t) const { return theme::width(f.font.text, size, t); }
+    void right(float x, float y, const std::string& t, ImU32 colour) const { left(x - width(t), y, t, colour); }
+};
+
+// The last minute, the newest second at the right edge. most: the value at the upper edge, 0 is at the lower one.
+template <typename Value>
+void plot(const Pen& pen, const ImVec2& a, const ImVec2& b, int count, float most, bool columns, Value&& value) {
+    ImDrawList* list = pen.f.draw;
+    const float s = pen.s, step = (b.x - a.x) / (Minute<Pace>::kMost - 1), hair = std::max(1.0f, std::round(s));
+    list->AddRectFilled(ImVec2(a.x, b.y), ImVec2(b.x, b.y + hair), pen.tint(theme::kWhite, 0.16f));
+    std::array<ImVec2, Minute<Pace>::kMost> points;
+    for (int i = 0; i < count; ++i)
+        points[static_cast<size_t>(i)] = ImVec2(b.x - step * static_cast<float>(count - 1 - i),
+                                                b.y - (b.y - a.y) * std::clamp(value(i) / most, 0.0f, 1.0f));
+    const ImU32 ink = theme::accent_light();
+    if (columns) {
+        for (int i = 0; i < count; ++i) {
+            const ImVec2& p = points[static_cast<size_t>(i)];
+            if (p.y < b.y) list->AddRectFilled(ImVec2(p.x - s, p.y), ImVec2(p.x + s, b.y), pen.tint(ink), s);
+        }
+        return;
+    }
+    if (count < 2) return;
+    const ImDrawListFlags flags = list->Flags;
+    list->Flags &= ~ImDrawListFlags_AntiAliasedFill;  // else every second's edge shows in the wash
+    for (size_t i = 1; i < static_cast<size_t>(count); ++i) {
+        const ImVec2 strip[] = {points[i - 1], points[i], ImVec2(points[i].x, b.y), ImVec2(points[i - 1].x, b.y)};
+        list->AddConvexPolyFilled(strip, 4, pen.tint(ink, 0.12f));
+    }
+    list->Flags = flags;
+    list->AddPolyline(points.data(), count, pen.tint(ink), 0, 2 * s);
+    const ImVec2& now = points[static_cast<size_t>(count - 1)];
+    list->AddCircleFilled(now, 6 * s, pen.tint(theme::solid(theme::mix(kGround, 0xFFFFFF, kTile))), 20);
+    list->AddCircleFilled(now, 4 * s, pen.tint(ink), 20);
+}
+
+struct Tile {
+    const char* label;
+    std::string value;
+    const char* unit;
+    Verdict verdict;
+    std::string range;  // of the last minute
+};
+
+constexpr float kTileHeight = 160;
+
+// Its frame and words. Gives back where the plot goes.
+std::pair<ImVec2, ImVec2> draw_tile(const Pen& pen, const ImVec2& at, float w, const Tile& t) {
+    const overlay::Frame& f = pen.f;
+    const float s = pen.s, in = std::round(14 * s), x0 = at.x + in, x1 = at.x + w - in;
+    f.draw->AddRectFilled(at, ImVec2(at.x + w, at.y + std::round(kTileHeight * s)), pen.tint(theme::kWhite, kTile), 8 * s);
+    const float label_y = at.y + 24 * s;
+    pen.left(x0, label_y, t.label, theme::kGrey);
+    const float dot = 5 * s, word = pen.width(t.verdict.word);
+    pen.right(x1, label_y, t.verdict.word, theme::kWhite);
+    f.draw->AddCircleFilled(ImVec2(x1 - word - 12 * s, label_y), dot, pen.tint(colour_of(t.verdict.grade)), 20);
+
+    ImFont* big = f.font.figure;
+    const float top = theme::top_of(big, big->FontSize, at.y + 63 * s);
+    f.draw->AddText(big, big->FontSize, ImVec2(x0, top), pen.tint(theme::kWhite), t.value.c_str());
+    const float base = top + big->Ascent;
+    f.draw->AddText(f.font.text, pen.size, ImVec2(std::round(x0 + theme::width(big, big->FontSize, t.value) + 7 * s), std::round(base - f.font.text->Ascent)),
+                    pen.tint(theme::kGrey), t.unit);
+
+    const float foot_y = at.y + 143 * s;
+    pen.left(x0, foot_y, "за минуту", theme::kGrey);
+    pen.right(x1, foot_y, t.range, theme::kGrey);
+    return {ImVec2(x0, at.y + std::round(90 * s)), ImVec2(x1 - 6 * s, at.y + std::round(126 * s))};
+}
+
+std::string range_of(int count, float least, float most) {
+    if (!count) return "-";
+    const std::string low = number(least), high = number(most);
+    return low == high ? low : low + "\xE2\x80\x93" + high;
+}
+
 }  // namespace
 
 void toggle() { g_visible = !g_visible; }
@@ -134,23 +261,33 @@ void hold(bool down) {
 
 bool visible() { return g_visible || g_held; }
 
-void publish(const Figures& figures) {
+void publish(const Figures& figures, uint64_t now) {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_figures = figures;
+    if (!figures.online || figures.received < g_a_second_ago.received) {  // another connection
+        g_traffic.clear();
+        g_a_second_ago = figures;
+        g_added_at = now;
+        return;
+    }
+    if (now - g_added_at < 1000) return;
+    const Figures& was = g_a_second_ago;
+    const auto more = [](uint64_t a, uint64_t b) { return static_cast<uint32_t>(a > b ? a - b : 0); };
+    g_traffic.add({figures.ping, more(figures.received, was.received), more(figures.lost, was.lost), more(figures.sent, was.sent),
+                   more(figures.resent, was.resent)});
+    g_a_second_ago = figures;
+    g_added_at = now;
 }
 
 void draw(const overlay::Frame& f) {
-    static float frames = 0, time = 0, fps = 0, slowest = 0, worst = 0, machine_age = 1;
-    frames += 1;
-    time += f.dt;
-    slowest = std::max(slowest, f.dt);
-    if (time >= 0.5f) {
-        fps = frames / time;
-        worst = slowest * 1000;
-        frames = time = slowest = 0;
-    }
+    static float machine_age = 1, shown = 0;
+    count_frame(f.time);
     if (g_held && !(GetAsyncKeyState(VK_F5) & 0x8000)) hold(false);  // let go while the game did not hear it
-    if (!visible()) return;
+    if (!visible() || chat::typing()) {
+        shown = 0;
+        return;
+    }
+    shown = std::min(1.0f, shown + f.dt / 0.12f);
     machine_age += f.dt;
     if (machine_age >= 1.0f) {
         machine_age = 0;
@@ -158,68 +295,93 @@ void draw(const overlay::Frame& f) {
     }
     const Machine& m = g_machine;
     Figures n;
+    Minute<Traffic> traffic;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         n = g_figures;
+        traffic = g_traffic;
     }
 
-    // SA-MP's CNetStats::Draw: its lines in its order, then RakNet's StatisticsToString (level 4).
-    std::vector<text::Rich> lines;
-    char t[192];
-    const auto add = [&](uint32_t rgb, const char* format, auto... values) {
-        snprintf(t, sizeof(t), format, values...);
-        lines.push_back({{rgb, t}});
+    const float s = f.ui, hair = std::max(1.0f, std::round(s)), pad = std::round(18 * s), gap = std::round(12 * s);
+    const float row = std::round(28 * s), w = std::round(std::min(780 * s, f.width - 24 * s));
+    const Pen pen{f, s, f.font.text->FontSize, theme::ease(shown)};
+    const std::string dash = "-";
+    const auto of = [](const std::string& part, const std::string& all) { return part + " из " + all; };
+
+    const std::pair<const char*, std::string> left[] = {
+        {"Приём", n.online ? number(n.in_kb, 1) + " КБ/с" : dash},
+        {"Отправка", n.online ? number(n.out_kb, 1) + " КБ/с" : dash},
+        {"Не дошло от сервера", n.online ? of(number(static_cast<double>(n.lost)), number(static_cast<double>(n.received + n.lost))) : dash},
+        {"Послано повторно", n.online ? of(number(static_cast<double>(n.resent)), number(static_cast<double>(n.sent))) : dash},
+        {"Ждёт отправки", n.online ? number(static_cast<double>(n.queued)) : dash},
+        {"Синхронизация", n.online ? "раз в " + number(n.send_rate) + " мс" : dash},
+        {"Лагокомпенсация", !n.online ? dash : n.shot_comp == 0 ? "есть" : n.shot_comp == 1 ? "по месту" : "нет"},
     };
-    constexpr uint32_t kTitle = 0x8888EE, kLine = 0xFFFFFF, kOurs = 0xC8C8C8;
-    const auto u = [](uint64_t v) { return static_cast<unsigned long long>(v); };
-    add(kTitle, "Client Network Stats");
-    add(kLine, "Download Rate: %.2f KB/s", n.in_kb);
-    add(kLine, "Upload Rate: %.2f KB/s", n.out_kb);
-    add(kLine, "Vehicles: %d", n.vehicles);
-    add(kLine, "Vehicle Models: %d", n.vehicle_models);
-    add(kLine, "Vehicle Models Loaded: %d", n.models_loaded);
-    add(kLine, "RWObjects: %d", n.objects);
-    add(kLine, "PedSlotsUsed: %d", n.ped_slots);
-    add(kLine, "ObjectSlotsUsed: %d", n.object_slots);
-    add(kLine, "ShotCompMode: %u", n.shot_comp);
-    add(kLine, "FreeIDEs: %d", n.free_models);
-    add(kLine, n.in_car ? "InCar Send Rate: %u" : "OnFoot Send Rate: %u", n.send_rate);
-    // This game streams into video memory: what it uses of it, what Windows gives it, and the PC's memory.
-    add(kLine, "Streaming Mem: %.0fMB Total: %.0fMB System: %.0fMB", std::max(m.vram_mb, 0.0), m.vram_budget_mb,
-        m.ram_gb * 1024.0);
-    add(kLine, "Process Mem: %.0fKB Working Set: %.0fKB", std::max(m.game_mb, 0.0) * 1024.0,
-        std::max(m.working_set_mb, 0.0) * 1024.0);
-    add(kLine, "Messages in Send buffer: %llu", u(n.queued));
-    add(kLine, "Messages sent: %llu", u(n.sent));
-    add(kLine, "Bytes sent: %llu", u(n.bytes_out));
-    add(kLine, "Acks sent: %llu", u(n.acks_out));
-    add(kLine, "Acks in send buffer: %llu", u(n.acks_waiting));
-    add(kLine, "Messages waiting for ack: %llu", u(n.unacked));
-    add(kLine, "Messages resent: %llu", u(n.resent));
-    add(kLine, "Bytes resent: %llu", u(n.bytes_resent));
-    add(kLine, "Packetloss: %.1f%%", n.bytes_out ? 100.0 * static_cast<double>(n.bytes_resent) / static_cast<double>(n.bytes_out) : 0.0);
-    add(kLine, "Messages received: %llu", u(n.received));
-    add(kLine, "Bytes received: %llu", u(n.bytes_in));
-    add(kLine, "Acks received: %llu", u(n.acks_in));
-    add(kLine, "Duplicate acks received: %llu", u(n.acks_in_twice));
-    // Ours, after SA-MP's.
-    lines.push_back({});
-    if (n.online) add(kOurs, "Ping: %u ms, messages of the server lost: %llu", n.ping, u(n.lost));
-    add(kOurs, "FPS: %.0f, slowest frame %.0f ms", fps, worst);
-    add(kOurs, "GPU: %s", m.gpu.c_str());
-    if (m.threads > 0) add(kOurs, "CPU: %s (%d threads)", m.cpu.c_str(), m.threads);
-    if (m.game_cpu >= 0 && m.all_cpu >= 0) add(kOurs, "CPU load: game %.0f%%, all %.0f%%", m.game_cpu, m.all_cpu);
-    if (m.ram_gb > 0) add(kOurs, "RAM: %.1f of %.1f GB", m.ram_used_gb, m.ram_gb);
+    const std::pair<const char*, std::string> right[] = {
+        {"Машин рядом", number(n.vehicles)},
+        {"Людей рядом", number(n.people)},
+        {"Объектов", number(n.objects)},
+        {"Самый долгий кадр", number(slowest_of(Minute<Pace>::kMost)) + " мс"},
+        {"Видеопамять", m.vram_mb < 0 ? dash : of(number(m.vram_mb / 1024, 1), number(m.vram_budget_mb / 1024, 1) + " ГБ")},
+        {"Память", m.ram_gb <= 0 ? dash : of(number(m.ram_used_gb, 1), number(m.ram_gb, 1) + " ГБ")},
+        {"Процессор", m.game_cpu < 0 || m.all_cpu < 0 ? dash : "игра " + number(m.game_cpu) + " %, всего " + number(m.all_cpu) + " %"},
+    };
+    constexpr int kRows = static_cast<int>(std::size(left));
+    static_assert(std::size(left) == std::size(right));
 
-    // As SA-MP draws them: plain lines over the game where the chat is, with the chat's letters.
-    ImFont* font = f.font.chat;
-    const float s = f.ui, size = font->FontSize, step = std::round(size * 1.12f);
-    const float left = std::round(12 * s), edge = std::max(1.0f, std::round(s));
-    float y = std::round(10 * s);
-    for (const text::Rich& line : lines) {
-        if (!line.empty()) text::draw(f.draw, font, size, ImVec2(left, y), line, {edge, 1.0f});
-        y += line.empty() ? std::round(step * 0.5f) : step;
+    const float tile_h = std::round(kTileHeight * s), rows_h = row * kRows, foot_h = std::round(40 * s);
+    const ImVec2 a(std::round(12 * s), std::round(10 * s)), b(a.x + w, a.y + pad + tile_h + std::round(12 * s) + rows_h + std::round(10 * s) + foot_h);
+    theme::panel(f.draw, a, b, 10 * s, s, pen.alpha);
+
+    // How it is now, and how it was in the last minute.
+    const float tile_w = std::floor((w - 2 * pad - 2 * gap) / 3);
+    const auto tile_at = [&](int i) { return ImVec2(a.x + pad + (tile_w + gap) * static_cast<float>(i), a.y + pad); };
+    float least = 0, most = 0, count = 0;
+    for (int i = 0; i < traffic.count(); ++i) {
+        const Traffic& t = traffic.at(i);
+        const float ping = static_cast<float>(t.ping);
+        least = i ? std::min(least, ping) : ping;
+        most = std::max(most, ping);
+        count += static_cast<float>(t.lost + t.resent);
     }
+    const Verdict nobody = {Grade::kPoor, "нет связи"};
+    const float percent = loss(traffic, kLossSeconds);
+    auto area = draw_tile(pen, tile_at(0), tile_w, {"Пинг", n.online ? number(n.ping) : dash, n.online ? "мс" : "",
+                                                    n.online ? ping_is(n.ping) : nobody, range_of(traffic.count(), least, most)});
+    plot(pen, area.first, area.second, traffic.count(), std::max(100.0f, most * 1.1f), false,
+         [&](int i) { return static_cast<float>(traffic.at(i).ping); });
+    area = draw_tile(pen, tile_at(1), tile_w, {"Потери", n.online ? number(percent > 0 ? std::max(percent, 0.1f) : 0, percent > 0 && percent < 10 ? 1 : 0) : dash, n.online ? "%" : "",
+                                               n.online ? loss_is(percent) : nobody, "пакетов: " + number(count)});
+    plot(pen, area.first, area.second, traffic.count(), 5, true,
+         [&](int i) { return static_cast<float>(traffic.at(i).lost + traffic.at(i).resent); });
+    for (int i = 0; i < g_pace.count(); ++i) {
+        least = i ? std::min(least, g_pace.at(i).fps) : g_pace.at(i).fps;
+        most = i ? std::max(most, g_pace.at(i).fps) : g_pace.at(i).fps;
+    }
+    const float fps = g_pace.count() ? g_pace.at(g_pace.count() - 1).fps : 0;
+    area = draw_tile(pen, tile_at(2), tile_w, {"FPS", number(fps), "", fps_is(fps, slowest_of(5)), range_of(g_pace.count(), least, most)});
+    plot(pen, area.first, area.second, g_pace.count(), std::max(60.0f, most * 1.1f), false, [](int i) { return g_pace.at(i).fps; });
+
+    const float rows_y = a.y + pad + tile_h + std::round(12 * s), between = std::round(40 * s), in = std::round(14 * s);
+    const float column = std::floor((w - 2 * pad - 2 * in - between) / 2);
+    const auto rows = [&](float x, const auto& all) {
+        for (int i = 0; i < kRows; ++i) {
+            const float y = rows_y + row * (static_cast<float>(i) + 0.5f);
+            pen.left(x, y, all[i].first, theme::kGrey);
+            pen.right(x + column, y, all[i].second, theme::kWhite);
+        }
+    };
+    rows(a.x + pad + in, left);
+    rows(a.x + pad + in + column + between, right);
+
+    // The PC, for those who look at a picture of this.
+    const float line = b.y - foot_h;
+    f.draw->AddRectFilled(ImVec2(a.x + hair, line), ImVec2(b.x - hair, line + hair), pen.tint(theme::kWhite, 0.09f));
+    std::string pc = short_name(m.gpu) + ", " + short_name(m.cpu);
+    if (m.threads > 0) pc += ", потоков: " + number(m.threads);
+    f.draw->PushClipRect(ImVec2(a.x + pad, line), ImVec2(b.x - pad, b.y), true);
+    pen.left(a.x + pad + in, line + foot_h / 2, pc, theme::kGrey);
+    f.draw->PopClipRect();
 }
 
 }  // namespace sampde::netstats

@@ -422,15 +422,7 @@ struct NetFigures {
         summary.lost = s.lost_in;
         summary.sent = s.messages_out;
         summary.resent = s.resent;
-        summary.bytes_in = s.bytes_in;
-        summary.bytes_out = s.bytes_out;
-        summary.bytes_resent = s.bytes_resent;
-        summary.acks_in = s.acks_in;
-        summary.acks_in_twice = s.acks_in_twice;
-        summary.acks_out = s.acks_out;
         summary.queued = s.queued;
-        summary.acks_waiting = s.acks_waiting;
-        summary.unacked = s.unacked;
         if (!debuglog::enabled()) {
             last = s;
             std::fill(std::begin(in), std::end(in), 0u);

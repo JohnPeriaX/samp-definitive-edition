@@ -176,6 +176,8 @@ void load_fonts(UINT height, double now) {
     g_fonts.list = add(g_arial.data, static_cast<float>(config().chat_font_size) * zoom(step) * 20.0f / 18.0f, all, g_font_flags);
     g_fonts.text = add(g_segoe, 20.0f * zoom(step), all, g_font_flags);
     g_fonts.title = add(g_segoe, 23.0f * zoom(step), all, g_font_flags);
+    static const ImWchar figures[] = {0x0020, 0x0020, 0x002C, 0x0039, 0x0048, 0x0048, 0x00A0, 0x00A0, 0};  // and "H" to centre them by
+    g_fonts.figure = add(g_segoe, 42.0f * zoom(step), figures, kShapes);
     // SA's four fonts for text draws and game texts, in the faces this game draws them with (its Beckett_Font,
     // Arial_Font, BankGothic__Font and PRICEDOWN_Font): Latin and Cyrillic, large, so large letters stay sharp.
     // Its Beckett has no Cyrillic; the Russian Beckett it uses for that fills in.

@@ -18,6 +18,7 @@
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/ped.h"
+#include "game/pillion.h"
 #include "game/poses.h"
 #include "game/remote.h"
 #include "game/singleplayer.h"
@@ -151,6 +152,19 @@ void play(int32_t handle, const char* file, const char* name, float delta, bool 
         .i(freeze)
         .i(time)
         .run();
+}
+
+bool g_acts_aboard = false;  // the server gave us an animation while we sat in the vehicle or got into it
+
+bool gets_in(uintptr_t ped) {
+    return ped::task_running(ped, off::kTaskEnterAsPassenger) || ped::task_running(ped, off::kTaskEnterAsDriver);
+}
+
+// Whatever a script had it play in a vehicle. True if there was something.
+bool end_aboard(uintptr_t ped, int32_t handle) {
+    const bool plays = ped::task_running(ped, off::kTaskNamedAnimation);
+    if (plays) native::Command(0x0687).i(handle).run();  // clear_char_tasks: it sits
+    return pillion::calm(ped) || plays;
 }
 
 // samp.dll ends every action the same way (0x30c0, 0x72c0). tasks: the game's own movements too, while it is on foot.
@@ -308,6 +322,7 @@ void reset() {
     g_bounded = false;
     g_doing = {};
     g_stream = -1;
+    g_acts_aboard = false;
 }
 
 bool on_event(const GameEvent& e) {
@@ -540,6 +555,7 @@ void run(bool in_world) {
     preload_step(now);
     show_drunkenness();
     if (in_world && g_bounded) keep_in_bounds(me);
+    if (g_acts_aboard && me && !ped::vehicle(me) && !gets_in(me)) g_acts_aboard = false;
 }
 
 int32_t drunk_level() { return g_drunk; }
@@ -555,7 +571,13 @@ void animate(int32_t handle, const msg::ActorAnimation& a) {
         const uintptr_t ped = ped::from_handle(handle);
         if (!ped || file.missing()) return true;  // gone meanwhile, or nothing to play
         if (!file.ready()) return false;
-        if (ped::vehicle(ped)) return true;  // SA-MP does not play them in vehicles either
+        const bool own = ped == ped::local(), aboard = ped::vehicle(ped) != 0;
+        if (own) g_acts_aboard = aboard || gets_in(ped);
+        // open.mp's ClearAnimations for somebody in a vehicle is this one: whatever plays is to end.
+        if (aboard && _stricmp(a.file.c_str(), "PED") == 0 && _stricmp(a.name.c_str(), "CAR_SIT") == 0) {
+            end_aboard(ped, handle);
+            return true;
+        }
         play(handle, a.file.c_str(), a.name.c_str(), a.delta, a.loop, a.lock_x, a.lock_y, a.freeze,
              static_cast<int>(a.time));
         return true;
@@ -565,7 +587,17 @@ void animate(int32_t handle, const msg::ActorAnimation& a) {
 void stop_animation(int32_t handle) {
     order("no animation", [handle](uintptr_t, int32_t) {
         const uintptr_t ped = ped::from_handle(handle);
-        if (ped && !ped::vehicle(ped)) native::Command(0x0687).i(handle).run();  // clear_char_tasks
+        if (!ped) return true;
+        if (!ped::vehicle(ped)) {
+            native::Command(0x0687).i(handle).run();  // clear_char_tasks
+            return true;
+        }
+        // It throws SA-MP's player out of the vehicle, on the spot. Servers make use of that (RemovePlayerFromVehicle with
+        // force is this), but mostly they only mean the animation it plays or was given in there: then it stays seated.
+        const bool acted = end_aboard(ped, handle) || g_acts_aboard;
+        if (ped != ped::local()) return true;
+        g_acts_aboard = false;
+        if (!acted && !ped::task_running(ped, off::kTaskLeaveVehicle)) car::take_out(ped, ped::position(ped));
         return true;
     });
 }

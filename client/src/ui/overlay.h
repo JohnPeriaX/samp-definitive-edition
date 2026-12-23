@@ -17,6 +17,7 @@ struct Fonts {
     ImFont* list = nullptr;   // the same, 20/18 as large: the rows of SA-MP's list dialogs
     ImFont* text = nullptr;   // Segoe UI Semibold, the face of Windows: dialogs
     ImFont* title = nullptr;  // the same, larger
+    ImFont* figure = nullptr;  // the same, for the one large number of a tile: digits, comma and dash only
 };
 
 // What a UI part gets to draw with. Only valid during the draw call, on the render thread.

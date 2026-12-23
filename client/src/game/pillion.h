@@ -43,8 +43,15 @@ struct Marks {
     uint16_t hands = 0;  // left and right
 };
 
+// An animation that a script ordered lies over the pose of the seat. One that is to stay in its last picture ("freeze"
+// with an end) has no task any more that would take it away: somebody who was given one while getting on rode along
+// lying down (2026-12-23). In SA-MP the player stays like that as well; here it fades away.
+// `group`, `id`: of an animation, `delta`: how it fades, 1/s; `ordered`: a script's animation still runs.
+bool left_over(int group, int id, float delta, bool ordered);
+
 bool install();  // before acting::install(), which hooks a function this one looks at
 Marks before(uintptr_t ped);
 void after(uintptr_t ped, const Marks& marks);
+bool calm(uintptr_t ped);  // now: true if such an animation was there. It is in a vehicle
 
 }  // namespace sampde::pillion
