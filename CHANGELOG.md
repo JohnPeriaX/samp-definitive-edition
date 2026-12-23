@@ -3,6 +3,17 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.89](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.89) - 2026-12-23
+
+- **Other players' cars turn with their drivers.** In a turn a car pointed where its driver had pointed a moment ago and seemed to slide sideways. It now goes on turning between two packets, and packets that come early or late no longer make it speed up and slow down. Measured on 47,000 recorded packets: in turns the heading is off by less than half of what it was, the jolts are half as strong.
+- **They stay on the road.** A car whose road is a little higher or lower in this game keeps its wheels on it and is no longer lifted and dropped ten times a second. On slopes it goes on driving, and jumps and falls are the driver's.
+- **Two cars driven by others no longer throw each other about.** Their drivers' games have worked out the crash already; here they were pushed apart a second time. `DisableRemoteVehicleCollisions` works too.
+- **Players on foot** speed up, stop and turn more evenly.
+- **Shooting from the car.** As a passenger press H, or your horn key, to lean out of the window with a gun in your hand, the left mouse button to shoot, and H again to sit back. Others see you do it, and you see them.
+- **Everybody in the bus has a seat.** All passengers of a bus sat in one another in the air over the steps of its door. The first four now sit on the benches behind the driver, the others further back behind the dark windows.
+- **G takes the bus you stand at.** The distance was measured to the middle of the vehicle, which in a bus is five metres from the door, so a locked car next to it was tried instead.
+- The game's prompt to adjust the hydraulics is gone for good.
+
 ## [0.88](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.88) - 2026-12-23
 
 - **No more flicker when the place changes.** Going into an interior, out of it, a teleport, a spawn: the old picture goes dark smoothly, the new place is loaded behind it and comes out of the dark whole, with its map, the server's objects, their materials and sharp textures. The town no longer dissolves into view in grains for seconds. A change that takes no time shows no dark at all, and the chat, the dialogs and the server's text draws stay on the screen.

@@ -18,9 +18,28 @@ constexpr float kMaxLead = 5.0f;       // ticks a packet that waited for its fra
 constexpr float kRare = 12.0f;         // ticks between packets the physics cannot fill
 constexpr float kShortestLead = 12.5f, kLongestLead = 75.0f;  // ticks the last packet carries it on
 constexpr float kSlowsDown = 40.0f;    // ticks until it stands after that, if no other one comes
-constexpr float kOnlyMoving = 0.1f;    // per tick, 18 km/h: from here on the way tells the time and the turn
+constexpr float kOnlyMoving = 0.1f;    // per tick, 18 km/h: from here on the way tells the turn
 constexpr float kMostLate = 10.0f;     // ticks off its time: a break, not the network's ups and downs
+constexpr float kLate = 2.0f;          // ticks off its time that count,
+constexpr int kLateInARow = 3;         // for so many packets on end the way through the network has become another one
 constexpr float kLongestTurn = 1.5f;   // radians between two packets: more may have been the other way round
+constexpr float kTurnsOn = 8.0f;       // ticks a turn goes on after a packet
+constexpr float kUpright = 0.7f;       // how far up the roof points: below that it rolls over, no heading to speak of
+constexpr float kHit = 0.1f;           // radians per tick it turned by itself off the driver's turn: something hit it
+constexpr float kSteepest = 0.6f;      // a car that is behind is not at another height if this climb explains it,
+constexpr float kMostClimb = 1.5f;     // up to there
+constexpr float kMissing = 3.0f;       // so much higher at most the ground may be that this game does not have
+constexpr float kAway = 2.5f;          // metres that are made good within a second, unless something is in its way:
+constexpr int kAwayInARow = 10;        // after so many packets it is put there
+constexpr float kTakesOff = 0.06f;     // per tick its driver goes up faster than it does: a jump
+constexpr float kPullUp = 0.12f;       // as kPull, for the height of what is in the air
+constexpr float kGravity = 0.008f;     // per tick and tick
+
+constexpr double kSilent = 150;        // ticks without a packet: a player on foot stands still
+constexpr float kFootLead = 12.5f;     // ticks its last packet carries it on
+constexpr float kStops = 9.0f;         // ticks in which most of its speed is gone once it lets go of the keys
+constexpr float kFaceOn = 5.0f, kFaceShare = 0.7f;  // ticks it goes on turning, and how much of that is believed
+constexpr float kFace = 0.35f;         // as kTurn
 
 float longest_lead(const Track& t) { return std::clamp(t.every * 1.5f, kShortestLead, kLongestLead); }
 
@@ -64,7 +83,7 @@ void settle(Vec3& off, Vec3& speed, float w, float ticks) {
 
 }  // namespace
 
-void add(Track& t, const Motion& m, double now) {
+void add(Track& t, const Motion& m, double now, float moves) {
     if (!t.any) {
         t = {};
         t.any = true;
@@ -81,7 +100,7 @@ void add(Track& t, const Motion& m, double now) {
     const Vec3 way = {m.position.x - t.last.position.x, m.position.y - t.last.position.y, m.position.z - t.last.position.z};
     const Vec3 mean = {(m.speed.x + t.last.speed.x) / 2, (m.speed.y + t.last.speed.y) / 2, (m.speed.z + t.last.speed.z) / 2};
     const float squared = mean.x * mean.x + mean.y * mean.y + mean.z * mean.z;
-    if (squared > kOnlyMoving * kOnlyMoving) {
+    if (squared > moves * moves) {
         const float by_way = (way.x * mean.x + way.y * mean.y + way.z * mean.z) / squared;
         if (by_way > 0 && std::fabs(by_way - passed) < kMostLate) took = by_way;
     }
@@ -90,7 +109,15 @@ void add(Track& t, const Motion& m, double now) {
     t.between = passed > 2 * kLongestLead ? 0 : took;
     t.came = now;
     t.due += took;
-    t.due = std::fabs(now - t.due) > kMostLate ? now : t.due + (now - t.due) * 0.1;
+    const double late = now - t.due;
+    if (std::fabs(late) > kMostLate) {
+        t.due = now;
+        t.late = 0;
+        return;
+    }
+    const int side = late > kLate ? 1 : late < -kLate ? -1 : 0;
+    t.late = side && side * t.late >= 0 ? t.late + side : side;
+    t.due += late * (std::abs(t.late) >= kLateInARow ? 0.5 : 0.1);
 }
 
 namespace {
@@ -139,10 +166,10 @@ Motion carried_on(const Track& t, float time, Vec3& turning) {
 
 }  // namespace
 
-Correction glide(const Motion& now, const Track& track, bool first, double time, float ticks, Glider& glider) {
+Correction glide(const Motion& now, const Track& track, const Frame& frame, Glider& glider) {
     Correction c;
-    ticks = std::clamp(ticks, 0.1f, 5.0f);
-    const float lead = longest_lead(track), age = static_cast<float>(std::clamp(time - track.due, -5.0, 1000.0));
+    const float ticks = std::clamp(frame.ticks, 0.1f, 5.0f);
+    const float lead = longest_lead(track), age = static_cast<float>(std::clamp(frame.time - track.due, -5.0, 1000.0));
     Vec3 turning;
     // Nothing heard for long: it comes to rest a little further on its way.
     const float late = std::clamp((age - lead) / kSlowsDown, 0.0f, 1.0f), left = 1 - late;
@@ -154,7 +181,7 @@ Correction glide(const Motion& now, const Track& track, bool first, double time,
     // One that stopped or started between two packets is off by a good part of that way.
     const float jump = std::max(kJumpXY, std::max(length(track.last.speed), length(track.before.speed)) * track.every * 0.75f);
     c.push = true;
-    if (first || std::fabs(error.x) > jump || std::fabs(error.y) > jump || std::fabs(error.z) > jump) {
+    if (frame.first || std::fabs(error.x) > jump || std::fabs(error.y) > jump || std::fabs(error.z) > jump) {
         c.place = true;
         c.position = goal.position;
         c.rotation = goal.rotation;
@@ -181,25 +208,109 @@ Correction glide(const Motion& now, const Track& track, bool first, double time,
 
 bool glides(bool aircraft, bool ground, const Track& track) { return aircraft || !ground || track.every > kRare; }
 
-Correction correct(const Motion& now, const Packet& packet, float ticks, bool floats) {
-    Correction c;
-    const Motion& to = packet.motion;
-    c.rotation = turn(now.rotation, to.rotation, kTurn, ticks);
-    if (!packet.fresh && !packet.first) return c;
+namespace {
 
-    const Vec3 goal = ahead(to, std::clamp(packet.age, 0.0f, kMaxLead));
-    const Vec3 error = {goal.x - now.position.x, goal.y - now.position.y, goal.z - now.position.z};
+// It turns on as its driver did last, from what it was given in the last frame: the physics here turns a car a little
+// less or more. How it tilts is the work of its own wheels.
+rot::Quat turned_on(const rot::Quat& now, float turning, float ticks, const Turner& turner) {
+    if (!turner.on || rot::to_basis(now).up.z < kUpright) return now;
+    const float by_itself = axis_of(rot::product(now, rot::conjugate(turner.set))).z;
+    if (std::fabs(by_itself - turning * ticks) > kHit * ticks) return now;
+    return rot::product(about({0, 0, turning * ticks - by_itself}), now);
+}
+
+// Between its last two packets the driver did nothing but fall.
+bool falls(const Track& t) {
+    return t.between > 0.5f && (t.last.speed.z - t.before.speed.z) / t.between < -kGravity / 2;
+}
+
+}  // namespace
+
+Correction correct(const Motion& now, const Track& track, const Frame& frame, const Body& body, Turner& turner) {
+    Correction c;
+    const Motion& to = track.last;
+    const float ticks = std::clamp(frame.ticks, 0.1f, 5.0f);
+    const float since = static_cast<float>(std::clamp(frame.time - track.due, -1000.0, 1000.0));
+    Vec3 turning;
+    const rot::Quat facing = carried_on(track, std::clamp(since, -kMaxLead, kTurnsOn), turning).rotation;
+    if (since > kTurnsOn) turning = {};
+    c.rotation = frame.first ? facing : turn(turned_on(now.rotation, turning.z, ticks, turner), facing, kTurn, ticks);
+    turner.set = c.rotation;
+    turner.on = true;
+    if (!frame.fresh && !frame.first) return c;
+
+    const Vec3 goal = ahead(to, std::clamp(since, -kMaxLead, kMaxLead));
+    const Vec3 error = minus(goal, now.position);
+    const float across = std::hypot(error.x, error.y), flat = std::hypot(to.speed.x, to.speed.y);
+    // On a slope one that is a little behind is lower as well: that is not another height. off: what is.
+    const float slope = flat > kOnlyMoving ? std::clamp(to.speed.z / flat, -1.0f, 1.0f) : 0.0f;
+    const float off = flat > kOnlyMoving ? error.z - slope * (error.x * to.speed.x + error.y * to.speed.y) / flat : error.z;
+    const float height = std::fabs(body.floats ? error.z : off);
+    const bool jumps = !body.floats && off > kIgnore && to.speed.z - now.speed.z > kTakesOff;
+    const bool stands = body.stands && !body.floats && !jumps;
+    turner.away = across > kAway || (height > kJumpZ && !body.floats) ? turner.away + 1 : 0;
+    const bool blocked = turner.away > kAwayInARow;
+    float most = kJumpZFloats;
+    if (blocked) most = kJumpZ;
+    else if (stands) most = std::max(kJumpZ, std::min(kSteepest * across, kMostClimb));
+    bool apart = height > most || (blocked && across > kAway);
+    // The ground its driver has there may be missing in this game, or lower: it stays on the one it is on.
+    if (apart && stands && across <= kAway && height < kMissing && !falls(track) && body.solid && !body.solid(goal)) apart = false;
+
     c.push = true;
     c.speed = to.speed;
-    if (packet.first || std::fabs(error.x) > kJumpXY || std::fabs(error.y) > kJumpXY ||
-        std::fabs(error.z) > (floats ? kJumpZFloats : kJumpZ)) {
+    if (frame.first || apart || std::fabs(error.x) > kJumpXY || std::fabs(error.y) > kJumpXY) {
         c.place = true;
         c.position = goal;
-        c.rotation = to.rotation;
+        c.rotation = turner.set = facing;
+        turner.away = 0;
         return c;
     }
     c.speed = {pull(to.speed.x, error.x), pull(to.speed.y, error.y), pull(to.speed.z, error.z)};
+    // The heights of the roads here are not quite its driver's: its wheels know better.
+    if (stands) c.speed.z = now.speed.z;
+    else if (!body.floats) c.speed.z = to.speed.z + off * kPullUp;
     return c;
+}
+
+Walk walk(const Track& t, double time, bool stops, bool falling) {
+    const Motion& m = t.last;
+    Walk w;
+    w.position = m.position;
+    w.stale = time - t.came > kSilent;
+    if (w.stale) return w;
+    const float since = static_cast<float>(std::clamp(time - t.due, -static_cast<double>(kMaxLead), kSilent));
+    const float lead = std::min(since, kFootLead);
+    w.position = ahead(m, lead);
+    if (stops && since > 0) {
+        const float left = std::exp(-since / kStops), way = kStops * (1 - left);
+        w.position.x = m.position.x + m.speed.x * way;
+        w.position.y = m.position.y + m.speed.y * way;
+        w.speed = {m.speed.x * left, m.speed.y * left, since > kFootLead ? 0.0f : m.speed.z};
+    } else if (since <= kFootLead) {  // else it is late: it waits at the last guess
+        w.speed = m.speed;
+    }
+    if (falling && lead > 0 && since <= kFootLead && std::fabs(m.speed.z) > 0.01f) {
+        w.position.z -= 0.5f * kGravity * lead * lead;
+        w.speed.z -= kGravity * lead;
+    }
+    return w;
+}
+
+float face(float now, const Track& t, double time, float ticks, bool aims) {
+    constexpr float kRound = 6.2831853f;
+    const auto heading = [](const rot::Quat& q) {
+        const Vec3 forward = rot::to_basis(q).forward;
+        return std::atan2(-forward.x, forward.y);
+    };
+    float to = heading(t.last.rotation);
+    if (!aims && t.between > 0.5f) {
+        const float turned = std::remainder(to - heading(t.before.rotation), kRound);
+        const float since = static_cast<float>(std::clamp(time - t.due, 0.0, static_cast<double>(std::min(kFaceOn, t.between))));
+        if (std::fabs(turned) < kLongestTurn) to += turned / t.between * since * kFaceShare;
+    }
+    const float share = 1 - std::pow(1 - kFace, std::clamp(ticks, 0.0f, 5.0f));
+    return std::remainder(now + std::remainder(to - now, kRound) * share, kRound);
 }
 
 }  // namespace sampde::follow

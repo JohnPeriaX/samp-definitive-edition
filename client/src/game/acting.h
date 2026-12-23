@@ -34,6 +34,7 @@ struct Act {
     bool phone = false, jetpack = false, hands_up = false, piss = false;
     int32_t stream = -1;  // the game's effect of kActionPiss
     uint64_t acted = 0;
+    uint64_t leaned = 0;  // when it was told to lean out of its vehicle
     bool failed = false;
 };
 
@@ -41,7 +42,7 @@ void order(Act& a, const net::msg::ActorAnimation& m);  // ApplyAnimation on it
 void stop(Act& a, remote::Player* p);                   // ClearAnimations
 // Every frame among the scripts, with its last packet: time_us tells a new one.
 void on_foot(int player, Act& a, remote::Player* p, const net::FootSync& s, uint64_t time_us);
-void in_vehicle(int player, Act& a, remote::Player* p, bool cuffed);
+void in_vehicle(int player, Act& a, remote::Player* p, const net::PassengerSync* seat);  // null: it drives
 void gone(int player, Act& a);  // before its ped goes
 
 // The particles of kActionPiss, also for our own player. The number of the game's effect, -1: none.

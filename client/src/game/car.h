@@ -28,6 +28,8 @@ bool under_water(uintptr_t car);
 Vec3 position(uintptr_t car);
 rot::Quat rotation(uintptr_t car);
 Vec3 point(uintptr_t car, const Vec3& offset);  // a place on it: right, forward and up from its middle
+Vec3 offset(uintptr_t car, const Vec3& point);  // and back
+float distance(uintptr_t car, const Vec3& p);   // to the box around its body, 0 = inside
 void set_position(uintptr_t car, const Vec3& p);  // moves it, the driving goes on
 void set_rotation(uintptr_t car, const rot::Quat& q);
 void teleport(uintptr_t car, const Vec3& p);      // far away: also stops it

@@ -55,6 +55,8 @@ constexpr HelpRow kHelp[] = {
     {"F8", {}, Id::help_screenshot, VK_F8},
     {"PageUp, PageDown", {}, Id::help_scroll, 0},
     {nullptr, Id::key_history, Id::help_history, 0},
+    {"G", {}, Id::help_passenger, 0},
+    {nullptr, Id::key_lean, Id::help_lean, 0},
     {"Y, N, H", {}, Id::help_server_keys, 0},
 };
 

@@ -113,6 +113,8 @@ bool VehicleTuning::read(BitStream& in) {
 
 bool VehicleComponentGone::read(BitStream& in) { return in.read_u16(id) && in.read_u16(component); }
 
+bool VehicleCollisions::read(BitStream& in) { return in.read_bit(off); }
+
 bool TrailerAttach::read(BitStream& in) { return in.read_u16(trailer) && in.read_u16(vehicle); }
 
 bool TrailerDetach::read(BitStream& in) { return in.read_u16(vehicle); }
@@ -318,6 +320,7 @@ bool is_world_rpc(uint8_t id) {
     case VehicleParams::kId: case VehicleInterior::kId: case VehicleDamage::kId: case VehicleSpeed::kId:
     case VehicleForPlayer::kId:
     case VehicleTuning::kId: case VehicleComponentGone::kId: case TrailerAttach::kId: case TrailerDetach::kId:
+    case VehicleCollisions::kId:
     case kLeaveVehicle:
     case ObjectCreate::kId: case ObjectDestroy::kId: case ObjectPos::kId: case ObjectRot::kId: case ObjectMove::kId:
     case ObjectStop::kId: case ObjectMaterialSet::kId:
@@ -482,6 +485,11 @@ std::string describe(uint8_t id, BitStream& in) {
     case VehicleComponentGone::kId: {
         VehicleComponentGone m;
         if (parse(in, m, out)) out = format("vehicle %u loses component %u", m.id, m.component);
+        break;
+    }
+    case VehicleCollisions::kId: {
+        VehicleCollisions m;
+        if (parse(in, m, out)) out = m.off ? "vehicles with drivers do not collide" : "vehicles with drivers collide";
         break;
     }
     case TrailerAttach::kId: {

@@ -16,6 +16,7 @@
 #include "game/arrival.h"
 #include "game/bridge.h"
 #include "game/crowd.h"
+#include "game/driveby.h"
 #include "game/damage.h"
 #include "game/films.h"
 #include "game/firstsight.h"
@@ -35,6 +36,7 @@
 #include "game/remote.h"
 #include "game/shots.h"
 #include "game/sacamera.h"
+#include "game/seats.h"
 #include "game/shapes.h"
 #include "game/singleplayer.h"
 #include "game/sky.h"
@@ -461,11 +463,13 @@ void install(HMODULE exe, HMODULE self) {
     singleplayer::remove();
     remote::install();
     pillion::install();
+    driveby::install();
     acting::install();
     shots::install();
     gunwalk::install();
     vehicles::install();
     crowd::install();
+    seats::install();
     footing::install();
     damage::install();
     firstsight::install();

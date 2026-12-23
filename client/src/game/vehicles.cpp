@@ -24,7 +24,9 @@
 #include "game/online.h"
 #include "game/pool.h"
 #include "game/radarmap.h"
+#include "game/riders.h"
 #include "game/route.h"
+#include "game/seats.h"
 #include "game/wreck.h"
 #include "hooks.h"
 #include "log.h"
@@ -57,6 +59,8 @@ constexpr float kObjectsAround = 100.0f;
 constexpr ULONGLONG kSlowModelMs = 10000;
 constexpr ULONGLONG kFlyingMs = 2000;        // a helicopter whose pilot's first packet comes this soon was in the air
 constexpr float kMostTurn = 0.02f;           // of a followed vehicle, per tick and axis
+constexpr float kUnderWheels = 0.5f;         // metres: the ground its driver is on
+constexpr float kLongest = 50.0f;            // metres: no part of a vehicle is farther from its middle
 constexpr int kFirstComponent = 1000, kLastComponent = 1193;
 constexpr int kNitro5 = 1008, kNitro10 = 1010;  // and 1009 with two boosts between them
 constexpr uint64_t kPartsUs = 3000;             // for the parts of one vehicle in a frame
@@ -91,8 +95,10 @@ struct Vehicle {
     uint64_t sync_us = 0;
     follow::Track track;
     follow::Glider glider;
+    follow::Turner turner;
     ULONGLONG made_at = 0;      // when it came into the world here
     bool driven = false;
+    bool own_ground = false;    // where its driver has it no other vehicle carries it
     bool fresh = false, first = false;
 
     bool led = false;           // nobody drives it, another player tells where it goes: `track` is that way then
@@ -120,6 +126,8 @@ net::ServerInfo g_server;
 std::map<int, Vehicle> g_vehicles;
 std::vector<int32_t> g_doomed;  // handles the server does not know any more
 std::vector<uintptr_t> g_gliding;  // in this frame
+std::vector<uintptr_t> g_others;   // those other players drive in this frame, with a ground of their own
+bool g_no_crashes = false;         // the server's word: vehicles with drivers pass through each other
 int g_ground_next = 0;          // where the round of the parked cars goes on
 
 uintptr_t car_of(const Vehicle& v) { return v.handle < 0 ? 0 : car::from_handle(v.handle); }
@@ -480,19 +488,35 @@ bool flies(uintptr_t c) { return car::kind(c) == car::Kind::Heli || car::kind(c)
 // Ticks since the last packet about it.
 float age_of(const Vehicle& v, uint64_t now) { return now > v.sync_us ? static_cast<float>(now - v.sync_us) / kTickUs : 0.0f; }
 
-void move(int id, const Vehicle& v, uintptr_t c, const follow::Packet& packet, bool glides, uint64_t now,
-          follow::Glider& glider) {
+// Its wheels are on something solid.
+bool stands(uintptr_t c) {
+    const bool two_wheels = car::kind(c) == car::Kind::Bike || car::kind(c) == car::Kind::Bmx;
+    return car::wheels_down(c) >= (two_wheels ? 1 : 3);
+}
+
+// track: v's own, or as it is on our ground.
+void move(int id, Vehicle& v, uintptr_t c, const follow::Track& track, bool glides, uint64_t now) {
     const follow::Motion at = {car::position(c), car::rotation(c), car::speed(c)};
-    const float ticks = mem::at<float>(off::kTimeStep);
-    const follow::Correction to =
-        glides ? follow::glide(at, v.track, v.first, static_cast<double>(now) / follow::kTickUs, ticks, glider)
-               : follow::correct(at, packet, ticks, car::floats(c));
-    if (glides) g_gliding.push_back(c);
+    const follow::Frame frame = {static_cast<double>(now) / follow::kTickUs, mem::at<float>(off::kTimeStep), v.fresh, v.first};
+    follow::Correction to;
+    if (glides) {
+        g_gliding.push_back(c);
+        v.turner.on = false;
+        to = follow::glide(at, track, frame, v.glider);
+    } else {
+        v.glider.on = false;
+        const follow::Body body = {car::floats(c), stands(c), [c](const Vec3& place) {
+                                       float floor = 0;
+                                       return footing::floor_under(place, car::depth(c) + kUnderWheels, floor, c);
+                                   }};
+        to = follow::correct(at, track, frame, body, v.turner);
+    }
     if (to.place) {
         if (!v.first)
-            DLOG("vehicles: vehicle %d (model %u, %s) is put %.1f %.1f %.1f m on, packets every %.0f ms", id, v.info.model,
-                 glides ? "gliding" : "by its physics", to.position.x - at.position.x, to.position.y - at.position.y,
-                 to.position.z - at.position.z, v.track.every * 20.0f);
+            DLOG("vehicles: vehicle %d (model %u, %s) is put %.1f %.1f %.1f m on from %.1f %.1f %.1f, its wheels %s, packets every %.0f ms",
+                 id, v.info.model, glides ? "gliding" : "by its physics", to.position.x - at.position.x,
+                 to.position.y - at.position.y, to.position.z - at.position.z, at.position.x, at.position.y, at.position.z,
+                 stands(c) ? "down" : "up", track.every * 20.0f);
         car::teleport(c, to.position);
     }
     if (to.place || glides) {
@@ -510,24 +534,54 @@ void move(int id, const Vehicle& v, uintptr_t c, const follow::Packet& packet, b
     }
 }
 
+// Two vehicles that other players drive have hit each other where they are, and what came of it is in the packets of both
+// drivers. Here each of them is late, one more than the other: when this game pushed them apart once again, they climbed
+// each other and were put back ten times a second. One that stands on another one is still carried by it.
+using PreCollision = void(__fastcall*)(uintptr_t vehicle, uintptr_t other, bool shift, bool* no_collision, bool* ignored,
+                                       bool* fixed, bool* stuck);
+PreCollision o_pre_collision = nullptr;
+
+uintptr_t cab_of(uintptr_t c) { return mem::field<uintptr_t>(c, off::kVehicleTowedBy); }
+
+bool is_others(uintptr_t c) {
+    const auto among = [](uintptr_t x) { return x && std::find(g_others.begin(), g_others.end(), x) != g_others.end(); };
+    return among(c) || among(cab_of(c));
+}
+
+void __fastcall hk_pre_collision(uintptr_t vehicle, uintptr_t other, bool shift, bool* no_collision, bool* ignored, bool* fixed,
+                                 bool* stuck) {
+    if ((mem::field<uint8_t>(other, off::kEntityStatus) & 7) == off::kEntityIsVehicle && cab_of(vehicle) != other &&
+        cab_of(other) != vehicle) {
+        const bool pass = g_no_crashes && car::sitting(vehicle, 0) && car::sitting(other, 0);  // samp.dll 0xa0dd0
+        if (pass || (is_others(vehicle) && is_others(other))) {
+            *no_collision = true;
+            return;
+        }
+    }
+    o_pre_collision(vehicle, other, shift, no_collision, ignored, fixed, stuck);
+}
+
 void follow_driver(int id, Vehicle& v, uintptr_t c, uint64_t now) {
     const net::CarSync& s = v.sync;
-    follow::Packet packet;
-    packet.age = age_of(v, now);
     const bool glides = follow::glides(flies(c), car::ground_loaded(c), v.track);
-    if (!glides) v.glider.on = false;
-    if (packet.age > kStaleTicks && !glides) return;  // what glides hangs where the packets ended
+    if (age_of(v, now) > kStaleTicks && !glides) {  // what glides hangs where the packets ended
+        v.glider.on = v.turner.on = false;
+        return;
+    }
     if (v.frozen) {
         car::unfreeze(c);
         v.frozen = false;
     }
-    packet.motion = v.track.last;
-    packet.fresh = v.fresh;
-    packet.first = v.first;
     // One that came into view with somebody at the controls has been flying for a while.
     if (v.first && car::kind(c) == car::Kind::Heli && car::engine(c) && GetTickCount64() - v.made_at < kFlyingMs)
         car::rotor_at_speed(c);
-    move(id, v, c, packet, glides, now, v.glider);
+    move(id, v, c, v.track, glides, now);
+    if (v.fresh) {
+        float floor = 0;
+        v.own_ground = glides || car::floats(c) ||
+                       footing::floor_under(v.track.last.position, car::depth(c) + kUnderWheels, floor);
+    }
+    if (v.own_ground) g_others.push_back(c);
     if (v.fresh) {
         car::set_health(c, s.car_health);
         v.wreck.told(s.car_health, true, GetTickCount64());
@@ -546,17 +600,14 @@ void follow_driver(int id, Vehicle& v, uintptr_t c, uint64_t now) {
 
 // Nobody drives it: it goes where another player tells, and rests where that one says it does.
 void follow_teller(int id, Vehicle& v, uintptr_t c, uint64_t now) {
-    follow::Packet packet;
-    packet.age = age_of(v, now);
-    packet.motion = v.track.last;
-    packet.fresh = std::exchange(v.fresh, false);
-    if (packet.age > kUntoldTicks) {
-        v.led = v.glider.on = false;
+    if (age_of(v, now) > kUntoldTicks) {
+        v.led = v.fresh = v.glider.on = v.turner.on = false;
         return;
     }
-    adrift::State told = {packet.motion.position, packet.motion.rotation, packet.motion.speed, {}};
+    follow::Track track = v.track;
+    adrift::State told = {track.last.position, track.last.rotation, track.last.speed, {}};
     if (v.frozen) {  // nothing solid is there yet
-        if (packet.fresh) {
+        if (std::exchange(v.fresh, false)) {
             car::teleport(c, told.position);
             car::set_rotation(c, told.rotation);
         }
@@ -564,13 +615,14 @@ void follow_teller(int id, Vehicle& v, uintptr_t c, uint64_t now) {
     }
     const adrift::State here = state_of(c);
     if (car::wheels_down(c) > 0) told = adrift::on_own_ground(here, told);
-    packet.motion = {told.position, told.rotation, told.speed};
+    track.last = {told.position, told.rotation, told.speed};
     const bool rests = adrift::rests_there(here, told);
     const bool rolls = std::hypot(told.speed.x, told.speed.y, told.speed.z) > kRolls;
     const bool glides = rolls && follow::glides(flies(c), car::ground_loaded(c), v.track);
-    if (!glides) v.glider.on = false;
-    if (!rests) move(id, v, c, packet, glides, now, v.glider);
-    v.first = false;
+    if (!glides) track.between = 0;  // tilted as on our ground, it is no way to turn on in
+    if (!rests) move(id, v, c, track, glides, now);
+    else v.glider.on = v.turner.on = false;
+    v.fresh = v.first = false;
 }
 
 // A trailer behind another player's vehicle hangs on that here as well; only what it is off is made good.
@@ -648,6 +700,7 @@ void reset() {
     for (auto& [id, v] : g_vehicles) remove(v);
     g_vehicles.clear();
     for (EngineWish& w : g_wishes) w = EngineWish{};
+    g_no_crashes = false;
 }
 
 bool on_rpc(uint8_t id, net::BitStream in) {
@@ -710,6 +763,11 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         VehicleParams m;
         if ((ok = m.read(in)))
             if (Vehicle* v = change(m.id, kParams)) v->params = m;
+        break;
+    }
+    case VehicleCollisions::kId: {
+        VehicleCollisions m;
+        if ((ok = m.read(in))) g_no_crashes = m.off;
         break;
     }
     case VehicleForPlayer::kId: {
@@ -854,6 +912,9 @@ void install() {
     mapmark::install();
     hooks::attach("CAutomobile::PlaceOnRoadProperly", &mem::at<uint8_t>(off::kFnPlaceOnRoad), off::kSigPlaceOnRoad,
                   reinterpret_cast<void*>(&hk_place_on_road), reinterpret_cast<void**>(&o_place_on_road));
+    hooks::attach("CVehicle::SpecialEntityPreCollisionStuff", &mem::at<uint8_t>(off::kFnVehiclePreCollision),
+                  off::kSigVehiclePreCollision, reinterpret_cast<void*>(&hk_pre_collision),
+                  reinterpret_cast<void**>(&o_pre_collision));
 }
 
 void update(bool in_world) {
@@ -861,6 +922,7 @@ void update(bool in_world) {
     delete_doomed();
     if (!in_world) {
         g_gliding.clear();
+        g_others.clear();
         for (auto& [id, v] : g_vehicles) remove(v);
         delete_doomed();
         return;
@@ -870,6 +932,7 @@ void update(bool in_world) {
     const uintptr_t ours_pulls = mine && car::sitting(mine, 0) == me ? car::trailer(mine) : 0;
     const uint64_t now = net::now_us();
     g_gliding.clear();
+    g_others.clear();
     bool created = false;  // one per frame, each takes a while
     for (auto& [id, v] : g_vehicles) {
         uintptr_t c = car_of(v);
@@ -1033,16 +1096,19 @@ bool point(int id, const Vec3& offset, Vec3& where) {
     return c != 0;
 }
 
-uintptr_t nearest(const Vec3& to, float within) {
+uintptr_t to_ride(const Vec3& from) {
     uintptr_t best = 0;
-    float least = within * within;
+    float least = 0;
     for (const auto& [id, v] : g_vehicles) {
         const uintptr_t c = car_of(v);
-        if (!c) continue;
+        if (!c || car::wrecked(c)) continue;
         const Vec3 p = car::position(c);
-        const float x = p.x - to.x, y = p.y - to.y, z = p.z - to.z, d = x * x + y * y + z * z;
-        if (d >= least) continue;
-        least = d;
+        const float middle = std::hypot(p.x - from.x, p.y - from.y, p.z - from.z);
+        if (middle > kLongest) continue;
+        const bool lets_in = !car::locked(c) && riders::free_passenger_seat(c) >= 0;
+        const float rank = seats::rank(middle, car::distance(c, from), lets_in);
+        if (rank < 0 || (best && rank >= least)) continue;
+        least = rank;
         best = c;
     }
     return best;

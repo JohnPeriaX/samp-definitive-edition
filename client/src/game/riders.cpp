@@ -1,6 +1,7 @@
 #include "game/riders.h"
 
 #include "game/car.h"
+#include "game/driveby.h"
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/vehicles.h"
@@ -76,7 +77,10 @@ bool work_on_seat(Rider& r, uintptr_t ped, const Vec3& where, uint64_t now) {
         if (other == ped::local() && now - r.seated_us < kWeSitThere) return true;
         car::take_out(other, beside(c, r.seat));
     }
-    if (ped::vehicle(ped)) car::take_out(ped, where);
+    if (ped::vehicle(ped)) {
+        driveby::sit_back(ped);
+        car::take_out(ped, where);
+    }
     car::put(ped, c, r.seat);
     r.entering = -1;
     return false;
@@ -161,6 +165,7 @@ void enter(uintptr_t ped, uintptr_t vehicle, int seat) {
 
 void leave(uintptr_t ped, uintptr_t vehicle) {
     const int32_t who = ped::handle_of(ped), where = car::handle_of(vehicle);
+    driveby::sit_back(ped);
     if (who >= 0 && where >= 0) native::Command(0x05CD).i(who).i(where).run();  // task_leave_car
 }
 

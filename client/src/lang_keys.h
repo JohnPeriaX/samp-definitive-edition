@@ -13,7 +13,7 @@
     X(key_network) \
     X(help_network) X(help_fade) X(help_screenshot) X(help_scroll) \
     X(key_history) \
-    X(help_history) X(help_server_keys) \
+    X(help_history) X(help_passenger) X(key_lean) X(help_lean) X(help_server_keys) \
     X(commands_title) X(commands_name) X(commands_now) X(commands_run) \
     X(command_timestamp) X(command_fontsize) X(command_pagesize) X(command_fpslimit) \
     X(command_nametagstatus) X(command_dl) X(command_save) X(command_rs) \

@@ -7,6 +7,7 @@
 
 #include "debuglog.h"
 #include "game/car.h"
+#include "game/driveby.h"
 #include "game/memory.h"
 #include "game/objects.h"
 #include "game/offsets.h"
@@ -227,9 +228,9 @@ void fire(uintptr_t ped, void*) {
     origin.z += offset.z + 0.15f;
     if (const uintptr_t data = field<uintptr_t>(ped, off::kPedPlayerData)) field<float>(data, off::kPlayerDataFired) = 0;
     o_instant(weapon, ped, &origin, &muzzle, 0, nullptr, nullptr, false, true, false);
-    // On foot the gun in its hand fires by the player's keys, with the sound. In a vehicle nothing does.
+    // On foot and out of a window the gun in its hand fires by the player's keys, with the sound. Else nothing does.
     const uintptr_t sounds = ped + off::kPedGunSounds;
-    if (ped::vehicle(ped) && field<uint8_t>(sounds, off::kGunSoundsReady))
+    if (ped::vehicle(ped) && !driveby::leans(ped) && field<uint8_t>(sounds, off::kGunSoundsReady))
         mem::fn<void(__fastcall*)(uintptr_t, int32_t, uintptr_t, int32_t)>(off::kFnGunSound)(sounds, type, ped, off::kEventGunFires);
 }
 

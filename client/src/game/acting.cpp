@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "debuglog.h"
+#include "game/driveby.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/offsets.h"
@@ -199,6 +200,30 @@ bool step_safely(int player, Act& a, remote::Player* p, const net::FootSync& s, 
     }
 }
 
+// --- in a vehicle ---------------------------------------------------------------------------------
+
+// Who leans out of the window does it with the gun of the packets in the hand (samp.dll 0x13300).
+void lean(Act& a, uintptr_t ped, const net::PassengerSync* seat) {
+    if (!seat) {
+        driveby::sit_back(ped);
+        return;
+    }
+    arm(a, ped, seat->weapon);
+    const uint64_t now = GetTickCount64();
+    if (driveby::leans(ped) || ped::weapon(ped) != seat->weapon || now - a.leaned < kActAgainMs) return;
+    a.leaned = now;
+    driveby::lean_out(ped);
+}
+
+bool lean_safely(Act& a, uintptr_t ped, const net::PassengerSync* seat) {
+    __try {
+        lean(a, ped, seat);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 // --- our own animation ----------------------------------------------------------------------------
 
 // The last animation the game started on our ped by itself.
@@ -324,9 +349,15 @@ void on_foot(int player, Act& a, remote::Player* p, const net::FootSync& s, uint
          s.special_action);
 }
 
-void in_vehicle(int player, Act& a, remote::Player* p, bool cuffed) {
+void in_vehicle(int player, Act& a, remote::Player* p, const net::PassengerSync* seat) {
     if (!remote::alive(p) || remote::dead(p) || remote::broken(p)) return;
-    remote::set_pose(p, cuffed ? poses::Pose::cuffed : poses::Pose::none);
+    remote::set_pose(p, seat && seat->cuffed ? poses::Pose::cuffed : poses::Pose::none);
+    const uintptr_t ped = remote::ped(p);
+    const bool out = seat && seat->drive_by && ped::in_vehicle(ped) && !remote::busy(p);
+    if (!a.failed && !lean_safely(a, ped, out ? seat : nullptr)) {
+        a.failed = true;
+        SLOG("acting: the game failed on player %d, who leans out of a vehicle", player);
+    }
     if (a.thing) {
         a.thing = 0;
         worn::hold(player, nullptr);
@@ -335,7 +366,7 @@ void in_vehicle(int player, Act& a, remote::Player* p, bool cuffed) {
     a.piss = a.jetpack = a.hands_up = false;  // sitting down has ended them
     if (!a.next.since) return;
     if (a.next.ordered && _stricmp(a.next.name.c_str(), "CAR_SIT") == 0) stop(a, p);  // see orders::animate()
-    if (a.next.ordered) play_what_waits(a, ped::handle_of(remote::ped(p)), GetTickCount64());
+    if (a.next.ordered) play_what_waits(a, ped::handle_of(ped), GetTickCount64());
     else a.next.since = 0;
 }
 

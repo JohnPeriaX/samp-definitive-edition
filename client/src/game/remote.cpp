@@ -17,6 +17,7 @@
 #include "game/car.h"
 #include "game/crowd.h"
 #include "game/enginesound.h"
+#include "game/follow.h"
 #include "game/rotor.h"
 #include "game/memory.h"
 #include "game/native.h"
@@ -74,8 +75,12 @@ struct Player {
     net::FootSync last;       // in a vehicle: only the position, health, armour and weapon are kept up
     net::CarSync car;         // as a driver
     uint64_t received_us = 0;
+    follow::Track track;      // its way on foot
+    bool stops = false;       // it has let go of the keys that move it
     bool have_sync = false;
     bool riding = false;      // the last packet came from inside a vehicle
+    uint16_t out_keys = 0;    // the keys of one who leans out of it
+    bool out = false;         // it does
     bool busy = false;        // see set_busy
     bool placed = false;      // it has been put at a synced position once
     bool on_foot = true;      // this frame we move it
@@ -93,16 +98,14 @@ struct Player {
 
 namespace {
 
-constexpr float kTickUs = 20000.0f;       // the game counts speed per 1/50 s
+constexpr double kTickUs = follow::kTickUs;  // the game counts speed per 1/50 s
 constexpr uint64_t kInputStaleUs = 200000;  // no control frames for so long: the game is paused
 constexpr uint64_t kStaleUs = 3000000;    // without a packet for so long it stands still
-constexpr float kMaxLead = 12.5f;         // ticks the last packet is carried on by its speed
 constexpr float kPull = 0.1f;             // part of the position error the speed makes up for, per tick
-constexpr float kTurn = 0.3f;             // part of the heading error, per tick
+constexpr float kSlower = 0.9f;           // so much of its speed is left at most from packet to packet while it stops
 constexpr float kSnapXY = 2.0f;           // beyond this it is put there instead
 constexpr float kSnapZ = 1.0f;
 constexpr float kFarAway = 30.0f;
-constexpr float kGravity = 0.008f;        // per tick
 constexpr float kFalls = -0.03f;          // its owner has no ground under the feet: four ticks of falling
 constexpr float kHealth = 1000.0f;
 constexpr float kPi = 3.14159265f;
@@ -133,6 +136,7 @@ WalkFn o_walk_lr = nullptr;
 WalkFn o_walk_ud = nullptr;
 FireFn o_fire = nullptr;
 FireFn o_fire_down = nullptr;
+PadAxisFn o_car_fire = nullptr;
 SprintFn o_sprint = nullptr;
 PadBoolFn o_target = nullptr;
 MeleeFn o_melee = nullptr;
@@ -247,7 +251,7 @@ void enter_view(View& v, const Player& p, float heading, bool shot = false) {
     front = {-std::sin(heading), std::cos(heading), 0.0f};
     at<int16_t>(off::kCameraWeaponMode) = 0;
     // Only while it aims: a ped on foot would turn to where its camera looks.
-    const bool aims = shot || (p.on_foot && (p.walk.keys & kKeyAim));
+    const bool aims = shot || (p.on_foot ? (p.walk.keys & kKeyAim) != 0 : p.riding && p.out);
     if (!p.aimed || !aims || p.aim.camera_mode == off::kCamModeFollowPed) return;
     mode = p.aim.camera_mode;
     at<int16_t>(off::kCameraWeaponMode) = mode;
@@ -307,32 +311,8 @@ void leave(const Saved& s) {
 
 // --- following the sync -----------------------------------------------------------------------
 
-// Where its owner is by now, going on from the last packet with the speed it had.
-struct Target {
-    Vec3 position;
-    Vec3 speed;
-    bool stale = false;
-};
-
-Target target_now(const Player& p, uint64_t now, bool falling) {
-    Target t;
-    const uint64_t age = now > p.received_us ? now - p.received_us : 0;
-    const net::FootSync& s = p.last;
-    t.position = {s.x, s.y, s.z};
-    t.stale = age > kStaleUs;
-    if (t.stale) return t;
-    const float ticks = static_cast<float>(age) / kTickUs;
-    const float lead = std::min(ticks, kMaxLead);
-    t.position.x += s.vx * lead;
-    t.position.y += s.vy * lead;
-    t.position.z += s.vz * lead;
-    if (ticks > kMaxLead) return t;  // it is late: wait for it at the last guess
-    t.speed = {s.vx, s.vy, s.vz};
-    if (falling && std::fabs(s.vz) > 0.01f) {
-        t.position.z -= 0.5f * kGravity * lead * lead;
-        t.speed.z -= kGravity * lead;
-    }
-    return t;
+follow::Walk target_now(const Player& p, uint64_t now, bool falling) {
+    return follow::walk(p.track, static_cast<double>(now) / kTickUs, p.stops, falling);
 }
 
 void before_control(Player& p, uint64_t now) {
@@ -345,7 +325,8 @@ void before_control(Player& p, uint64_t now) {
     const bool walked = p.on_foot;
     p.on_foot = !p.riding && !p.busy && !ped::in_vehicle(p.ped);
     const bool input = p.on_foot && !stale;
-    p.walk.set(input ? p.last.keys : 0, p.prev_keys, input ? p.last.left_right : 0, input ? p.last.up_down : 0);
+    const uint16_t fires = p.riding && p.out && !stale ? static_cast<uint16_t>(p.out_keys & kKeyFire) : uint16_t{0};
+    p.walk.set(input ? p.last.keys : fires, p.prev_keys, input ? p.last.left_right : 0, input ? p.last.up_down : 0);
 
     if (p.on_foot) p.drive = p.walk;  // a jetpack flies by these
     else if (walked) p.drive = Input();
@@ -357,7 +338,7 @@ void before_control(Player& p, uint64_t now) {
     *reinterpret_cast<float*>(p.data + off::kPlayerDataSprint) = 1000.0f;  // its owner runs out of breath, not it
 
     if (!p.on_foot) return;
-    const Target t = target_now(p, now, !ped::standing(p.ped));
+    const follow::Walk t = target_now(p, now, !ped::standing(p.ped));
     const Vec3 pos = ped::position(p.ped);
     const float dx = t.position.x - pos.x, dy = t.position.y - pos.y, dz = t.position.z - pos.z;
     if (!p.placed || std::fabs(dx) > kFarAway || std::fabs(dy) > kFarAway || std::fabs(dz) > kFarAway) {
@@ -369,16 +350,15 @@ void before_control(Player& p, uint64_t now) {
     if (std::fabs(dx) > kSnapXY || std::fabs(dy) > kSnapXY || std::fabs(dz) > kSnapZ) {
         ped::set_position(p.ped, t.position);
     }
-    const float ticks = std::clamp(at<float>(off::kTimeStep), 0.0f, 5.0f);
-    const float turn = wrap(sync_heading(p) - ped::heading(p.ped));
-    ped::set_heading(p.ped, wrap(ped::heading(p.ped) + turn * (1.0f - std::pow(1.0f - kTurn, ticks))));
+    ped::set_heading(p.ped, follow::face(ped::heading(p.ped), p.track, static_cast<double>(now) / kTickUs, at<float>(off::kTimeStep),
+                                         (p.walk.keys & kKeyAim) != 0));
 }
 
 // The walk animation has just set the ped's speed; what moves it this frame is the synced speed instead.
 void after_control(Player& p, uint64_t now) {
     if (!p.on_foot) return;
     const bool standing = ped::standing(p.ped);
-    const Target t = target_now(p, now, !standing);
+    const follow::Walk t = target_now(p, now, !standing);
     const Vec3 pos = ped::position(p.ped);
     Vec3 v = ped::speed(p.ped);
     const float dz = t.position.z - pos.z;
@@ -536,7 +516,8 @@ void __fastcall hk_process_control(uintptr_t ped) {
     debuglog::count(debuglog::Counter::RemotePed);
     const uint64_t now = net::now_us();
     before_control(*p, now);
-    if (!run_control(*p, o_process_control, ped, sync_heading(*p))) return;
+    // On foot the game's code turns to where the keys go: that is where we have just turned it.
+    if (!run_control(*p, o_process_control, ped, p->on_foot ? ped::heading(ped) : sync_heading(*p))) return;
     pillion::after(ped, marks);
     after_control(*p, now);
     poses::bend(ped, p->pose);
@@ -744,6 +725,12 @@ int32_t __fastcall hk_walk_ud(uintptr_t pad, uint8_t slow, int32_t layer) {
 
 int32_t __fastcall hk_fire(uintptr_t pad, uintptr_t ped, uint8_t flag) {
     if (!g_active) return o_fire(pad, ped, flag);
+    return (g_active->walk.keys & kKeyFire) ? 1 : 0;
+}
+
+// The drive-by asks for this one instead of the above when the local player drives, whoever leans out.
+int32_t __fastcall hk_car_fire(uintptr_t pad) {
+    if (!g_active) return o_car_fire(pad);
     return (g_active->walk.keys & kKeyFire) ? 1 : 0;
 }
 
@@ -1014,6 +1001,7 @@ bool install() {
     ok &= hook("CPad::GetPedWalkUpDown", off::kFnPadWalkUD, off::kSigPadWalk, &hk_walk_ud, o_walk_ud);
     ok &= hook("CPad::GetWeapon", off::kFnPadFire, off::kSigPadFire, &hk_fire, o_fire);
     ok &= hook("CPad::WeaponJustDown", off::kFnPadFireDown, off::kSigPadFire, &hk_fire_down, o_fire_down);
+    ok &= hook("CPad::GetCarGunFired", off::kFnPadCarFire, off::kSigPadCarFire, &hk_car_fire, o_car_fire);
     ok &= hook("CPad::GetSprint", off::kFnPadSprint, off::kSigPadSprint, &hk_sprint, o_sprint);
     ok &= hook("CPad::GetTarget", off::kFnPadTarget, off::kSigPadTarget, &hk_target, o_target);
     ok &= hook("CPad::GetMeleeAttack", off::kFnPadMelee, off::kSigPadMelee, &hk_melee, o_melee);
@@ -1228,8 +1216,14 @@ bool may_fall(uintptr_t ped) {
 
 void sync(Player* p, const net::FootSync& s, uint64_t received_us) {
     if (!p) return;
+    const bool moves = s.left_right != 0 || s.up_down != 0, moved = p->last.left_right != 0 || p->last.up_down != 0;
+    // One that something else moves, an animation or ice, does not slow down without the keys.
+    p->stops = !moves && p->track.any && (moved || (p->stops && std::hypot(s.vx, s.vy) < kSlower * std::hypot(p->last.vx, p->last.vy)));
     p->last = s;
-    p->riding = false;
+    const float half = sync_heading(*p) / 2;
+    follow::add(p->track, {{s.x, s.y, s.z}, {std::cos(half), 0, 0, std::sin(half)}, {s.vx, s.vy, s.vz}},
+                static_cast<double>(received_us) / kTickUs, follow::kWalks);
+    p->riding = p->out = false;
     p->received_us = received_us;
     p->have_sync = true;
 }
@@ -1240,6 +1234,8 @@ namespace {
 template <typename Sync>
 void sync_inside(Player* p, const Sync& s, uint64_t received_us) {
     p->last = net::FootSync();
+    p->track = {};
+    p->stops = false;
     p->last.x = s.x;
     p->last.y = s.y;
     p->last.z = s.z;
@@ -1257,12 +1253,15 @@ void sync(Player* p, const net::CarSync& s, uint64_t received_us) {
     if (!p) return;
     sync_inside(p, s, received_us);
     p->car = s;
+    p->out = false;
 }
 
 void sync(Player* p, const net::PassengerSync& s, uint64_t received_us) {
     if (!p) return;
     sync_inside(p, s, received_us);
     p->car = net::CarSync();
+    p->out = s.drive_by;
+    p->out_keys = s.keys;
 }
 
 void set_busy(Player* p, bool busy) {
@@ -1276,7 +1275,7 @@ void aim(Player* p, const net::AimSync& a) {
     p->aim = a;
     if (!(std::fabs(a.pitch) <= 100.0f)) p->aim.pitch = 0.0f;
     p->aimed = true;
-    if (p->riding) return;
+    if (p->riding && !p->out) return;  // its gun is put away
     // How its weapon is loaded (0x12080): it reloads when its owner does.
     const int slot = field<int8_t>(p->ped, off::kPedWeaponSlot);
     if (slot < 0 || slot >= off::kWeaponSlots) return;

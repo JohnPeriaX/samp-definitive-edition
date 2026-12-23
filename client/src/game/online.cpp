@@ -426,7 +426,7 @@ void update_native_remotes(bool in_world) {
         // Everybody is in our interior, as far as drawing goes: the server decides who sees whom.
         if (me) remote::set_area(r.native, ped::area(me));
         riders::update(r.rider, r.native, {r.sync.x, r.sync.y, r.sync.z}, now_us);
-        if (r.from != Remote::From::Foot) acting::in_vehicle(id, r.act, r.native, r.from == Remote::From::Seat && r.ride.cuffed);
+        if (r.from != Remote::From::Foot) acting::in_vehicle(id, r.act, r.native, r.from == Remote::From::Seat ? &r.ride : nullptr);
         else if (!remote::busy(r.native)) acting::on_foot(id, r.act, r.native, r.sync, r.sync_us);
     }
 }

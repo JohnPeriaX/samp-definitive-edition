@@ -47,8 +47,8 @@ void __fastcall hk_update_hud(uintptr_t widget) {
     level = real;
 }
 
-// The keys the game names on the screen: "Adjust Hydraulics R", "Zoom". SA-MP names none, and those of the vehicles
-// other players drive past would show as well. The radar, the money and the big texts are widgets of other kinds.
+// The widgets that name keys, "Zoom" for one: SA-MP has none of them. The radar, the money and the big texts are widgets
+// of other kinds.
 using ShowWidgetFn = void(__fastcall*)(uintptr_t widget);
 ShowWidgetFn o_show_widget = nullptr;
 

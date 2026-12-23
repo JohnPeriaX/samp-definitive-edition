@@ -201,6 +201,11 @@ struct VehicleComponentGone {
     uint16_t id = 0, component = 0;
     bool read(BitStream& in);
 };
+struct VehicleCollisions {  // DisableRemoteVehicleCollisions
+    static constexpr uint8_t kId = 167;
+    bool off = false;
+    bool read(BitStream& in);
+};
 struct TrailerAttach {
     static constexpr uint8_t kId = 148;
     uint16_t trailer = 0, vehicle = 0;

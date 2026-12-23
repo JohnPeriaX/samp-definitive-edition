@@ -12,6 +12,7 @@
 #include "game/adrift.h"
 #include "game/car.h"
 #include "game/damage.h"
+#include "game/driveby.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/objects.h"
@@ -21,6 +22,7 @@
 #include "game/ped.h"
 #include "game/remote.h"
 #include "game/riders.h"
+#include "game/seats.h"
 #include "game/shots.h"
 #include "game/vehicles.h"
 #include "game/wreck.h"
@@ -35,9 +37,8 @@ namespace {
 constexpr ULONGLONG kWaitForVehicleMs = 10000;  // the server may put us into one that is still loading
 constexpr ULONGLONG kExitKeyMs = 60;            // the game lets only drivers out by itself
 constexpr ULONGLONG kDamageEveryMs = 500;
-constexpr float kPassengerReach = 8.0f;         // metres to the middle of the vehicle, like SA-MP
 constexpr int kParachute = 46;
-constexpr uint16_t kKeyEnterExit = 0x10;
+constexpr uint16_t kKeyEnterExit = 0x10, kKeyHorn = 0x2;
 
 struct Order {  // PutPlayerInVehicle
     int vehicle = -1;
@@ -54,6 +55,7 @@ uintptr_t g_stopped = 0;             // the locked one we were kept from getting
 bool g_passenger_key = false;
 ULONGLONG g_exit_key_at = 0;
 bool g_exit_key = false;
+bool g_lean_key = false;
 vehicles::LastDriven g_driven;
 int g_damage_of = -1;                // the vehicle g_damage belongs to
 car::Damage g_damage;
@@ -96,7 +98,10 @@ void carry_out_orders(uintptr_t me) {
         return;
     }
     if (car::seat_of(c, me) != g_put.seat) {
-        if (ped::vehicle(me)) car::take_out(me, riders::beside(c, g_put.seat));
+        if (ped::vehicle(me)) {
+            driveby::sit_back(me);
+            car::take_out(me, riders::beside(c, g_put.seat));
+        }
         const uintptr_t other = car::sitting(c, g_put.seat);
         if (other && other != me) car::take_out(other, riders::beside(c, g_put.seat));
         if (!car::put(me, c, g_put.seat)) SLOG("localplayer: no seat %d in vehicle %d", g_put.seat, g_put.vehicle);
@@ -179,15 +184,15 @@ void report_lost(uintptr_t me, net::Session& server) {
     g_driven.told();
 }
 
-// As samp.dll does it (0x6d90, 0xa6cd0): the nearest vehicle, whatever it is, locked or full; the rest is the game's: it
-// takes the free passenger's door nearest to the player, tries a locked one in vain, and puts the player into the seat
-// when all that takes more than three seconds. Another press begins anew. The server hears of every press.
+// As samp.dll does it (0x6d90, 0xa6cd0), but for which vehicle is meant (seats::rank); the rest is the game's: it takes
+// the free passenger's door nearest to the player, tries a locked one in vain, and puts the player into the seat when all
+// that takes more than three seconds. Another press begins anew. The server hears of every press.
 void passenger_key(uintptr_t me, net::Session& server) {
     const bool down = input::down('G');
     const bool pressed = down && !g_passenger_key;
     g_passenger_key = down;
     if (!pressed || ped::vehicle(me)) return;
-    const uintptr_t c = vehicles::nearest(ped::position(me), kPassengerReach);
+    const uintptr_t c = vehicles::to_ride(ped::position(me));
     const int id = c ? vehicles::id_of(c) : -1;
     DLOG("localplayer: passenger's key: vehicle %d%s%s%s", id, c && car::locked(c) ? ", locked" : "",
          c && riders::free_passenger_seat(c) < 0 ? ", no seat free" : "", g_into ? ", getting in already" : "");
@@ -230,6 +235,23 @@ void exit_key(uintptr_t me) {
     if (!g_exit_key_at || now - g_exit_key_at < kExitKeyMs) return;
     g_exit_key_at = 0;
     if (c && car::seat_of(c, me) > 0 && !g_out_of && !g_into) riders::leave(me, c);
+}
+
+// A passenger leans out of the window on the horn's key and shoots from there with what it has in its hand (samp.dll
+// 0x77b5). It sits back when that is empty, and here also on the same key again: in SA-MP it stays out there.
+void lean_key(uintptr_t me) {
+    const uintptr_t c = ped::vehicle(me);
+    const remote::LocalInput in = remote::local_input();
+    const bool down = c && !in.off && ((in.keys & kKeyHorn) || input::down('H'));
+    const bool pressed = down && !g_lean_key;
+    g_lean_key = down;
+    if (!c || g_into || g_out_of) return;
+    if (driveby::leans(me)) {
+        if (pressed || !driveby::can(me)) driveby::sit_back(me);
+    } else if (pressed && car::sitting(c, 0) != me) {
+        const bool out = driveby::lean_out(me);
+        if (!out) DLOG("localplayer: no leaning out of vehicle %d, seat %d, with weapon %d", vehicles::id_of(c), car::seat_of(c, me), ped::weapon(me));
+    }
 }
 
 void report_damage(uintptr_t me, net::Session& server) {
@@ -516,18 +538,20 @@ void update(bool in_world, net::Session& server) {
     watch_tasks(me, server);
     passenger_key(me, server);
     exit_key(me);
+    lean_key(me);
     report_damage(me, server);
 }
 
 // Where we look and aim (packet 203).
 void fill_aim(uintptr_t me, net::LocalState& s) {
-    constexpr int kFromCar = 55;  // SA-MP has no such view
+    constexpr int kFromCar = 55;  // a passenger's who leans out; a driver has no such view in SA-MP
     const uintptr_t cam = std::min<uint8_t>(mem::at<uint8_t>(off::kCameraActiveCam), 2) * off::kCamSize;
     const int mode = mem::at<int16_t>(off::kCamMode + cam);
     const ped::Vec3 front = mem::at<ped::Vec3>(off::kCamFront + cam), at = mem::at<ped::Vec3>(off::kCamPlace + cam);
     const float length = front.x * front.x + front.y * front.y + front.z * front.z;
     const uintptr_t data = mem::field<uintptr_t>(me, off::kPedPlayerData);
-    if (mode < 0 || mode > 64 || mode == kFromCar || !(length > 0.5f && length < 1.4f) ||
+    const uintptr_t c = ped::vehicle(me);
+    if (mode < 0 || mode > 64 || (mode == kFromCar && !driveby::leans(me)) || !(length > 0.5f && length < 1.4f) ||
         !(std::fabs(at.x) < 20000.0f && std::fabs(at.y) < 20000.0f && std::fabs(at.z) < 20000.0f) || !data)
         return;
     s.aim.camera_mode = static_cast<uint8_t>(mode);
@@ -546,7 +570,6 @@ void fill_aim(uintptr_t me, net::LocalState& s) {
         s.aim.weapon = mem::field<int32_t>(weapon, off::kWeaponState) == 2 ? net::AimSync::kReloading
                                                                            : static_cast<uint8_t>(std::clamp(clip, 0, 2));
     }
-    const uintptr_t c = ped::vehicle(me);
     const int model = c ? mem::field<int16_t>(c, off::kEntityModel) : 0;
     s.turret = model == 432 || model == 564 || model == 407 || model == 601;  // samp.dll 0xb0f50
     s.has_aim = true;
@@ -558,7 +581,7 @@ void fill(net::LocalState& s) {
     uintptr_t c = ped::vehicle(me);
     if (refused(me, c)) c = 0;  // on foot until it is out again
     const int seat = car::seat_of(c, me);
-    const ped::Vec3 p = ped::position(me), v = c ? car::speed(c) : ped::speed(me);
+    const ped::Vec3 p = seats::told(me), v = c ? car::speed(c) : ped::speed(me);
     s.x = p.x;
     s.y = p.y;
     s.z = p.z;
@@ -598,6 +621,7 @@ void fill(net::LocalState& s) {
     if (id < 0 || seat < 0) return;
     s.vehicle = id;
     s.seat = static_cast<uint8_t>(seat);
+    s.drive_by = seat != 0 && driveby::leans(me);
     if (seat != 0) return;
     const rot::Quat q = rot::conjugate(car::rotation(c));
     const ped::Vec3 at = car::position(c);

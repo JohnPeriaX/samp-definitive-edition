@@ -120,6 +120,25 @@ Vec3 point(uintptr_t car, const Vec3& o) {
     return at;
 }
 
+Vec3 offset(uintptr_t car, const Vec3& p) {
+    const Vec3 at = position(car), d = {p.x - at.x, p.y - at.y, p.z - at.z};
+    const uintptr_t m = matrix(car);
+    if (!m) return d;
+    const auto along = [&](uintptr_t row) {
+        const Vec3 axis = field<Vec3>(m, row);
+        return d.x * axis.x + d.y * axis.y + d.z * axis.z;
+    };
+    return {along(0x00), along(0x10), along(0x20)};
+}
+
+float distance(uintptr_t car, const Vec3& p) {
+    const Vec3 o = offset(car, p);
+    const float* box = mem::fn<const float*(__fastcall*)(uintptr_t)>(off::kFnEntityBox)(car);
+    if (!box) return std::hypot(o.x, o.y, o.z);
+    const auto outside = [](float v, float least, float most) { return std::max({0.0f, least - v, v - most}); };
+    return std::hypot(outside(o.x, box[0], box[3]), outside(o.y, box[1], box[4]), outside(o.z, box[2], box[5]));
+}
+
 void set_position(uintptr_t car, const Vec3& p) {
     const uintptr_t m = matrix(car);
     (m ? field<Vec3>(m, 0x30) : field<Vec3>(car, off::kEntityPosition)) = p;

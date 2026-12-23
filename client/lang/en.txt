@@ -42,6 +42,9 @@ help_screenshot = screenshot
 help_scroll = scroll the chat
 key_history = Up and Down in the chat
 help_history = earlier messages and commands
+help_passenger = get in as a passenger
+key_lean = H as a passenger
+help_lean = lean out of the window and shoot, H again to sit back
 help_server_keys = keys the server listens to
 
 ; --- F2, the commands

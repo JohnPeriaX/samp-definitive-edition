@@ -121,14 +121,14 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | Connection | `█████████░` 6 / 7 |
 | Sync | `██████████` 13 / 13 |
 | Players | `████████░░` 21 / 25 |
-| Vehicles | `████████░░` 9 / 12 |
+| Vehicles | `████████░░` 10 / 12 |
 | Objects and the world | `████████░░` 16 / 20 |
 | Camera | `████████░░` 4 / 5 |
 | Interface | `██████████` 12 / 12 |
 | Server settings | `█████░░░░░` 5 / 10 |
 | Keys and client commands | `███████░░░` 4 / 6 |
 | The game | `███████░░░` 5 / 7 |
-| **All** | **95 / 117** |
+| **All** | **96 / 117** |
 
 <details>
 <summary><b>Connection</b> (6 of 7)</summary>
@@ -194,7 +194,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Vehicles</b> (9 of 12)</summary>
+<summary><b>Vehicles</b> (10 of 12)</summary>
 
 - [x] Vehicles appear and disappear with streaming, with colours, paintjobs, tuning parts and sirens
 - [x] `SetVehicleParamsEx`: engine, lights, alarm, doors, bonnet, boot, objective
@@ -205,8 +205,8 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `PutPlayerInVehicle`, `RemovePlayerFromVehicle`
 - [x] `AttachTrailerToVehicle`, `DetachTrailerFromVehicle`
 - [x] Getting in and out, vehicle death, damage reports (`OnVehicleDamageStatusUpdate`)
+- [x] `DisableRemoteVehicleCollisions`
 - [ ] `SetVehicleNumberPlate`
-- [ ] `DisableRemoteVehicleCollisions`
 - [ ] Changes made in mod shops (`OnVehicleMod`, `OnVehiclePaintjob`, `OnVehicleRespray`)
 
 </details>
@@ -321,6 +321,8 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | F5 | Network statistics |
 | F7 | Chat: dimmer or hidden |
 | F8 | Screenshot to `Documents\GTA San Andreas User Files\SAMP\screens` |
+| G | Get in as a passenger |
+| H as a passenger | Lean out of the window and shoot, H again to sit back |
 
 | Command | What it does |
 | --- | --- |

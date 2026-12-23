@@ -139,6 +139,8 @@ constexpr uintptr_t kPlayerInfoState = 0x110;    // uint8: 0 = playing, 1 / 2 = 
 constexpr uintptr_t kPaysForDeath = 0x5030d96;   // uint8: being wasted costs the player money and its weapons
 constexpr uintptr_t kPlayerDataSprint = 0x24;    // float: sprint energy
 constexpr uintptr_t kPlayerDataFired = 0x38;     // float: how long it has been firing; its bullets scatter the more
+constexpr uintptr_t kPlayerDataFlags = 0x48;     // uint32
+constexpr uint32_t kPlayerAimsFreely = 0x8;      //   by the camera, at nobody in particular
 constexpr uintptr_t kPlayerDataLookPitch = 0x68; // float: how far up it aims, radians
 constexpr uintptr_t kPlayerInfoDrunk = 0x60;     // uint8: drunkenness, script command 052C
 constexpr uintptr_t kPlayerInfoMoney = 0xe8;     // int32, script command 0109
@@ -186,8 +188,12 @@ constexpr uintptr_t kPedAimsAt = 0xad0;          // CPed*: under the crosshair o
 constexpr uintptr_t kPedIntelligence = 0x5e8;    // CPedIntelligence*
 constexpr uintptr_t kIntelligenceTasks = 0x8;    // CTaskManager inside it: first the tasks a ped can have at a time,
 constexpr int kPrimaryTasks = 5;                 //   the first of them that is there runs, the last is the default one
+constexpr int kScriptedTask = 3;                 //   and this one comes from script commands
+constexpr uintptr_t kVtDelete = 0x0;             // void CTask::~CTask(this, 1): its memory goes back to the pool
 constexpr uintptr_t kVtSubTask = 0x10;           // CTask* CTask::GetSubTask(this)
 constexpr uintptr_t kVtTaskType = 0x20;          // int CTask::GetTaskType(this)
+constexpr uintptr_t kVtMakeAbortable = 0x30;     // bool CTask::MakeAbortable(this, CPed*, int how, const CEvent*)
+constexpr int kAbortSoon = 1;                    //   how: with the end of its animation, 2 = without
 
 // Tasks of a ped that have to do with vehicles
 constexpr uintptr_t kFnFindActiveTask = 0x1359de0;  // CTask* CTaskManager::FindActiveTaskByType(this, int type)
@@ -196,6 +202,7 @@ constexpr int kTaskEnterAsDriver = 701;
 constexpr int kTaskLeaveVehicle = 704;
 constexpr int kTaskCarDrive = 709;               // CTaskSimpleCarDrive: sits in a vehicle, the driver and everybody else
 constexpr uintptr_t kCarDriveFlags = 0x70;       //   uint8: 8 not in its place yet, 0x10 has got a passenger's pose
+constexpr int kTaskDriveBy = 1022;               // CTaskSimpleGangDriveBy: a passenger leans out and shoots
 constexpr int kTaskHandsUp = 413;
 constexpr int kTaskJetpack = 1303;
 constexpr int kTaskNamedAnimation = 401;         // CTaskSimpleRunNamedAnim, what the script commands 0605 and 0812 start:
@@ -209,13 +216,16 @@ constexpr uintptr_t kTaskVehicle = 0x18;         // CVehicle* in all three
 // Weapons. The slot of a weapon and more is in its CWeaponInfo.
 constexpr uintptr_t kWeaponInfos = 0x5685100;
 constexpr uintptr_t kWeaponInfoSize = 0x70;
-constexpr uintptr_t kWeaponInfoSlot = 0x14;      // int32, -1: none
+constexpr uintptr_t kWeaponInfoSlot = 0x14;      // int32, -1: none; the first field, int32: how it fires
+constexpr int kLastWeapon = 46;
 constexpr uintptr_t kWeaponState = 0x4;          // int32 of a CWeapon: 0 ready, 1 fires, 2 reloads, 3 empty
 constexpr uintptr_t kWeaponClip = 0x8;           // int32: what it can still fire without reloading
 constexpr uintptr_t kFnGiveWeapon = 0x1222990;   // int CPed::GiveWeapon(ped, int weapon, int ammo): its slot
 constexpr char kSigGiveWeapon[] = "40 56 41 54 41 55 41 56 41 57 48 83 EC 20 4C 63 E2";
 constexpr uintptr_t kFnSetCurrentWeapon = 0x1222c60;  // void CPed::SetCurrentWeapon(ped, int slot)
 constexpr char kSigSetCurrentWeapon[] = "48 89 5C 24 08 57 48 83 EC 20 48 63 FA 48 8B D9 83 FF FF";
+constexpr uintptr_t kFnRemoveWeaponModel = 0x1222440;  // void CPed::RemoveWeaponModel(ped, CWeapon*): out of its hand
+constexpr char kSigRemoveWeaponModel[] = "48 89 5C 24 08 57 48 83 EC 20 44 8B 1A 48 8B D9 41 8B D3 E8";
 // CWeapon's ways to fire: bool(weapon, CEntity* by, ...)
 constexpr uintptr_t kFnFireInstantHit = 0x13eeb10;
 constexpr char kSigFireInstantHit[] = "4C 8B DC 55 41 56 49 8D AB A8 FD FF FF 48 81 EC 48 03 00 00";
@@ -298,6 +308,8 @@ constexpr uint8_t kEntityIsPed = 3;
 // 0x11698e0), which leave a pair alone that has "no collision".
 constexpr uintptr_t kFnPedPreCollision = 0x1224b40;
 constexpr char kSigPedPreCollision[] = "40 53 48 83 EC 20 44 0F B6 52 6A 45 0F B6 D8 41 80 E2 07 48 8B D9 41 80 FA 02 75";
+constexpr uintptr_t kFnVehiclePreCollision = 0x13c74d0;  // CVehicle's, of all eleven classes
+constexpr char kSigVehiclePreCollision[] = "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 48 8D 6C 24 C1 48 81 EC B0 00 00 00 44 0F B6 52 6A";
 // CGameLogic::IsPlayerAllowedToGoInThisDirection: bool(CPed*, const CVector* direction, float). The two-player game
 // keeps its players within 20 m of each other: with two in CWorld::Players it says no to walking away.
 constexpr uintptr_t kFnMayWalkAway = 0x108bfa0;
@@ -336,6 +348,8 @@ constexpr uintptr_t kVehiclePool = 0x572b598;    // CPool*
 constexpr uintptr_t kVehicleSize = 0xdb8;
 constexpr uintptr_t kPhysicalTurnSpeed = 0x88;   // vec3
 constexpr uintptr_t kVehicleSiren = 0x675;       // uint8, bit 7 = on
+constexpr uintptr_t kVehicleHandling = 0x5b0;    // tHandlingData*
+constexpr uintptr_t kHandlingAnimations = 0xde;  //   uint8: those its people get in, sit and lean out with
 constexpr uintptr_t kVehicleDriver = 0x6a8;      // CPed*
 constexpr uintptr_t kVehiclePassengers = 0x6b0;  // CPed*[8]
 constexpr int kVehiclePassengerCount = 8;
@@ -603,6 +617,9 @@ constexpr Unwanted kUnwanted[] = {
     {"CCheat::ApplyCheat", 0x1081050, "48 8B C4 55 53 41 54 41 57 48 8D 6C 24 98 48 81"},  // SA-MP has no cheats
     {"CHud::DrawVitalStats", 0x11f7310, "40 55 41 56 48 8D 6C 24 88 48 81 EC 78 01 00 00"},  // the stats on a held key
     {"CGameLogic::PassTime", 0x108c8f0, "48 89 5C 24 20 57 48 83 EC 30 0F B6 3D"},  // twelve hours for being wasted
+    // void(int line, const Prompt*, bool): what a key does right now, bottom right ("Adjust Hydraulics R"). SA-MP names no
+    // keys, and those of the vehicles other players drive past would show as well.
+    {"the prompts that name keys", 0x11cd8d0, "4C 8B DC 55 53 57 41 57 49 8D AB 38 FF FF FF 48 81 EC A8 01 00 00 48 8B 05"},
     // The player is hungry after 48 hours of the game's clock: from then on each new hour takes 1.6 of its health.
     {"CPlayerInfo::WorkOutEnergyFromHunger", 0x1170500, "40 53 48 83 EC 60 80 3D ?? ?? ?? ?? 00 48 8B D9 0F 85"},
     // void(ped, int next): the gamepad's aim jumps to a ped and stays on it. samp.dll 0.3.7-R1 empties both functions of
@@ -885,6 +902,8 @@ constexpr uintptr_t kFnDriveByAbortable = 0x12eef90;  // CTaskSimpleGangDriveBy:
 constexpr char kSigDriveByAbortable[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 41 8D 40 FF";
 constexpr uintptr_t kFnDriveByAim = 0x12efe00;  // CTaskSimpleGangDriveBy: the player's aim (task, ped)
 constexpr char kSigDriveByAim[] = "40 57 48 83 EC 50 0F B6 05 ?? ?? ?? ?? 48 8B FA";
+constexpr uintptr_t kFnDriveByProcess = 0x12ef0f0;  // bool CTaskSimpleGangDriveBy::ProcessPed(task, ped): over
+constexpr char kSigDriveByProcess[] = "48 89 5C 24 18 57 48 81 EC 80 00 00 00 48 0F BE 82 10 0A 00 00 48 8B FA 48 8B D9";
 // The crouch blend of a player ped's bones (anim, TArray of bones, float), from CPlayerPed::ProcessControl. It reads
 // a broken bone list of some player peds and crashes; switching it off is a known fix.
 constexpr uintptr_t kFnCrouchBones = 0x1258df0;
@@ -907,12 +926,16 @@ constexpr char kSigMemoryFree[] = "48 85 C9 74 2E 53 48 83 EC 20 48 8B D9 48 8B 
 constexpr uintptr_t kFontMetrics = 0x5277de0;
 constexpr uintptr_t kFontMetricsSize = 0xd2;
 constexpr uintptr_t kFnPedTeleport = 0x1224f30;     // CPed::Teleport(this, const CVector&), clears the tasks
+constexpr uintptr_t kFnSitInCar = 0x12252c0;        // void CPed::SetPedPositionInCar(this): to its seat, every frame
+constexpr char kSigSitInCar[] = "4C 8B DC 49 89 5B 18 55 49 8D AB 08 FF FF FF 48 81 EC F0 01 00 00 41 0F 29 73 E8";
 constexpr uintptr_t kFnPadWalkLR = 0x11579b0;       // int16 CPad::GetPedWalkLeftRight(this, bool slow, int layer)
 constexpr uintptr_t kFnPadWalkUD = 0x1157ad0;       // int16 CPad::GetPedWalkUpDown(this, bool slow, int layer)
 constexpr char kSigPadWalk[] = "48 89 5C 24 10 57 48 83 EC 20 33 FF 0F B6";
 constexpr uintptr_t kFnPadFire = 0x115bf80;         // int CPad::GetWeapon(this, CPed*, bool)
 constexpr uintptr_t kFnPadFireDown = 0x115c2d0;     // bool CPad::WeaponJustDown(this, CPed*, bool)
 constexpr char kSigPadFire[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24";
+constexpr uintptr_t kFnPadCarFire = 0x1158ee0;      // int16 CPad::GetCarGunFired(this)
+constexpr char kSigPadCarFire[] = "40 53 48 83 EC 20 66 83 79 30 00 48 8B D9 74 08 33 C0 48 83 C4 20";
 constexpr uintptr_t kFnPadSprint = 0x115a610;       // bool CPad::GetSprint(this, int, bool)
 constexpr char kSigPadSprint[] = "48 89 6C 24 10 48 89 74 24 18 48 89 7C 24";
 constexpr uintptr_t kFnPadTarget = 0x115c500;       // bool CPad::GetTarget(this)
