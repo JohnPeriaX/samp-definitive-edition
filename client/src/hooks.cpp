@@ -2,6 +2,7 @@
 
 #include <MinHook.h>
 
+#include <atomic>
 #include <cctype>
 #include <cstdint>
 #include <cstring>
@@ -49,7 +50,21 @@ bool expected(const char* name, const void* target, const char* pattern) {
     return false;
 }
 
+std::atomic<DWORD> g_together{0};  // the thread that prepares its hooks
+
+MH_STATUS start(void* target) { return g_together == GetCurrentThreadId() ? MH_QueueEnableHook(target) : MH_EnableHook(target); }
+
 }  // namespace
+
+Together::Together() { g_together = GetCurrentThreadId(); }
+
+Together::~Together() {
+    g_together = 0;
+    const ULONGLONG before = GetTickCount64();
+    const MH_STATUS st = MH_ApplyQueued();
+    if (st == MH_OK) SLOG("hooks: all of them started, %llu ms", static_cast<unsigned long long>(GetTickCount64() - before));
+    else SLOG("hooks: starting them failed: %s", MH_StatusToString(st));
+}
 
 bool check(const char* name, const void* target, const char* expect) { return expected(name, target, expect); }
 
@@ -65,7 +80,7 @@ bool init() {
 bool attach(const char* name, void* target, const char* expect, void* detour, void** original) {
     if (!expected(name, target, expect)) return false;
     MH_STATUS st = MH_CreateHook(target, detour, original);
-    if (st == MH_OK) st = MH_EnableHook(target);
+    if (st == MH_OK) st = start(target);
     if (st != MH_OK) {
         SLOG("hooks: %s at %p failed: %s", name, target, MH_StatusToString(st));
         return false;
@@ -90,7 +105,7 @@ bool patch(const char* name, void* target, const char* expect, const void* bytes
 bool attach_api(const wchar_t* module, const char* func, void* detour, void** original) {
     void* target = nullptr;
     MH_STATUS st = MH_CreateHookApiEx(module, func, detour, original, &target);
-    if (st == MH_OK) st = MH_EnableHook(target);
+    if (st == MH_OK) st = start(target);
     if (st != MH_OK) {
         SLOG("hooks: %s failed: %s", func, MH_StatusToString(st));
         return false;

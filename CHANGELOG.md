@@ -3,6 +3,13 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.83](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.83) - 2026-12-23
+
+- **Quick from side to side while aiming.** Walking with an aimed gun took a third of a second to get going, and as long again to turn round. SA-MP changes the original here, and now the client does the same: full speed after eight frames, whatever the frame rate, so weaving between two shots works as players know it, the crouch trick included.
+- **No more "Connecting to Social Club... Please wait".** Whoever pressed a key or clicked before Rockstar's sign-in was through got this window, while the game started and again while it closed, and the game stood still until somebody pressed OK. It just goes on now. Only when the sign-in does not come for a whole minute does the window tell you.
+- **The game starts two to three seconds sooner.** The client put its changes into the game one after the other and stopped every thread for each of them. Now all of them go in at once.
+- **Signs in text draws.** Colons, quotes, brackets and the other signs look and sit as they do in San Andreas. "B: +$14919" used to read "b= +$14919".
+
 ## [0.82](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.82) - 2026-12-23
 
 - **A crash is gone:** the game could close by itself after a while of driving or flying about, when a server's mapping came into view again. The engine throws out a material that nothing uses any more and gives its place in memory to something new; the client took that new thing, the light of a street lamp, for the material of a wall. Now it sees that it is another one and loads the material again. Everything else the client remembers of the engine's objects is checked the same way.

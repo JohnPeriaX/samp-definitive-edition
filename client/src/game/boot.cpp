@@ -18,6 +18,7 @@
 #include "game/footing.h"
 #include "game/gamefiles.h"
 #include "game/grass.h"
+#include "game/gunwalk.h"
 #include "game/limits.h"
 #include "game/mapactors.h"
 #include "game/mapmark.h"
@@ -33,6 +34,7 @@
 #include "game/shapes.h"
 #include "game/singleplayer.h"
 #include "game/sky.h"
+#include "game/socialclub.h"
 #include "game/vehicles.h"
 #include "game/worldmap.h"
 #include "hooks.h"
@@ -400,6 +402,7 @@ void install(HMODULE exe, HMODULE self) {
     chat::add_debug("Connecting to %s:%d...", cfg.host.c_str(), cfg.port);
 
     if (!hooks::init()) return;
+    const hooks::Together together;
     assets::set_reader(&gamefiles::content);
     if (cfg.autostart && cfg.loading_screen) loading::enable();  // the sound is off since the start, see dllmain
     overlay::install(self);
@@ -421,6 +424,7 @@ void install(HMODULE exe, HMODULE self) {
                   reinterpret_cast<void*>(&hk_launch_game), reinterpret_cast<void**>(&o_launch_game));
     hooks::attach("CRunningScript::Process", at(off::kFnRunningScriptProcess), off::kSigRunningScriptProcess,
                   reinterpret_cast<void*>(&hk_script_process), reinterpret_cast<void**>(&o_script_process));
+    socialclub::install();
     limits::install();
     shapes::install();
     worldmap::install();
@@ -429,6 +433,7 @@ void install(HMODULE exe, HMODULE self) {
     pillion::install();
     acting::install();
     shots::install();
+    gunwalk::install();
     vehicles::install();
     crowd::install();
     footing::install();

@@ -230,33 +230,67 @@ const char* key_text(const std::string& action) {
     return it != keys.end() ? it->second : nullptr;
 }
 
+// The signs on SA's two sheets of letters, and where each is in the 32 x 20 units of its letter, measured on the game's
+// own fonts.txd. Two fonts share a sheet, and the second one takes most of its signs from the first one's part. Some
+// codes show another sign than their own: "|" is a "°" there, "^" and "@" an upside down "!", "{" a "?", "*" the second
+// font's "&", and the gothic letters' and the menu font's "]" a star. What is not here SA does not draw at all ("[" of
+// those two). The faces of this game have signs of their own shape and height, pricedown an infinity sign for "<" and
+// a ":" low on the line like a "=": so the signs are put into SA's places.
+struct Sign {
+    uint8_t glyph, face;  // SA's glyph, and the font whose face has it
+    char16_t letter;
+    float x0, y0, x1, y1;
+};
+constexpr Sign kGothicSigns[] = {
+    {0x01, 2, u'!', 2.2f, 5.2f, 8.1f, 15.3f}, {0x02, 2, u'"', 4.0f, 1.5f, 11.8f, 6.8f},
+    {0x04, 2, u'$', 1.5f, 3.2f, 23.4f, 17.8f}, {0x05, 2, u'%', 2.0f, 4.8f, 28.5f, 15.6f},
+    {0x07, 2, u'\'', 3.5f, 0.7f, 6.9f, 6.3f}, {0x08, 2, u'(', 2.5f, 4.8f, 10.7f, 15.6f},
+    {0x09, 2, u')', 2.0f, 4.8f, 10.0f, 15.6f}, {0x0a, 2, u'&', 2.2f, 5.2f, 28.0f, 15.3f},
+    {0x0b, 2, u'+', 3.0f, 3.7f, 24.5f, 15.3f}, {0x0c, 2, u',', 3.2f, 12.2f, 9.1f, 17.9f},
+    {0x0d, 2, u'-', 2.0f, 9.0f, 10.2f, 11.1f}, {0x0e, 2, u'.', 1.2f, 13.8f, 5.2f, 15.3f},
+    {0x0f, 2, u'/', 3.0f, 4.8f, 14.0f, 15.6f}, {0x1a, 2, u':', 3.2f, 6.9f, 9.1f, 15.3f},
+    {0x1b, 2, u';', 2.2f, 6.9f, 8.1f, 17.9f}, {0x1c, 2, u'<', 3.0f, 4.2f, 24.4f, 14.6f},
+    {0x1d, 2, u'=', 2.5f, 6.9f, 24.5f, 12.0f}, {0x1e, 2, u'>', 3.0f, 4.3f, 24.4f, 14.4f},
+    {0x20, 2, u'\u00a1', 1.2f, 6.8f, 7.1f, 16.9f}, {0x3c, 2, u'\\', 2.7f, 4.8f, 14.0f, 15.6f},
+    {0x3d, 3, u'*', 1.0f, 1.9f, 31.0f, 16.4f}, {0x3e, 2, u'\u00a1', 3.3f, 5.2f, 9.1f, 15.3f},
+    {0x5b, 2, u'?', 2.0f, 5.2f, 18.3f, 15.3f}, {0x5c, 2, u'\u00b0', 1.0f, 4.7f, 16.3f, 10.5f},
+};
+constexpr Sign kSubtitleSigns[] = {
+    {0x01, 1, u'!', 2.0f, 4.2f, 9.1f, 15.6f}, {0x02, 1, u'"', 0.9f, 3.1f, 15.3f, 7.7f},
+    {0x03, 1, u'#', 2.0f, 3.1f, 21.4f, 15.3f}, {0x04, 1, u'$', 1.0f, 2.8f, 20.1f, 18.0f},
+    {0x05, 1, u'%', 0.0f, 3.1f, 31.5f, 16.7f}, {0x06, 1, u'&', 0.9f, 3.8f, 24.2f, 15.6f},
+    {0x07, 1, u'\'', 1.0f, 3.1f, 7.8f, 7.7f}, {0x08, 1, u'(', 2.0f, 4.1f, 11.1f, 18.1f},
+    {0x09, 1, u')', 2.0f, 4.1f, 10.9f, 18.3f}, {0x0a, 3, u'&', 0.0f, 3.5f, 22.6f, 16.3f},
+    {0x0b, 1, u'+', 2.0f, 4.9f, 20.0f, 14.2f}, {0x0c, 1, u',', 2.0f, 11.8f, 10.5f, 17.2f},
+    {0x0d, 1, u'-', 1.9f, 10.0f, 12.3f, 13.0f}, {0x0e, 1, u'.', 1.3f, 11.6f, 9.1f, 15.6f},
+    {0x0f, 1, u'/', 1.0f, 3.7f, 14.0f, 18.5f}, {0x1a, 1, u':', 3.0f, 7.4f, 10.2f, 15.6f},
+    {0x1b, 1, u';', 2.0f, 7.4f, 10.5f, 17.4f}, {0x1c, 1, u'<', 3.0f, 5.1f, 21.0f, 14.2f},
+    {0x1d, 1, u'=', 3.0f, 6.8f, 21.0f, 12.6f}, {0x1e, 1, u'>', 3.0f, 4.9f, 21.0f, 14.2f},
+    {0x1f, 1, u'?', 0.9f, 3.8f, 15.3f, 15.4f}, {0x20, 3, u'\u00a1', 0.0f, 3.7f, 8.1f, 16.5f},
+    {0x3b, 1, u'[', 3.1f, 4.2f, 12.2f, 18.0f}, {0x3c, 1, u'\\', 0.9f, 3.7f, 13.3f, 18.5f},
+    {0x3d, 1, u']', 3.0f, 4.2f, 11.3f, 18.0f}, {0x3e, 1, u'\u00a1', 4.1f, 4.4f, 11.1f, 15.8f},
+    {0x40, 1, u'`', 0.6f, 4.2f, 7.9f, 6.8f}, {0x5b, 3, u'?', 1.0f, 3.7f, 19.1f, 16.3f},
+    {0x5c, 3, u'\u00b0', 3.0f, 3.1f, 12.2f, 7.8f}, {0x5d, 3, u'$', 0.0f, 2.6f, 18.1f, 17.4f},
+    {0x5e, 3, u'(', 0.0f, 0.4f, 13.2f, 20.0f}, {0x5f, 3, u')', 0.0f, 0.4f, 13.2f, 20.0f},
+    {0x9a, 3, u':', 4.1f, 6.3f, 12.2f, 14.2f}, {0xce, 3, u'\'', 1.0f, 0.0f, 9.1f, 4.6f},
+    {0xcf, 3, u'.', 0.0f, 12.8f, 8.1f, 15.8f},
+};
+
+const Sign* sign_of(int font, uint16_t glyph) {
+    const auto look = [&](const auto& table) -> const Sign* {
+        for (const Sign& s : table)
+            if (s.glyph == glyph) return &s;
+        return nullptr;
+    };
+    return metric_of(font) == 0 ? look(kGothicSigns) : look(kSubtitleSigns);
+}
+
 struct Glyph {
     uint16_t sa = 0;      // SA's glyph: its width, and its picture where the face lacks the letter; 0 and 0xd0 are blanks
     uint16_t letter = 0;  // UTF-16 in this game's face, 0 for none
     int face = 0;         // the font whose face has it
-    bool star = false;    // the star of the wanted level
+    const Sign* sign = nullptr;  // its place, when it is no letter or digit
 };
-
-// Two fonts share a sheet of SA's, and the second takes most of its signs from the first one's part: a "<" of
-// pricedown is the subtitles' one. The other sheet's signs are the menu font's, for the gothic letters as well; it has
-// a star in the place of "]" and nothing in that of "[". Both have one "*", which looks like the second font's "&".
-// This game's faces have pictures of their own there: its pricedown an infinity sign for "<" and a star for "*".
-void sign(Glyph& g, int font) {
-    constexpr uint16_t kAnd = 0x0a, kSecondFont = 0x5b;
-    const bool gothic_sheet = font == 0 || font == 2;
-    if (g.letter == '*') g.letter = '&';
-    if (gothic_sheet && g.letter == ']') {
-        g.letter = '*';
-        g.face = 3;
-        g.star = true;
-    } else if (gothic_sheet && g.letter == '[') {
-        g.sa = 0;
-    } else if (g.sa == kAnd || g.sa >= kSecondFont) {
-        g.face = gothic_sheet ? 2 : 3;
-    } else {
-        g.face = gothic_sheet && !(font == 0 && g.letter == '?') ? 2 : gothic_sheet ? 0 : 1;
-    }
-}
 
 uint16_t capital_of(uint16_t u) {
     if ((u >= 'a' && u <= 'z') || (u >= 0x430 && u < 0x450)) return static_cast<uint16_t>(u - 0x20);
@@ -276,7 +310,15 @@ Glyph glyph_of(char letter, int font) {
     }
     g.face = font;
     if (font >= 2) g.letter = capital_of(g.letter);  // SA's menu and pricedown fonts have capitals only
-    if (g.letter && g.letter < 0x80 && !std::isalnum(g.letter)) sign(g, font);
+    if (g.letter && g.letter < 0x80 && !std::isalnum(g.letter)) {
+        g.sign = sign_of(font, g.sa);
+        if (g.sign) {
+            g.letter = g.sign->letter;
+            g.face = g.sign->face;
+        } else if (font != 0 || g.letter != '?') {  // the gothic face has a "?" of its own; SA's sheet has none
+            g.letter = 0;
+        }
+    }
     return g;
 }
 
@@ -490,9 +532,6 @@ struct Drawn {
     }
 };
 
-// The star of the wanted level in SA's 32 x 20 units of a letter, measured on its sheet.
-constexpr float kStar[4] = {1.0f, 1.9f, 31.0f, 16.4f};
-
 // One line as RenderFontBuffer draws it, with this game's faces of SA's fonts; SA's own picture of a letter the face
 // has not got. A shade, the edge or the shadow, keeps its colour; else the codes change it. The edge (more than 0): only
 // that.
@@ -525,11 +564,12 @@ void draw_line(ImDrawList* dl, const std::string& text, float x, float y, const 
         if (!faces[g.face]) faces[g.face].emplace(g.face, s.scale_y);
         const Drawn& d = *faces[g.face];
         const letters::Shape* drawn = d.k != 0 && g.letter ? letters::shape(g.face, g.letter) : nullptr;
-        if (drawn && drawn->visible() && g.star) {
-            const float kx = (kStar[2] - kStar[0]) * s.scale_x / (drawn->x1 - drawn->x0);
-            const float ky = (kStar[3] - kStar[1]) * s.scale_y / (drawn->y1 - drawn->y0);
-            letters::draw(dl, g.face, g.letter, left + kStar[0] * s.scale_x - drawn->x0 * kx,
-                          y + kStar[3] * s.scale_y + drawn->y0 * ky, kx, ky, colour, edge_x, edge_y);
+        if (drawn && drawn->visible() && g.sign) {
+            const Sign& place = *g.sign;
+            const float kx = (place.x1 - place.x0) * s.scale_x / (drawn->x1 - drawn->x0);
+            const float ky = (place.y1 - place.y0) * s.scale_y / (drawn->y1 - drawn->y0);
+            letters::draw(dl, g.face, g.letter, left + place.x0 * s.scale_x - drawn->x0 * kx,
+                          y + place.y1 * s.scale_y + drawn->y0 * ky, kx, ky, colour, edge_x, edge_y);
             continue;
         }
         if (drawn) {

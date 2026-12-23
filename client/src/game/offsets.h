@@ -56,6 +56,10 @@ constexpr uintptr_t kFnUiLoadSlot = 0xaff010;        // void(UGameterface*, bool
 constexpr char kSigUiLoadSlot[] = "48 89 5C 24 10 48 89 74 24 18 57 48";
 constexpr uintptr_t kFnLaunchGame = 0xbc5af0;        // void(UObject* ctx, const FString& game)
 constexpr char kSigLaunchGame[] = "48 83 EC 28 48 89 5C 24 30 4C 8B C1";
+// bool(UGameterface*, bool quiet): whether keys and clicks may go to the game, false until the Social Club has signed the
+// player in. Without `quiet` a system's window says so and the game stands still until it is closed.
+constexpr uintptr_t kFnMayInput = 0xb039d0;
+constexpr char kSigMayInput[] = "40 53 48 83 EC 50 48 83 3D ?? ?? ?? ?? 00 0F B6 DA 0F 84 ?? ?? ?? ?? 80 79 31 00 0F 84";
 constexpr uintptr_t kFnLoadDataInSlot = 0x1299170;   // bool(UGameterface*, int slot), subclass vtable 0x568;
                                                      // slot -1 = last used slot
 constexpr char kSigLoadDataInSlot[] = "48 89 5C 24 08 48 89 6C 24 10 48 89";
@@ -898,6 +902,16 @@ constexpr uintptr_t kFnControlFighter = 0x13621b0;
 constexpr char kSigControlFighter[] = "40 53 55 41 56 48 81 EC C0 00 00 00 48 8B";
 constexpr uintptr_t kFnControlGun = 0x1362870;
 constexpr char kSigControlGun[] = "48 89 5C 24 18 48 89 4C 24 08 57 48 81 EC";
+// CTaskSimpleUseGun::ControlGunMove(this, const CVector2D* want) and the end of SetMoveAnim(this, CPed*).
+constexpr uintptr_t kFnControlGunMove = 0x12e5a80;
+constexpr uintptr_t kFnSetGunMoveAnim = 0x12e62f0;
+constexpr uintptr_t kGunMoveStep = 0x12e5a8d;  // movss xmm2, [the length of the frame], then * 0.07
+constexpr char kSigGunMoveStep[] = "F3 0F 10 15 43 48 F5 03 F3 0F 5C D9 F3 0F 59 15 07 28 8E 03";
+constexpr size_t kGunMoveStepSize = 8;
+constexpr uintptr_t kGunStepsAnew = 0x12e6594;  // jae: past setting the four walks back to their start
+constexpr char kSigGunStepsAnew[] = "73 40 4D 85 F6 74 0B 0F 57 C9 49 8B CE E8";
+constexpr uintptr_t kTwo = 0x4bc8ff0;  // a constant of the game: 2.0f
+constexpr char kSigTwo[] = "00 00 00 40";
 
 // Vehicle control: ProcessControl(CVehicle*) of every class, vtable 0x50. Inside it the driver's controls are
 // read from Pads[driver's ped type], so the other players' vehicles use the second pad.
