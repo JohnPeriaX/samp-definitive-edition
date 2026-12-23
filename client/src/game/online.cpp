@@ -31,6 +31,7 @@
 #include "game/entrances.h"
 #include "game/firstperson.h"
 #include "game/gangzones.h"
+#include "game/mapmark.h"
 #include "game/grass.h"
 #include "game/native.h"
 #include "game/materials.h"
@@ -481,6 +482,8 @@ void update_panels() {
     std::vector<int> picked;
     scoreboard::take_clicks(picked);
     for (int id : picked) g_session->send_click_player(id, 0);
+    ped::Vec3 mark;
+    if (mapmark::put(mark)) g_session->send_click_map(mark.x, mark.y, mark.z);
     // F5 shows the last minute, so the network is looked at all the time; what is around only while it is open.
     static ULONGLONG looked_at = 0;
     if (netstats::visible() || now - looked_at >= 1000) {
@@ -812,7 +815,7 @@ void apply(const net::GameEvent& e) {
         buildings::configure(config().remove_buildings);
         objects::set_player_handles(&handle_of_player);
         sky::begin();
-        orders::start_skills();
+        orders::start_stats();
         break;
     case K::World:
         apply_world(static_cast<uint8_t>(e.i[0]), e.data);

@@ -327,13 +327,21 @@ void run(const std::vector<Player>& players, int32_t me, const ped::Vec3& me_at)
     g_marks.swap(next);
 }
 
+const Checkpoint* the_goal() {
+    for (const Checkpoint* c : {&g_check, &g_race})
+        if (c->want && c->blip >= 0) return c;
+    return nullptr;
+}
+
 bool goal(ped::Vec3& at) {
-    for (const Checkpoint* c : {&g_check, &g_race}) {
-        if (!c->want || c->blip < 0) continue;
-        at = {c->pos.x, c->pos.y, c->pos.z};
-        return true;
-    }
-    return false;
+    const Checkpoint* c = the_goal();
+    if (c) at = {c->pos.x, c->pos.y, c->pos.z};
+    return c != nullptr;
+}
+
+int32_t goal_blip() {
+    const Checkpoint* c = the_goal();
+    return c ? c->blip : -1;
 }
 
 void reset() {

@@ -87,6 +87,7 @@ constexpr uint8_t kDeath = 53;
 constexpr uint8_t kGiveTakeDamage = 115;
 constexpr uint8_t kDamageActor = 177;
 constexpr uint8_t kInteriorChange = 118;
+constexpr uint8_t kClickMap = 119;
 constexpr uint8_t kPickedUp = 131;
 constexpr uint8_t kTextDrawClick = 83;
 constexpr uint8_t kScores = 155;
@@ -678,6 +679,14 @@ void Session::send_click_player(int player, int source) {
     bs.write_u16(static_cast<uint16_t>(player));
     bs.write_u8(static_cast<uint8_t>(source));
     queue_rpc(rpc::kClickPlayer, std::move(bs));
+}
+
+void Session::send_click_map(float x, float y, float z) {
+    BitStream bs;
+    bs.write_float(x);
+    bs.write_float(y);
+    bs.write_float(z);
+    queue_rpc(rpc::kClickMap, std::move(bs));
 }
 
 void Session::send_rcon(const std::string& command) {

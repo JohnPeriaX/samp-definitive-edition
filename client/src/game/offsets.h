@@ -367,6 +367,7 @@ constexpr uintptr_t kBikeWheelsDown = 0xb98;
 constexpr uintptr_t kVtAboveRoad = 0x1e0;        // float(): the height of its middle over the road
 constexpr uintptr_t kPlaneGearUp = 0xd54;        // float, 1 = retracted
 constexpr int kStatusPhysics = 3;                // kEntityStatus >> 3: drives by itself, like the traffic
+constexpr int kStatusAbandoned = 4;              // nobody's
 constexpr int kStatusWrecked = 5;
 constexpr int kStatusRemote = 8;                 // a toy, driven from outside
 // CHeli's own ProcessControl part (vtable 0x268, 0x13b1db0) stops its engine and slows its rotor unless the status is
@@ -507,6 +508,7 @@ constexpr uintptr_t kUeNext = 0x28;                 // UField
 constexpr uintptr_t kUeSuper = 0x40;                // UStruct
 constexpr uintptr_t kUeChildren = 0x48;             // UStruct: its functions, through kUeNext
 constexpr uintptr_t kUeFunctionParamsSize = 0xb6;   // uint16 of UFunction
+constexpr uintptr_t kUeScript = 0x60;               // UStruct: TArray<uint8>, what a blueprint's function does
 constexpr uintptr_t kVtProcessEvent = 0x218;        // void UObject::ProcessEvent(UFunction*, void* params)
 constexpr uintptr_t kUeOwner = 0xe0;                // AActor
 constexpr uintptr_t kUeRootComponent = 0x130;       // AActor
@@ -1029,6 +1031,39 @@ constexpr uintptr_t kRadarAreaPaint = 0x368;     // GangMI: MI_GangTerritory, Co
 constexpr uintptr_t kRadarAreaPatterns = 0x370;  // two TArrays of materials for the colour-blind, by gang; [0] = none's
 constexpr uintptr_t kRadarAreaLift = 0x2bc;      // float, 0.0025: how much higher each lies than the one before
 constexpr uintptr_t kRadarPathPart = 0x320;      // PathComponent, the mesh of the route's line
+
+// The blips (SA: CRadar::ms_RadarTrace), 0x30 bytes each. A script's handle: the counter << 16 | the index.
+constexpr uintptr_t kBlips = 0x542a7b0;
+constexpr uintptr_t kBlipSize = 0x30;
+constexpr int kBlipCount = 250;
+constexpr uintptr_t kBlipPlace = 0x08;    // three floats
+constexpr uintptr_t kBlipCounter = 0x14;  // uint16
+constexpr uintptr_t kBlipFlags = 0x29;
+constexpr uint8_t kBlipInUse = 2, kBlipShortRange = 4;
+constexpr uintptr_t kBlipKind = 0x2a;       // two bits how it is shown, four bits what it is on
+constexpr uint8_t kBlipOwnMark = 0x40;      // ... and this one for the mark the player put on the map
+
+// The way along the roads, a line on the radar and on the map of the menu, at the end of CRadar::DrawBlips. Without a
+// mission it goes to the player's own mark only, never to a blip of short range, in a road vehicle outside; it goes
+// away 25 m from the mark. The line stays while it begins at the mark and we are less than 10 m off it, else it is
+// searched anew, at once: the nodes of the roads on the way are asked for only while the direction is not known (0).
+constexpr uintptr_t kFnRoute = 0x11c5d00;  // void()
+constexpr char kSigRoute[] = "48 8B C4 55 53 48 8D 68 C8 48 81 EC 28 01 00 00 48 8B 1D";
+constexpr uintptr_t kRouteOnFoot = 0x11c63b5;  // je 0x11c63bc, "in no vehicle: no line" -> je 0x11c63df, on with it
+constexpr char kSigRouteOnFoot[] = "74 05 45 84 C9 74 23 48 8D 8B E8 05 00 00";
+constexpr char kRouteOnFootOwn[] = "\x74\x28";
+constexpr uintptr_t kFnClearRoute = 0xb87d40;  // void(AGTARadar*)
+constexpr char kSigClearRoute[] = "40 53 48 83 EC 20 48 8B D9 48 81 C1 E8 05 00 00";
+constexpr uintptr_t kRadarRoute = 0x5e8;       // of the radar's actor: TArray of points in cm, the mark first
+constexpr uintptr_t kRadarRouteOff = 0x5f8;    // float: how far off the line we are, in cm
+constexpr uintptr_t kRouteReach = 0x5030d98;   // float, metres: how far the nodes are wanted; 350 without a line
+constexpr uintptr_t kRouteDirection = 0x58013a8;  // three floats, to the mark
+constexpr uintptr_t kRouteWide = 0x572b29c;       // uint8: twice that far
+// The player's mark is put, or put elsewhere: int handle(?, const Vec3* place). Near another blip it takes its place.
+constexpr uintptr_t kFnPutMark = 0x11c41e0;
+constexpr char kSigPutMark[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 40 48 8B FA 48 8D 05";
+constexpr uintptr_t kFnGroundZ = 0x11918f0;  // CWorld::FindGroundZForCoord: float(float x, float y)
+constexpr char kSigGroundZ[] = "4C 8B DC 53 48 81 EC E0 00 00 00 41 0F 29 73 E8";
 
 constexpr uintptr_t kAnimGroupsRocket = 0x1251c18;
 constexpr char kSigAnimGroupsRocket[] = "48 85 C0 74 37";  // test rax, rax; je +0x37

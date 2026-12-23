@@ -16,6 +16,7 @@
 
 #include "game/car.h"
 #include "game/enginesound.h"
+#include "game/rotor.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/offsets.h"
@@ -598,10 +599,31 @@ struct AsPlayers {
     AsPlayers& operator=(const AsPlayers&) = delete;
 };
 
+// A helicopter with its engine off, whoever sits in it: nobody's meanwhile, see rotor.h.
+struct AsNobodys {
+    uint8_t* status = nullptr;
+    uint8_t was = 0, shown = 0;
+    explicit AsNobodys(uintptr_t vehicle) {
+        if (car::kind(vehicle) != car::Kind::Heli) return;
+        uint8_t& s = field<uint8_t>(vehicle, off::kEntityStatus);
+        const int show = rotor::status(s >> 3, car::engine(vehicle));
+        if (show == s >> 3) return;
+        status = &s;
+        was = s;
+        shown = s = static_cast<uint8_t>((s & 7) | show << 3);
+    }
+    ~AsNobodys() {
+        if (status && *status >> 3 == shown >> 3) *status = static_cast<uint8_t>((*status & 7) | (was & 0xF8));
+    }
+    AsNobodys(const AsNobodys&) = delete;
+    AsNobodys& operator=(const AsNobodys&) = delete;
+};
+
 void drive(uintptr_t vehicle, ControlFn original) {
     Player* p = g_active ? nullptr : find(field<uintptr_t>(vehicle, off::kVehicleDriver));
     const uintptr_t second = second_player();
     if (!p || (second && second != p->ped)) {
+        const AsNobodys engine_off(vehicle);
         original(vehicle);
         return;
     }
@@ -615,6 +637,7 @@ void drive(uintptr_t vehicle, ControlFn original) {
     p->on_foot = false;
     const rot::Vec3 front = rot::to_basis(car::rotation(vehicle)).forward;
     const AsPlayers as_players(vehicle);
+    const AsNobodys engine_off(vehicle);
     run_control(*p, original, vehicle, std::atan2(-front.x, front.y));
 }
 
@@ -624,7 +647,10 @@ void drive(uintptr_t vehicle, ControlFn original) {
 void vehicle_control(uintptr_t vehicle, ControlFn original) {
     const bool glides = vehicles::gliding(vehicle);
     const Vec3 speed = car::speed(vehicle);
+    float* const rotor = car::kind(vehicle) == car::Kind::Heli ? &field<float>(vehicle, off::kHeliRotorSpeed) : nullptr;
+    const float turned = rotor ? *rotor : 0.0f;
     drive(vehicle, original);
+    if (rotor) *rotor = rotor::speed(turned, *rotor, at<float>(off::kTimeStep));
     if (!glides) return;
     car::set_speed(vehicle, speed);
     car::set_turn_speed(vehicle, {});
@@ -653,7 +679,8 @@ int32_t __fastcall hk_steer_ud(uintptr_t pad) { return g_active ? g_active->driv
 int32_t pedal(uint16_t key) { return (g_active->drive.keys & key) ? 255 : 0; }
 
 // SA's vehicles do not drive with the engine off (SA-MP's SetVehicleParamsEx). This game still gives a motorbike or
-// a quad the gas, so the player's own pad gives none then. Bicycles have no engine.
+// a quad the gas, so the player's own pad gives none then, and no brake either, as samp.dll has it (0x9e839): the
+// vehicle rolls on, the handbrake holds it. Bicycles have no engine.
 bool stalled() {
     const uintptr_t me = ped::local();
     const uintptr_t c = me ? ped::vehicle(me) : 0;
@@ -666,7 +693,10 @@ int32_t __fastcall hk_accelerate(uintptr_t pad) {
     return stalled() ? 0 : o_accelerate(pad);
 }
 
-int32_t __fastcall hk_brake(uintptr_t pad) { return g_active ? pedal(kCarBrake) : o_brake(pad); }
+int32_t __fastcall hk_brake(uintptr_t pad) {
+    if (g_active) return pedal(kCarBrake);
+    return stalled() ? 0 : o_brake(pad);
+}
 
 int32_t __fastcall hk_handbrake(uintptr_t pad) { return g_active ? pedal(kCarHandbrake) : o_handbrake(pad); }
 
@@ -907,7 +937,9 @@ void __fastcall hk_vehicle_audio(uintptr_t audio) {
     const uintptr_t driver = vehicle ? field<uintptr_t>(vehicle, off::kVehicleDriver) : 0;
     if (!driver || driver == ped::local() || field<uint32_t>(driver, off::kPedType) > 1) {
         o_vehicle_audio(audio);
-        if (driver && driver == ped::local()) {
+        // A helicopter sounds by its rotor, and the game starts those sounds again as soon as they are gone: stopped
+        // twice a second they stuttered for as long as the engine was off. They fade by themselves, see rotor.h.
+        if (driver && driver == ped::local() && car::kind(vehicle) != car::Kind::Heli) {
             if (!car::engine(vehicle)) enginesound::end_old(audio);
             quiet_stopped_engine(audio, vehicle);
         }

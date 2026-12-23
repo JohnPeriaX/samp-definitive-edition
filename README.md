@@ -119,11 +119,11 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | Vehicles | `████████░░` 9 / 12 |
 | Objects and the world | `████████░░` 16 / 20 |
 | Camera | `████████░░` 4 / 5 |
-| Interface | `█████████░` 11 / 12 |
+| Interface | `██████████` 12 / 12 |
 | Server settings | `█████░░░░░` 5 / 10 |
 | Keys and client commands | `███████░░░` 4 / 6 |
 | The game | `███████░░░` 5 / 7 |
-| **All** | **92 / 117** |
+| **All** | **93 / 117** |
 
 <details>
 <summary><b>Connection</b> (6 of 7)</summary>
@@ -244,7 +244,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Interface</b> (11 of 12)</summary>
+<summary><b>Interface</b> (12 of 12)</summary>
 
 - [x] Chat: SA-MP's layout, `{RRGGBB}` colours, timestamps, page and font size, input history, scroll bar and wheel; on top of it a click copies a line or a name, and commands typed in the Russian layout work (`.ьь` is `/mm`)
 - [x] `ShowPlayerDialog`: message box, input, list, password, tab list, tab list with headers
@@ -257,7 +257,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Players and vehicles on the radar and the map
 - [x] Loading screen
 - [x] Screenshots (F8)
-- [ ] `OnPlayerClickMap` (a waypoint on the map)
+- [x] `OnPlayerClickMap`; the radar and the map also show the way along the roads to the mark or to the server's checkpoint
 
 </details>
 

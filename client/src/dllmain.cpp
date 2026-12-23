@@ -9,6 +9,7 @@
 #include "crashlog.h"
 #include "debuglog.h"
 #include "game/boot.h"
+#include "game/mapmark.h"
 #include "hooks.h"
 #include "log.h"
 #include "proxy_version.h"
@@ -42,8 +43,9 @@ BOOL WINAPI hk_peek_message(LPMSG msg, HWND wnd, UINT filter_min, UINT filter_ma
         sampde::debuglog::tick();
     }
     const BOOL got = o_peek_message(msg, wnd, filter_min, filter_max, remove);
-    if (got && (remove & PM_REMOVE) && GetCurrentThreadId() == g_main_thread && sampde::router::handle_message(*msg)) {
-        msg->message = WM_NULL;  // taken by our UI, not for the game
+    if (got && (remove & PM_REMOVE) && GetCurrentThreadId() == g_main_thread) {
+        if (sampde::router::handle_message(*msg)) msg->message = WM_NULL;  // taken by our UI, not for the game
+        else sampde::mapmark::mend(*msg);
     }
     return got;
 }

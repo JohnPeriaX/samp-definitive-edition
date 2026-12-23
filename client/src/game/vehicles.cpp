@@ -14,12 +14,14 @@
 #include "game/follow.h"
 #include "game/footing.h"
 #include "game/gangzones.h"
+#include "game/mapmark.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/objects.h"
 #include "game/offsets.h"
 #include "game/pool.h"
 #include "game/radarmap.h"
+#include "game/route.h"
 #include "game/wreck.h"
 #include "hooks.h"
 #include "log.h"
@@ -230,8 +232,10 @@ EngineWish g_wishes[kWishSlots];
 
 // The engine starts and stops by itself when somebody gets in or out, so this has to insist.
 void keep_engine(const Vehicle& v, uintptr_t c, int id) {
-    int wanted = v.params.engine == 0 || v.params.engine == 1 ? v.params.engine : g_server.manual_engine ? 0 : -1;
-    if (wanted < 0 && v.driven) wanted = 1;
+    // What the server said; else it runs while somebody is at the wheel, or never when the server switches the engines
+    // (samp.dll 0x1ba64).
+    const bool said = v.params.engine == 0 || v.params.engine == 1;
+    int wanted = said ? v.params.engine : !g_server.manual_engine && (v.driven || car::sitting(c, 0)) ? 1 : 0;
     // A helicopter or a plane nobody sits in: the game stops its engine and its rotor (as under SA-MP, which set it
     // once when the server said); started again every frame against it, it fought the game each frame.
     const car::Kind kind = car::kind(c);
@@ -734,6 +738,8 @@ void install() {
     car::install();
     radarmap::install();
     gangzones::install();
+    route::install();
+    mapmark::install();
     hooks::attach("CAutomobile::PlaceOnRoadProperly", &mem::at<uint8_t>(off::kFnPlaceOnRoad), off::kSigPlaceOnRoad,
                   reinterpret_cast<void*>(&hk_place_on_road), reinterpret_cast<void**>(&o_place_on_road));
 }

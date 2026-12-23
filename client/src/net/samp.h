@@ -269,6 +269,7 @@ public:
     void request_scores();                  // for the score board: players() has them a moment later
     std::vector<PlayerRow> players();
     void send_click_player(int player, int source);  // chosen in the score board: source 0
+    void send_click_map(float x, float y, float z);  // the mark the player put on the map of the menu
     void send_rcon(const std::string& command);       // CP1251
     NetSummary net_summary();
     int my_id() const { return my_id_.load(); }  // -1 until the server gave us one

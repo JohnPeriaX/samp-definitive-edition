@@ -611,8 +611,10 @@ void set_fighting_style(int32_t handle, int style) {
 
 // samp.dll 0.3.7-R1: everybody is the best driver, pilot and rider there is (0x9c1c0), and starts with 999 for every
 // weapon (0x98630), which is two pistols at once. A new game has 0 for all of it: planes tremble, bikes throw one off.
-void start_skills() {
-    order("the skills to start with", [](uintptr_t, int32_t) {
+// And two of the three cities are closed in it: the menu's map takes no mark in Las Venturas and San Fierro.
+void start_stats() {
+    order("the stats to start with", [](uintptr_t, int32_t) {
+        native::Command(0x0629).i(181).i(4).run();  // set_int_stat: all cities open
         for (const int stat : {160, 223, 229, 230})  // driving, flying, bikes, bicycles
             native::Command(0x0629).i(stat).i(1000).run();  // set_int_stat
         for (int stat = 69; stat <= 79; ++stat) native::Command(0x062A).i(stat).f(999.0f).run();

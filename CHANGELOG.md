@@ -3,6 +3,15 @@
 What changed in each release. The launcher installs new releases by itself; the files are on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [0.81](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.81) - 2026-12-23
+
+- **The way to the checkpoint.** The radar and the map of the menu draw the golden line along the roads not only to your own mark but also to the server's checkpoint or race checkpoint, whichever was set last. On foot as well.
+- **Every click sets the mark.** To this game Las Venturas and San Fierro were still closed by the story, and it silently refused any mark there. The second of two quick clicks was lost too, and so was one during which the mouse moved a little. All of them count now, everywhere on the map.
+- **`OnPlayerClickMap`.** The server is told where you put your mark, so commands and admin tools that use it work.
+- **A helicopter obeys its engine.** With the engine switched off by the server the rotor kept turning as long as somebody sat in it; it runs down now, for you and for everybody you see. It also comes up in the same four and a half seconds at any frame rate.
+- **The sound of a helicopter no longer stutters.** With the engine off the client itself cut the sound off twice a second and the game started it again at once. It fades with the rotor now.
+- **Engines as in SA-MP.** A vehicle the server has said nothing about has its engine on exactly while somebody is at the wheel, and with the engine off the pedals do nothing.
+
 ## [0.80](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.80) - 2026-12-23
 
 - **Gang zones.** `GangZoneShowForPlayer`, `GangZoneFlashForPlayer` and the rest are on the radar and on the map of the menu, up to 1024 of them, flashing in SA-MP's beat. This game mixes colours differently from the original, so each zone gets the colour and transparency that come nearest to the look it has in SA-MP.

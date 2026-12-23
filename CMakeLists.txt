@@ -133,6 +133,8 @@ add_library(samp_client SHARED
   client/src/game/radar.cpp
   client/src/game/radarmap.cpp
   client/src/game/gangzones.cpp
+  client/src/game/route.cpp
+  client/src/game/mapmark.cpp
   client/src/game/modeltable.cpp
   client/src/game/shapes.cpp
   client/src/game/walkstyle.cpp

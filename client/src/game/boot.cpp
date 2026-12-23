@@ -20,6 +20,7 @@
 #include "game/grass.h"
 #include "game/limits.h"
 #include "game/mapactors.h"
+#include "game/mapmark.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/offsets.h"
@@ -369,6 +370,7 @@ void tick_body() {
     }
     // Not over the frontend, the pause menu or our loading screen.
     overlay::set_hud_visible(ui == 0 && loading::finished());
+    mapmark::update(ui != 0 && online::in_session());
     if (bridge_ready) {
         loading::script_ready();
         chat::sync_colours();
