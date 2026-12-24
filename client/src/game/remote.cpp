@@ -18,6 +18,7 @@
 #include "game/crowd.h"
 #include "game/enginesound.h"
 #include "game/follow.h"
+#include "game/heads.h"
 #include "game/legs.h"
 #include "game/rotor.h"
 #include "game/memory.h"
@@ -100,6 +101,7 @@ struct Player {
     gunvoice::Gun gun;
     legs::Key sprint;
     alignas(16) uint8_t data[off::kPlayerDataSize] = {};  // its CPlayerPedData, the ped points here
+    uint32_t looked_at = 0;   // when its head was told where, see heads.h
 };
 
 namespace {
@@ -539,6 +541,8 @@ void __fastcall hk_process_control(uintptr_t ped) {
     pillion::after(ped, marks);
     after_control(*p, now);
     poses::bend(ped, p->pose);
+    if (p->aimed && !p->dead)
+        heads::look(ped, {p->aim.fx, p->aim.fy, p->aim.fz}, heads::kTheirsMs, p->riding ? 0 : p->last.special_action, p->looked_at);
 }
 
 // Where a gun fires, some time after the control of its ped.

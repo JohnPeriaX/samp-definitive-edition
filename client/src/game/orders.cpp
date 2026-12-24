@@ -25,6 +25,7 @@
 #include "game/skins.h"
 #include "game/walkstyle.h"
 #include "game/worn.h"
+#include "hooks.h"
 #include "log.h"
 
 namespace sampde::orders {
@@ -656,6 +657,12 @@ void set_skill(int skill, int level) {
 }
 
 void play_sound(int sound) { sound_at(sound, {}); }
+
+void menu_sound(int sound) {
+    using SoundFn = void(__fastcall*)(uintptr_t audio, int event, float louder, float speed);
+    static const bool there = hooks::check("CAEFrontendAudioEntity::AddAudioEvent", &mem::at<uint8_t>(off::kFnFrontendSound), off::kSigFrontendSound);
+    if (there) mem::fn<SoundFn>(off::kFnFrontendSound)(mem::g_base + off::kFrontendAudio, sound, 0, 1);
+}
 
 void hold_still() {
     order("class selection", [](uintptr_t me, int32_t handle) {

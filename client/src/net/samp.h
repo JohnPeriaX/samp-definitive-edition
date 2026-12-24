@@ -183,6 +183,7 @@ struct GameEvent {
         PlayerShot,    // i[0] = id, shot
         PlayerSkin,    // i[0] = id, i[1] = skin
         World,         // any other RPC of net/messages.h: i[0] = its id, data = its payload
+        Kill,          // a line of the kill list: i[0] = the reason, strings = killer, victim, colour and i[1] = theirs 0xRRGGBBAA
         Markers,       // packet ID_MARKERS_SYNC: data = what follows its id
     };
     Kind kind = Kind::Chat;

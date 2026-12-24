@@ -1114,7 +1114,10 @@ void Session::run() {
         }
         case rpc::kCameraLookAt: {
             GameEvent e = event(GameEvent::Kind::CameraLookAt);
-            if (in.read_float(e.f[0]) && in.read_float(e.f[1]) && in.read_float(e.f[2])) push(std::move(e));
+            uint8_t cut = 0;
+            if (!in.read_float(e.f[0]) || !in.read_float(e.f[1]) || !in.read_float(e.f[2])) break;
+            if (in.read_u8(cut)) e.i[0] = cut;  // CAMERA_MOVE, CAMERA_CUT
+            push(std::move(e));
             break;
         }
         case rpc::kSetFacing:
@@ -1265,6 +1268,22 @@ void Session::run() {
                         publish_players();
                     }
                     break;  // the game needs nothing else from it
+                } else if (rpc_id == msg::DeathMessage::kId) {
+                    msg::DeathMessage m;
+                    if (!m.read(in)) break;
+                    // The names now: who has just left is not there any more when the game gets to it.
+                    GameEvent e = event(GameEvent::Kind::Kill);
+                    e.i[0] = m.reason;
+                    if (const auto it = players.find(m.killer); it != players.end()) {
+                        e.strings[0] = it->second.name;
+                        e.colour = it->second.colour;
+                    }
+                    if (const auto it = players.find(m.player); it != players.end()) {
+                        e.strings[1] = it->second.name;
+                        e.i[1] = static_cast<int32_t>(it->second.colour);
+                    }
+                    push(std::move(e));
+                    break;
                 }
                 GameEvent e = event(GameEvent::Kind::World);
                 e.i[0] = rpc_id;

@@ -134,6 +134,7 @@ add_library(samp_client SHARED
   client/src/game/matrules.cpp
   client/src/game/slots.cpp
   client/src/game/pictures.cpp
+  client/src/game/textures.cpp
   client/src/game/runmesh.cpp
   client/src/game/sampmodels.cpp
   client/src/ui/png.cpp
@@ -158,6 +159,8 @@ add_library(samp_client SHARED
   client/src/game/shapes.cpp
   client/src/game/walkstyle.cpp
   client/src/game/world.cpp
+  client/src/game/heads.cpp
+  client/src/game/cameratarget.cpp
   client/src/game/worldmap.cpp
   client/src/game/roomlight.cpp
   client/src/game/roomsky.cpp
@@ -167,6 +170,8 @@ add_library(samp_client SHARED
   client/src/ui/chat.cpp
   client/src/ui/chatwords.cpp
   client/src/ui/classselect.cpp
+  client/src/ui/servermenu.cpp
+  client/src/ui/kills.cpp
   client/src/ui/dialog.cpp
   client/src/ui/keyboard.cpp
   client/src/ui/labels.cpp

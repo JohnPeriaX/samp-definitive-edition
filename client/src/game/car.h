@@ -45,6 +45,7 @@ void set_health(uintptr_t car, float v);
 bool engine(uintptr_t car);  // running
 bool siren(uintptr_t car);
 void set_siren(uintptr_t car, bool on);
+void set_alarm(uintptr_t car, bool on);
 bool gear_up(uintptr_t car);  // planes
 bool locked(uintptr_t car);
 void set_area(uintptr_t car, int area);
@@ -55,7 +56,7 @@ bool towed(uintptr_t car);
 struct Damage {
     uint32_t panels = 0;  // 4 bits each: 4 side panels, windscreen, front and rear bumper
     uint32_t doors = 0;   // 8 bits each: bonnet, boot, driver's and passenger's door; 1 open, 2 and 3 broken, 4 gone
-    uint8_t lights = 0;   // 2 bits each
+    uint8_t lights = 0;   // 2 bits each: front left, front right, one that is never seen, both at the back
     uint8_t tyres = 0;    // a bit for a burst one: rear right, front right, rear left, front left
     bool operator==(const Damage&) const = default;
 };
@@ -69,8 +70,24 @@ constexpr bool mends(const Damage& from, const Damage& to) {
         if (broken(to.doors, bit) < broken(from.doors, bit)) return true;
     return (from.tyres & ~to.tyres) != 0;
 }
+// This game keeps a bit for each of the four lights, in the lowest bits of a dword; the server's own byte goes on top.
+constexpr uint32_t lights_kept(uint8_t told) {
+    return (told & 0x03 ? 1u : 0u) | (told & 0x0c ? 2u : 0u) | (told & 0xc0 ? 4u | 8u : 0u) | uint32_t{told} << 8;
+}
+// The other way: the server's byte, and what the game has broken since.
+constexpr uint8_t lights_told(uint32_t kept) {
+    uint8_t told = static_cast<uint8_t>(kept >> 8);
+    const uint32_t broken = kept & ~lights_kept(told);
+    for (int k = 0; k < 4; ++k)
+        if (broken >> k & 1) told = static_cast<uint8_t>(told | 1 << 2 * k);
+    return told;
+}
 Damage damage(uintptr_t car);
 void set_damage(uintptr_t car, const Damage& d, bool arrives);  // (script) arrives: it was like that before we saw it
+// As SA-MP does it: doors 0 bonnet, 1 boot, then driver, passenger, back left, back right. Only the angle of it changes:
+// one that is broken stays so.
+void set_door(uintptr_t car, int door, bool open);    // (script)
+void set_window(uintptr_t car, int door, bool open);  // (script) doors 2 to 5
 void set_proof(uintptr_t car, bool proof);  // (script) against everything, tyres too
 void install();  // what set_damage needs
 

@@ -98,6 +98,7 @@ State read(const net::TrailerSync& s) {
 void Watch::settles() {
     mode_ = Mode::kSettles;
     since_ = still_ = 0;
+    unheard_ = false;
 }
 
 void Watch::rolls_on() {
@@ -130,6 +131,15 @@ bool Watch::look(const State& now, bool floats, uint64_t now_ms) {
         return false;
     }
     return false;
+}
+
+void Watch::unheard() { unheard_ = true; }
+
+bool Watch::astray(const Vec3& here, const Vec3& known, bool floats) {
+    if (mode_ != Mode::kRests || !unheard_) return false;
+    unheard_ = false;
+    // Not by its height: this game's ground is not everywhere as high as SA's.
+    return std::hypot(here.x - known.x, here.y - known.y) > (floats ? kAstrayAfloat : kAstray);
 }
 
 Vec3 coasting(const Vec3& speed, const Vec3& told) {

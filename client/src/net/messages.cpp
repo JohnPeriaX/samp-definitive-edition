@@ -450,9 +450,9 @@ std::string describe(uint8_t id, BitStream& in) {
         VehicleAdd m;
         if (parse(in, m, out))
             out = format("vehicle %u model %u at %.2f %.2f %.2f angle %.1f colours %u %u health %.0f interior %u siren %u "
-                         "paintjob %u mod0 %u",
+                         "paintjob %u mod0 %u damage panels %08X doors %08X lights %02X tyres %02X",
                          m.id, m.model, m.pos.x, m.pos.y, m.pos.z, m.angle, m.colour1, m.colour2, m.health, m.interior,
-                         m.siren, m.paintjob, m.mods[0]);
+                         m.siren, m.paintjob, m.mods[0], m.panels, m.doors, m.lights, m.tyres);
         break;
     }
     case VehicleRemove::kId: {
@@ -493,8 +493,10 @@ std::string describe(uint8_t id, BitStream& in) {
     case VehicleParams::kId: {
         VehicleParams m;
         if (parse(in, m, out))
-            out = format("vehicle %u params engine %u lights %u alarm %u doors %u bonnet %u boot %u objective %u siren %u",
-                         m.id, m.engine, m.lights, m.alarm, m.doors, m.bonnet, m.boot, m.objective, m.siren);
+            out = format("vehicle %u params engine %u lights %u alarm %u locked %u bonnet %u boot %u objective %u siren %u "
+                         "doors %u %u %u %u windows %u %u %u %u",
+                         m.id, m.engine, m.lights, m.alarm, m.doors, m.bonnet, m.boot, m.objective, m.siren, m.door[0],
+                         m.door[1], m.door[2], m.door[3], m.window[0], m.window[1], m.window[2], m.window[3]);
         break;
     }
     case VehicleForPlayer::kId: {
@@ -780,8 +782,11 @@ std::string describe(uint8_t id, BitStream& in) {
     case MenuCreate::kId: {
         MenuCreate m;
         if (parse(in, m, out))
-            out = format("menu %u at %.1f %.1f, %d columns of %.0f and %.0f, %zu and %zu rows%s", m.id, m.x, m.y, m.columns,
-                         m.width[0], m.width[1], m.rows[0].size(), m.rows[1].size(), m.enabled ? "" : ", off");
+            out = format("menu %u '%s' at %.1f %.1f, %d columns of %.0f and %.0f, headed '%s' '%s', %zu and %zu rows, the first "
+                         "'%s' '%s'%s%s", m.id, m.title.c_str(), m.x, m.y, m.columns, m.width[0], m.width[1],
+                         m.header[0].c_str(), m.header[1].c_str(), m.rows[0].size(), m.rows[1].size(),
+                         m.rows[0].empty() ? "" : m.rows[0][0].c_str(), m.rows[1].empty() ? "" : m.rows[1][0].c_str(),
+                         m.row_enabled[0] ? "" : " closed", m.enabled ? "" : ", off");
         break;
     }
     case MenuShow::kId: {

@@ -29,12 +29,14 @@
 #include "ui/classselect.h"
 #include "ui/curtain.h"
 #include "ui/dialog.h"
+#include "ui/kills.h"
 #include "ui/palette.h"
 #include "ui/labels.h"
 #include "ui/letters.h"
 #include "ui/loading.h"
 #include "ui/previews.h"
 #include "ui/pointer.h"
+#include "ui/servermenu.h"
 #include "ui/textdraws.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -379,6 +381,8 @@ bool render(IDXGISwapChain* chain) {
         labels::draw(f);
         curtain::draw(f);
         textdraws::draw(f);
+        servermenu::draw(f);
+        kills::draw(f);
         classselect::draw(f);
         chat::draw(f);
         netstats::draw(f);

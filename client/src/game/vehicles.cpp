@@ -61,6 +61,7 @@ constexpr ULONGLONG kFlyingMs = 2000;        // a helicopter whose pilot's first
 constexpr float kMostTurn = 0.02f;           // of a followed vehicle, per tick and axis
 constexpr float kUnderWheels = 0.5f;         // metres: the ground its driver is on
 constexpr float kLongest = 50.0f;            // metres: no part of a vehicle is farther from its middle
+constexpr float kSeatFromMiddle = 8.0f;      // and no seat farther than this
 constexpr int kFirstComponent = 1000, kLastComponent = 1193;
 constexpr int kNitro5 = 1008, kNitro10 = 1010;  // and 1009 with two boosts between them
 constexpr uint64_t kPartsUs = 3000;             // for the parts of one vehicle in a frame
@@ -68,7 +69,7 @@ constexpr uint64_t kPartsUs = 3000;             // for the parts of one vehicle 
 // What the server has changed since the last update.
 enum Change : uint32_t {
     kPosition = 1, kAngle = 2, kHealth = 4, kColour = 8, kPaintjob = 16, kInterior = 32, kDamage = 64, kParams = 128,
-    kSpeed = 256, kTrailer = 512
+    kSpeed = 256, kTrailer = 512, kLock = 1024
 };
 
 struct Vehicle {
@@ -238,21 +239,23 @@ void paint(const Vehicle& v) {
     native::Command(0x0229).i(v.handle).i(v.info.colour1).i(v.info.colour2).run();  // change_car_colour
 }
 
+void apply_lock(const Vehicle& v) { native::Command(0x020A).i(v.handle).i(v.params.doors == 1 ? 2 : 1).run(); }  // lock_car_doors
+
+// In the order of samp.dll 0xe3d0. Whatever is neither 0 nor 1 stays as it is.
 void apply_params(Vehicle& v, uintptr_t c) {
     const msg::VehicleParams& p = v.params;
-    const auto set = [](uint8_t value) { return value != msg::VehicleParams::kUnset; };
-    native::Command(0x020A).i(v.handle).i(p.doors == 1 ? 2 : 1).run();  // lock_car_doors
+    const auto set = [](uint8_t value) { return value <= 1; };
+    apply_lock(v);
     const int lights = p.lights == 1 ? 2 : (set(p.lights) || g_server.manual_engine) ? 1 : 0;
     native::Command(0x067F).i(v.handle).i(lights).run();  // force_car_lights: 0 = by the time of day, 1 = off, 2 = on
+    if (set(p.boot)) car::set_door(c, 1, p.boot == 1);
+    if (set(p.bonnet)) car::set_door(c, 0, p.bonnet == 1);
+    if (set(p.alarm)) car::set_alarm(c, p.alarm == 1);
     if (set(p.siren)) car::set_siren(c, p.siren == 1);
-    if (car::kind(c) == car::Kind::Automobile) {
-        const uint8_t state[] = {p.bonnet, p.boot};
-        for (int door = 0; door < 2; ++door) {
-            if (!set(state[door])) continue;
-            const int open = state[door] == 1 ? 1 : 0;
-            native::Command(0x095E).i(v.handle).i(door).i(open).i(open).run();  // control_car_door
-        }
-    }
+    for (int k = 0; k < 4; ++k)
+        if (set(p.door[k])) car::set_door(c, 2 + k, p.door[k] == 1);
+    for (int k = 0; k < 4; ++k)
+        if (set(p.window[k])) car::set_window(c, 2 + k, p.window[k] == 0);  // 0 is an open one
 }
 
 // What keep_engine wants, by the vehicle's slot in the pool: the sound of a vehicle asks for it (engine_wish).
@@ -376,6 +379,7 @@ void apply_changes(Vehicle& v, uintptr_t c) {
     if (changes & kDamage) car::set_damage(c, {v.info.panels, v.info.doors, v.info.lights, v.info.tyres}, v.arrives);
     v.arrives = false;
     if (changes & kParams) apply_params(v, c);
+    else if (changes & kLock) apply_lock(v);
     if (changes & kSpeed) {
         if (v.has_turn_speed) car::set_turn_speed(c, v.turn_speed);
         else car::set_speed(c, v.speed);
@@ -773,7 +777,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     case VehicleForPlayer::kId: {
         VehicleForPlayer m;
         if (!(ok = m.read(in))) break;
-        if (Vehicle* v = change(m.id, kParams)) {
+        if (Vehicle* v = change(m.id, kLock)) {
             v->params.doors = m.locked ? 1 : 0;
             v->params.objective = m.objective;
         }
@@ -981,7 +985,7 @@ void update(bool in_world) {
     remove_strangers(me);
 }
 
-void tell(const std::vector<Vec3>& others, net::Session& server) {
+void tell(const std::vector<Vec3>& others, net::Session& server, bool heard) {
     const uintptr_t me = ped::local();
     if (!me) return;
     const Vec3 me_at = ped::position(me);
@@ -995,14 +999,28 @@ void tell(const std::vector<Vec3>& others, net::Session& server) {
             v.loose.settles();
             continue;
         }
-        const adrift::State here = state_of(c);
-        const float x = here.position.x - me_at.x, y = here.position.y - me_at.y, z = here.position.z - me_at.z;
-        if (x * x + y * y + z * z > adrift::kWithin * adrift::kWithin) continue;
         // samp.dll 0x6bc0: one with a driver, on a hook or with a trailer of its own is somebody else's matter.
         if (car::sitting(c, 0) || car::towed(c) || car::trailer(c) || car::wrecked(c)) continue;
-        if (!v.loose.look(here, car::floats(c), now)) {
+        const adrift::State here = state_of(c);
+        const Vec3 known = {v.info.pos.x, v.info.pos.y, v.info.pos.z};
+        const bool floats = car::floats(c);
+        const auto goes_back = [&v = v] {
+            v.changes |= kPosition | kAngle;
+            v.loose.settles();
+        };
+        if (!v.loose.look(here, floats, now)) {
             if (std::exchange(v.telling, false))
                 DLOG("vehicles: vehicle %d has come to rest at %.1f %.1f %.1f", id, here.position.x, here.position.y, here.position.z);
+            if (v.loose.astray(here.position, known, floats)) {
+                SLOG("vehicles: vehicle %d (model %u) went %.1f m in our game alone: back it goes to %.1f %.1f %.1f", id, v.info.model,
+                     std::hypot(here.position.x - known.x, here.position.y - known.y), known.x, known.y, known.z);
+                goes_back();
+            }
+            continue;
+        }
+        const float x = here.position.x - me_at.x, y = here.position.y - me_at.y, z = here.position.z - me_at.z;
+        if (!heard || x * x + y * y + z * z > adrift::kWithin * adrift::kWithin) {
+            v.loose.unheard();
             continue;
         }
         if (now - v.told_at < adrift::kEveryMs || told >= kToldPerFrame) continue;
@@ -1014,17 +1032,17 @@ void tell(const std::vector<Vec3>& others, net::Session& server) {
             if (who == me) seat = k;
             else somebody = who && online::player_of(who) >= 0;
         }
-        if (somebody || (!seat && ((inside && car::sitting(inside, 0) != me) || !adrift::is_nearest(here.position, me_at, others))))
+        if (somebody || (!seat && ((inside && car::sitting(inside, 0) != me) || !adrift::is_nearest(here.position, me_at, others)))) {
+            v.loose.unheard();
             continue;
+        }
         // One that falls through this game's ground goes back, see check_ground(); the server need not know.
         float floor = 0;
-        if (!car::floats(c) && !footing::floor_under(here.position, kDeep, floor, c)) continue;
-        const Vec3 known = {v.info.pos.x, v.info.pos.y, v.info.pos.z};
+        if (!floats && !footing::floor_under(here.position, kDeep, floor, c)) continue;
         const float off = std::hypot(here.position.x - known.x, here.position.y - known.y, here.position.z - known.z);
         if (off > adrift::kFarthestJump) {  // it rolled while nobody could tell: for all the others it is still there
             SLOG("vehicles: vehicle %d (model %u) has rolled %.0f m and the server does not know: back it goes", id, v.info.model, off);
-            v.changes |= kPosition | kAngle;
-            v.loose.settles();
+            goes_back();
             continue;
         }
         const bool goes_on = now - v.told_at < 1000;
@@ -1096,6 +1114,20 @@ bool point(int id, const Vec3& offset, Vec3& where) {
     return c != 0;
 }
 
+int with_seat_at(const Vec3& where, int& seat) {
+    for (const auto& [id, v] : g_vehicles) {
+        // The place the server knows counts: here it may have settled on its wheels since.
+        const Vec3 d = {where.x - v.info.pos.x, where.y - v.info.pos.y, where.z - v.info.pos.z};
+        if (std::fabs(d.x) > kSeatFromMiddle || std::fabs(d.y) > kSeatFromMiddle || std::fabs(d.z) > kSeatFromMiddle) continue;
+        const uintptr_t c = car_of(v);
+        if (!c || v.led || car::wrecked(c)) continue;
+        const Vec3 middle = car::position(c);
+        seat = seats::guess(c, car::offset(c, {middle.x + d.x, middle.y + d.y, middle.z + d.z}));
+        if (seat >= 0) return id;
+    }
+    return -1;
+}
+
 uintptr_t to_ride(const Vec3& from) {
     uintptr_t best = 0;
     float least = 0;
@@ -1129,6 +1161,8 @@ bool lost(int id) {
     const float x = p.x - at.x, y = p.y - at.y, z = p.z - at.z;
     return x * x + y * y + z * z < kSinksNear * kSinksNear;
 }
+
+bool pass_each_other() { return g_no_crashes; }
 
 std::vector<Nearby> around(const Vec3& from, float within) {
     std::vector<Nearby> out;

@@ -6,10 +6,13 @@
 #include <cmath>
 #include <iterator>
 #include <utility>
+#include <vector>
 
 #include "game/followcam.h"
 #include "game/memory.h"
+#include "game/objects.h"
 #include "game/offsets.h"
+#include "game/vehicles.h"
 #include "hooks.h"
 #include "log.h"
 
@@ -36,8 +39,17 @@ using FollowFn = void(__fastcall*)(uintptr_t cam, const Vec* target, float orien
                                    float speed_wanted, bool keep_angles);
 using FovFn = void(__fastcall*)(float fov, bool cutscene);
 
+// The camera is a ball that looks for its way from the player back to its place (SA's CColSphere).
+struct Ball {
+    Vec middle;
+    float radius;
+};
+using GathersFn = bool(__fastcall*)(const Ball* from, const Ball* to);
+using GathersOneFn = bool(__fastcall*)(const Ball* from, const Ball* to, uintptr_t entity);
+
 FollowFn o_ped = nullptr, o_car = nullptr;
 FovFn o_fov = nullptr;
+GathersFn o_gathers = nullptr;
 bool g_online = false, g_car_off = false;
 followcam::State g_state;
 
@@ -306,6 +318,40 @@ void __fastcall hk_fov(float fov, bool cutscene) {
         o_fov(fov, cutscene);
 }
 
+// Beyond the edge of the map the game finds nothing that the camera could not go through. SA-MP looks among the server's
+// objects itself there (samp.dll 0.3.7-R1 0xa0c7e, 0xf930) and then among the vehicles (0x1b330).
+bool beyond_the_map(const Ball* from, const Ball* to) {
+    constexpr float kObjectsWithin = 200, kVehiclesWithin = 300;
+    const auto one = mem::fn<GathersOneFn>(off::kFnCamGathersEntity);
+    static std::vector<uintptr_t> objects;
+    const ped::Vec3 at = {to->middle.x, to->middle.y, to->middle.z};
+    objects::walls(at, kObjectsWithin, objects);
+    bool found = false;
+    for (const uintptr_t object : objects) found |= one(from, to, object);
+    if (found || vehicles::pass_each_other()) return found;
+    for (const vehicles::Nearby& v : vehicles::around(at, kVehiclesWithin))
+        if (const uintptr_t vehicle = vehicles::find(v.id)) found |= one(from, to, vehicle);
+    return found;
+}
+
+bool guarded_beyond(const Ball* from, const Ball* to) {
+    static bool off = false;
+    if (off) return false;
+    __try {
+        return beyond_the_map(from, to);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        off = true;
+        SLOG("camera: beyond the map it goes through everything, ours failed with %08lX", GetExceptionCode());
+        return false;
+    }
+}
+
+bool __fastcall hk_gathers(const Ball* from, const Ball* to) {
+    if (o_gathers(from, to)) return true;
+    const bool beyond = std::fabs(to->middle.x) >= off::kMapEnds || std::fabs(to->middle.y) >= off::kMapEnds;
+    return g_online && beyond && guarded_beyond(from, to);
+}
+
 struct Called {
     const char* name;
     uintptr_t rva;
@@ -334,6 +380,9 @@ void install() {
                       reinterpret_cast<void*>(&hk_ped), reinterpret_cast<void**>(&o_ped)))
         for (const off::CodePatch& p : off::kPedCameraIdeas)
             hooks::patch("camera on foot", &at<uint8_t>(p.rva), p.signature, p.bytes, p.size);
+    if (hooks::check("camera: collision with one thing", &at<uint8_t>(off::kFnCamGathersEntity), off::kSigCamGathersEntity))
+        hooks::attach("CCollision::BuildCacheOfCameraCollision", &at<uint8_t>(off::kFnCamGathers), off::kSigCamGathers,
+                      reinterpret_cast<void*>(&hk_gathers), reinterpret_cast<void**>(&o_gathers));
     hooks::attach("Draw::SetFOV", &at<uint8_t>(off::kFnSetFov), off::kSigSetFov, reinterpret_cast<void*>(&hk_fov),
                   reinterpret_cast<void**>(&o_fov));
 }

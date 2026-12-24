@@ -25,9 +25,11 @@
 #include "game/bones.h"
 #include "game/buildings.h"
 #include "game/camera.h"
+#include "game/cameratarget.h"
 #include "game/car.h"
 #include "game/commands.h"
 #include "game/crowd.h"
+#include "game/damage.h"
 #include "game/localplayer.h"
 #include "game/entrances.h"
 #include "game/firstperson.h"
@@ -63,6 +65,7 @@
 #include "game/worldmap.h"
 #include "perf.h"
 #include "hooks.h"
+#include "input.h"
 #include "lang.h"
 #include "log.h"
 #include "net/clock.h"
@@ -84,7 +87,9 @@
 #include "ui/chat.h"
 #include "ui/classselect.h"
 #include "ui/dialog.h"
+#include "ui/kills.h"
 #include "ui/loading.h"
+#include "ui/servermenu.h"
 
 namespace sampde::online {
 namespace {
@@ -150,6 +155,7 @@ struct Remote {
     net::CarSync car;
     net::PassengerSync ride;
     enum class From { Foot, Wheel, Seat } from = From::Foot;  // which of them came last
+    bool silent = false;   // none of them has come since it is in view
     ULONGLONG sync_time = 0;
     uint64_t sync_us = 0;  // the same moment for the native players
     remote::Player* native = nullptr;
@@ -182,6 +188,7 @@ std::string g_server_name;  // CP1251, for the score board
 net::ServerInfo g_info;     // what the server said at the join
 int g_team = kNoTeam;       // the local player's: only SetPlayerTeam sets it, not the spawn (samp.dll 14390)
 constexpr ULONGLONG kPausedAfterMs = 2500;  // no sync for this long: SA-MP's paused sign
+constexpr ULONGLONG kGuessMs = 5000;        // a silent player's vehicle comes into view with it, or never
 ULONGLONG g_script_at = 0;  // the last turn of the scripts: they stand still while the game is paused
 std::map<int, Remote> g_remotes;  // by player id
 int g_slot_owner[bridge::kSlotCount];
@@ -356,6 +363,50 @@ void sync_inside(Remote& r, const Sync& s, uint64_t time_us) {
     r.sync_us = time_us;
 }
 
+// Has another player, or the local one, this seat? By what they say themselves, or `guesses` too.
+bool seat_taken(const Remote& but, int vehicle, int seat, bool guesses) {
+    const uintptr_t c = vehicles::find(vehicle), me = ped::local();
+    if (c && me && car::seat_of(c, me) == seat) return true;
+    for (const auto& [id, r] : g_remotes)
+        if (&r != &but && r.streamed && (guesses || !r.silent) && r.rider.vehicle == vehicle && r.rider.seat == seat) return true;
+    return false;
+}
+
+// Sits somebody down of whom nothing is known but a place, see seats::guess. Whoever speaks up later has the first say.
+void seat_silent(int id, Remote& r) {
+    int vehicle = r.rider.vehicle, seat = r.rider.seat;
+    const bool sits = vehicle >= 0;
+    if (sits && !seat_taken(r, vehicle, seat, false)) return;
+    if (!sits && (vehicle = vehicles::with_seat_at({r.sync.x, r.sync.y, r.sync.z}, seat)) < 0) return;
+    const uintptr_t c = vehicles::find(vehicle);
+    const int seats = c ? car::passenger_seats(c) : -1;
+    while (seat <= seats && seat_taken(r, vehicle, seat, true)) ++seat;
+    if (seat > seats) {
+        if (sits) riders::gone(r.rider);  // everybody else has one, so this one does not sit there
+        r.silent = !sits;
+        r.from = Remote::From::Foot;
+        if (sits) hand_sync(r);
+        return;
+    }
+    const uint64_t now = net::now_us();
+    riders::sits(r.rider, vehicle, seat, now);
+    if (seat == 0) {
+        r.car = net::CarSync();
+        r.car.vehicle = static_cast<uint16_t>(vehicle);
+        r.car.x = r.sync.x, r.car.y = r.sync.y, r.car.z = r.sync.z;
+        r.car.car_health = car::health(c);
+        r.from = Remote::From::Wheel;
+    } else {
+        r.ride = net::PassengerSync();
+        r.ride.vehicle = static_cast<uint16_t>(vehicle);
+        r.ride.seat = static_cast<uint8_t>(seat);
+        r.ride.x = r.sync.x, r.ride.y = r.sync.y, r.ride.z = r.sync.z;
+        r.from = Remote::From::Seat;
+    }
+    hand_sync(r);
+    DLOG("online: player %d has not said a word and is where vehicle %d is: seat %d", id, vehicle, seat);
+}
+
 Remote* streamed(int player) {
     auto it = g_remotes.find(player);
     return it != g_remotes.end() && it->second.streamed ? &it->second : nullptr;
@@ -423,6 +474,8 @@ void update_native_remotes(bool in_world) {
         native::release_model(model);
     }
     const uintptr_t me = ped::local();
+    for (auto& [id, r] : g_remotes)
+        if (r.silent && r.streamed && (r.rider.vehicle >= 0 || now - r.sync_time < kGuessMs)) seat_silent(id, r);
     for (auto& [id, r] : g_remotes) {
         if (!r.native) continue;
         // Everybody is in our interior, as far as drawing goes: the server decides who sees whom.
@@ -592,6 +645,8 @@ void update_tags(bool in_world) {
             notes.push_back(std::move(note));
         }
     }
+    int below = 0;  // of the vehicles' numbers
+    for (const cameratarget::Note& n : cameratarget::notes()) notes.push_back({--below, n.position, n.text, 0xD47B75});
     tags::update(players, notes);
 }
 
@@ -610,7 +665,7 @@ int32_t handle_of_player(int player) {
 void apply_world(uint8_t id, const net::BitStream& data) {
     if (tags::on_rpc(id, data) || vehicles::on_rpc(id, data) || localplayer::on_rpc(id, data) ||
         orders::on_rpc(id, data) || camera::on_rpc(id, data) || objects::on_rpc(id, data) || pickups::on_rpc(id, data) ||
-        actors::on_rpc(id, data) || worn::on_rpc(id, data) ||
+        actors::on_rpc(id, data) || worn::on_rpc(id, data) || cameratarget::on_rpc(id, data) ||
         radar::on_rpc(id, data) || gangzones::on_rpc(id, data) || buildings::on_rpc(id, data))
         return;
     net::BitStream in = data;
@@ -666,9 +721,19 @@ void apply_world(uint8_t id, const net::BitStream& data) {
         if (r) r->died = true;
         return;
     }
-    if (id == msg::DeathMessage::kId) {
-        msg::DeathMessage m;
-        if (m.read(in)) SLOG("online: kill list: %u killed %u, reason %u", m.killer, m.player, m.reason);
+    if (id == msg::MenuCreate::kId) {
+        msg::MenuCreate m;
+        if (m.read(in)) servermenu::create(m);
+        return;
+    }
+    if (id == msg::MenuShow::kId) {
+        msg::MenuShow m;
+        if (m.read(in)) servermenu::show(m.id);
+        return;
+    }
+    if (id == msg::MenuHide::kId) {
+        msg::MenuHide m;
+        if (m.read(in)) servermenu::hide(m.id);
         return;
     }
     if (id == msg::TextDrawShow::kId) {
@@ -828,6 +893,9 @@ void apply(const net::GameEvent& e) {
         walkstyle::configure(e.server.cj_walk);
         acting::configure(e.server.cj_walk);
         shots::configure(e.server.lag_comp);
+        damage::spare_vehicles(e.server.vehicle_friendly_fire);
+        servermenu::clear();
+        kills::clear();
         entrances::configure(e.server);
         buildings::configure(config().remove_buildings);
         objects::set_player_handles(&handle_of_player);
@@ -838,6 +906,9 @@ void apply(const net::GameEvent& e) {
     case K::World:
         apply_world(static_cast<uint8_t>(e.i[0]), e.data);
         break;
+    case K::Kill:
+        kills::add(e.strings[0], e.colour >> 8, e.strings[1], static_cast<uint32_t>(e.i[1]) >> 8, e.i[0]);
+        break;
     case K::Spawn: {
         // A (re)spawn resets the player: drop position commands meant for the old life.
         g_cmds.clear();
@@ -845,6 +916,7 @@ void apply(const net::GameEvent& e) {
         const net::SpawnInfo& s = e.spawn;
         localplayer::stay_out();
         orders::spawn(s);
+        camera::spawn();
         queue(bridge::kCmdSpawn, bits_of(s.x), bits_of(s.y), bits_of(s.z), bits_of(s.rot), static_cast<int32_t>(s.skin));
         g_spawn = SpawnState::Queued;
         walkstyle::respawned();
@@ -906,6 +978,7 @@ void apply(const net::GameEvent& e) {
         r.sync.z = e.spawn.z;
         r.sync.set_heading(e.spawn.rot);
         r.from = Remote::From::Foot;
+        r.silent = true;
         r.sync_time = GetTickCount64();
         r.sync_us = net::now_us();
         if (r.native && remote::dead(r.native)) r.recreate = true;  // it spawned again
@@ -936,6 +1009,7 @@ void apply(const net::GameEvent& e) {
         if (Remote* r = streamed(e.i[0])) {
             if (r->native && remote::dead(r->native) && e.foot.health > 0) r->recreate = true;
             r->sync = e.foot;
+            r->silent = false;
             r->from = Remote::From::Foot;
             r->sync_time = GetTickCount64();
             r->sync_us = e.time_us;
@@ -947,6 +1021,7 @@ void apply(const net::GameEvent& e) {
         if (Remote* r = streamed(e.i[0])) {
             sync_inside(*r, e.car, e.time_us);
             r->car = e.car;
+            r->silent = false;
             r->from = Remote::From::Wheel;
             riders::sits(r->rider, e.car.vehicle, 0, e.time_us);
             if (r->rider.vehicle == e.car.vehicle) vehicles::driven(e.car, e.time_us);
@@ -957,6 +1032,7 @@ void apply(const net::GameEvent& e) {
         if (Remote* r = streamed(e.i[0])) {
             sync_inside(*r, e.ride, e.time_us);
             r->ride = e.ride;
+            r->silent = false;
             r->from = Remote::From::Seat;
             riders::sits(r->rider, e.ride.vehicle, e.ride.seat, e.time_us);
             hand_sync(*r);
@@ -999,6 +1075,10 @@ void apply(const net::GameEvent& e) {
         orders::reset();
         shots::reset();
         camera::reset();
+        cameratarget::reset();
+        servermenu::clear();
+        kills::clear();
+        damage::spare_vehicles(false);
         objects::reset();
         pickups::reset();
         actors::reset();
@@ -1196,14 +1276,35 @@ void classic_view() {
     if (first) SLOG("view: depth of field, motion blur and the far roads' headlights off: %s", ok ? "done" : "not done");
 }
 
+bool game_paused();
+
 // Where the vehicles are that roll with nobody at the wheel, when our player is the one to tell.
 void tell_of_vehicles() {
     const uintptr_t me = ped::local();
-    if (g_spawn != SpawnState::Done || !me || ped::dying(me) || camera::spectating()) return;
+    if (!me) return;
+    const bool heard = g_spawn == SpawnState::Done && !ped::dying(me) && !camera::spectating() && !game_paused();
     std::vector<ped::Vec3> others;
     for (const auto& [id, r] : g_remotes)
         if (r.streamed) others.push_back({r.sync.x, r.sync.y, r.sync.z});
-    vehicles::tell(others, *g_session);
+    vehicles::tell(others, *g_session, heard);
+}
+
+// A menu of the server is steered with the game's own controls, also while the server has the player stand still.
+void use_menu() {
+    constexpr uint16_t kSprint = 8, kEnterExit = 0x10;
+    constexpr int kPushed = 15;  // of 128
+    const remote::LocalInput now = remote::local_input();
+    const int way = now.up_down ? now.up_down : input::arrows().up_down;
+    servermenu::Keys keys;
+    keys.up = way < -kPushed;
+    keys.down = way > kPushed;
+    keys.take = (now.keys & kSprint) != 0;
+    keys.leave = (now.keys & kEnterExit) != 0;
+    const servermenu::Asks asks = servermenu::update(keys);
+    if (asks.row >= 0) g_session->send_menu_row(asks.row);
+    if (asks.left) g_session->send_menu_left();
+    for (const int sound : asks.sounds)
+        if (sound) orders::menu_sound(sound);
 }
 
 void script_tick() {
@@ -1248,18 +1349,21 @@ void script_tick() {
     { perf::Scope t(Part::Pickups); if (g_session) pickups::update(*g_session); }
     { perf::Scope t(Part::Entrances); entrances::update(); }
     { perf::Scope t(Part::Walks); update_walks_and_radar(); }
+    const bool spawning = g_spawn == SpawnState::Queued || g_spawn == SpawnState::Issued;
     {
         perf::Scope t(Part::Camera);
-        camera::run();
+        camera::run(spawning);
         sacamera::update();
+        if (g_session) cameratarget::update(*g_session);
     }
     {
         perf::Scope t(Part::Orders);
-        orders::run(g_spawn == SpawnState::Done, g_spawn == SpawnState::Queued || g_spawn == SpawnState::Issued);
+        orders::run(g_spawn == SpawnState::Done, spawning);
     }
     {
         perf::Scope t(Part::Local);
         if (g_session) {
+            use_menu();
             localplayer::update(g_spawn == SpawnState::Done, *g_session);
             tell_of_vehicles();
         }

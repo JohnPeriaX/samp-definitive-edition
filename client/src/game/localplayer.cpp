@@ -14,6 +14,7 @@
 #include "game/damage.h"
 #include "game/driveby.h"
 #include "game/footing.h"
+#include "game/heads.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/objects.h"
@@ -271,6 +272,7 @@ void report_damage(uintptr_t me, net::Session& server) {
     if (d == g_damage) return;
     g_damage = d;
     server.send_vehicle_damage(id, d.panels, d.doors, d.lights, d.tyres);
+    DLOG("localplayer: vehicle %d now has panels %08X doors %08X lights %02X tyres %02X", id, d.panels, d.doors, d.lights, d.tyres);
 }
 
 float g_life = -1.0f;  // health + armour after the last frame, -1 = not known
@@ -317,6 +319,8 @@ bool g_holding = false;
 bool g_gave_up = false;  // where it waited in vain it does not wait again, until the player is far from there
 ped::Vec3 g_gave_up_at{};
 bool g_look_under = false;  // the server has just put the player here
+ULONGLONG g_put_since = 0;
+constexpr ULONGLONG kSettlesMs = 5000;
 
 // This game's ground is not SA's everywhere. A ped comes up on a floor that is below its middle; where it is higher than
 // that at the place the server gave, the player is put on it instead of falling through the world.
@@ -338,8 +342,11 @@ void hold_until_ground(uintptr_t me) {
         g_holding = false;
         return;
     }
-    const bool ready = car::ground_loaded(me) && !objects::waiting_near(p, kObjectsAround);
+    // The server's objects may be what the player is to stand on where it has just been put. Who walks on is not stopped
+    // for those that come later.
     const ULONGLONG now = GetTickCount64();
+    const bool may_fall = g_look_under || (now - g_put_since < kSettlesMs && !ped::standing(me));
+    const bool ready = car::ground_loaded(me) && !(may_fall && objects::waiting_near(p, kObjectsAround));
     if (g_gave_up) {
         const float dx = p.x - g_gave_up_at.x, dy = p.y - g_gave_up_at.y;
         if (dx * dx + dy * dy < 100.0f * 100.0f) return;
@@ -527,19 +534,27 @@ void put_at(const ped::Vec3& at) {
         ped::teleport(me, at);
     }
     g_hold_at = at;  // if it waits for the world to load, then there
-    g_hold_since = GetTickCount64();
+    g_hold_since = g_put_since = GetTickCount64();
     g_look_under = true;
     DLOG("localplayer: put at %.2f %.2f %.2f", at.x, at.y, at.z);
 }
 
 void spawning(const net::SpawnInfo& s) {
     g_put_in = g_trusted = 0;
+    g_put_since = GetTickCount64();
     g_look_under = true;
     const uintptr_t me = ped::local();
     const uintptr_t c = me ? ped::vehicle(me) : 0;
     if (!c) return;
     car::take_out(me, {s.x, s.y, s.z});
     SLOG("localplayer: out of vehicle %d for the spawn%s", vehicles::id_of(c), ped::vehicle(me) ? ", but still in it" : "");
+}
+
+// The head goes along with the camera.
+void look_ahead(uintptr_t me) {
+    static uint32_t told_at = 0;
+    const uintptr_t cam = std::min<uint8_t>(mem::at<uint8_t>(off::kCameraActiveCam), 2) * off::kCamSize;
+    heads::look(me, mem::at<ped::Vec3>(off::kCamFront + cam), heads::kOwnMs, acting::action_of(orders::doing()), told_at);
 }
 
 void update(bool in_world, net::Session& server) {
@@ -571,6 +586,7 @@ void update(bool in_world, net::Session& server) {
     exit_key(me);
     lean_key(me);
     report_damage(me, server);
+    look_ahead(me);
 }
 
 // Where we look and aim (packet 203).

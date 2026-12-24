@@ -8,6 +8,7 @@
 #include "game/car.h"
 #include "game/memory.h"
 #include "game/native.h"
+#include "game/objects.h"
 #include "game/offsets.h"
 #include "game/online.h"
 #include "game/vehicles.h"
@@ -20,7 +21,7 @@ namespace {
 namespace msg = net::msg;
 
 constexpr ULONGLONG kFindTargetMs = 10000;  // the one to spectate may still be on its way to us
-constexpr int kJumpCut = 2;
+constexpr int kGlide = 1, kJumpCut = 2;  // CAMERA_MOVE, CAMERA_CUT
 
 // Camera modes of the game (eCamMode).
 constexpr int kModeFollowPed = 4;
@@ -28,7 +29,7 @@ constexpr int kModeFixed = 15;
 constexpr int kModeBehindCar = 18;
 
 struct Target {
-    enum class Kind { None, Player, Vehicle } kind = Kind::None;
+    enum class Kind { None, Player, Vehicle, Object } kind = Kind::None;
     int id = -1;
     int mode = 1;          // SPECTATE_MODE_*: 1 normal, 2 fixed, 3 side
     int32_t attached = -1; // the handle the camera follows now
@@ -44,9 +45,45 @@ void order(std::function<void()> f) { g_orders.push_back(std::move(f)); }
 
 int32_t local_handle() { return ped::handle_of(ped::local()); }
 
+// What SA-MP does for a server's orders, command for command (CCamera, samp.dll 0.3.7-R1 0x98f30 to 0x991d0). A camera
+// that flies does so whatever the camera's mode is, and stays where it ends until something takes it back.
+void stop_flight() { native::Command(0x0925).run(); }  // camera_reset_new_scriptables
+
+void fly(const msg::Vec& from, const msg::Vec& to, int ms) {
+    stop_flight();
+    native::Command(0x0930).i(1).run();  // camera_persist_pos
+    native::Command(0x0936).f(from.x).f(from.y).f(from.z).f(to.x).f(to.y).f(to.z).i(ms).i(1).run();  // camera_set_vector_move
+}
+
+void turn(const msg::Vec& from, const msg::Vec& to, int ms) {
+    native::Command(0x092F).i(1).run();  // camera_persist_track
+    native::Command(0x0920).f(from.x).f(from.y).f(from.z).f(to.x).f(to.y).f(to.z).i(ms).i(1).run();  // camera_set_vector_track
+}
+
 void behind_player() {
-    native::Command(0x02EB).run();  // restore_camera_jumpcut
+    native::Command(0x0930).i(0).run();
+    stop_flight();
     native::Command(0x0373).run();  // set_camera_behind_player
+    native::Command(0x02EB).run();  // restore_camera_jumpcut
+}
+
+// An object carries the camera. Once it is gone, the camera stays where it was.
+void follow_object(Target& t) {
+    const uintptr_t object = objects::find(t.id);
+    const uintptr_t matrix = object ? mem::field<uintptr_t>(object, off::kEntityMatrix) : 0;
+    msg::Vec at;
+    if (matrix) {
+        const ped::Vec3 p = mem::field<ped::Vec3>(matrix, 0x30);
+        at = {p.x, p.y, p.z};
+    } else {
+        objects::Place place;
+        if (!objects::place(t.id, place)) {
+            t = Target();
+            return;
+        }
+        at = {place.position.x, place.position.y, place.position.z};
+    }
+    fly(at, at, 100);
 }
 
 void hide_player(bool hide) {
@@ -85,6 +122,8 @@ void follow_target() {
     }
     if (handle == t.attached) return;
     t.attached = handle;
+    native::Command(0x0930).i(0).run();
+    stop_flight();
     const bool fixed = t.mode == 2;
     if (t.kind == Target::Kind::Player)
         native::Command(0x0159).i(handle).i(fixed ? kModeFixed : kModeFollowPed).i(kJumpCut).run();  // point_camera_at_char
@@ -108,13 +147,19 @@ bool on_event(const net::GameEvent& e) {
         const float x = e.f[0], y = e.f[1], z = e.f[2];
         order([x, y, z] {
             g_target = Target();
+            stop_flight();
             native::Command(0x015F).f(x).f(y).f(z).f(0).f(0).f(0).run();  // set_fixed_camera_position
         });
         return true;
     }
     case K::CameraLookAt: {
         const float x = e.f[0], y = e.f[1], z = e.f[2];
-        order([x, y, z] { native::Command(0x0160).f(x).f(y).f(z).i(kJumpCut).run(); });  // point_camera_at_point
+        const int cut = e.i[0] == kGlide ? kGlide : kJumpCut;
+        order([x, y, z, cut] {
+            if (g_target.kind == Target::Kind::Object) g_target = Target();
+            stop_flight();
+            native::Command(0x0160).f(x).f(y).f(z).i(cut).run();  // point_camera_at_point
+        });
         return true;
     }
     case K::CameraBehind:
@@ -133,18 +178,24 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     case msg::InterpolateCamera::kId: {
         msg::InterpolateCamera m;
         if (!m.read(in)) return true;
-        order([m] {
-            const int ease = m.cut == 1;
-            const int time = static_cast<int>(m.time);
-            if (m.position) {
-                native::Command(0x015F).f(m.from.x).f(m.from.y).f(m.from.z).f(0).f(0).f(0).run();
-                native::Command(0x0936)  // the camera moves from one place to another
-                    .f(m.from.x).f(m.from.y).f(m.from.z).f(m.to.x).f(m.to.y).f(m.to.z).i(time).i(ease).run();
-            } else {
-                native::Command(0x0160).f(m.from.x).f(m.from.y).f(m.from.z).i(kJumpCut).run();
-                native::Command(0x0920)  // and turns from one point to another
-                    .f(m.from.x).f(m.from.y).f(m.from.z).f(m.to.x).f(m.to.y).f(m.to.z).i(time).i(ease).run();
-            }
+        const int time = static_cast<int>(m.time);
+        if (time <= 0) return true;
+        order([m, time] {
+            if (g_target.kind == Target::Kind::Object) g_target = Target();
+            if (m.position) fly(m.from, m.to, time);
+            else turn(m.from, m.to, time);
+        });
+        return true;
+    }
+    case msg::CameraOnObject::kId: {
+        msg::CameraOnObject m;
+        if (!m.read(in)) return true;
+        order([id = static_cast<int>(m.object)] {
+            objects::Place place;
+            if (!objects::place(id, place)) return;
+            g_target = Target();
+            g_target.kind = Target::Kind::Object;
+            g_target.id = id;
         });
         return true;
     }
@@ -186,13 +237,22 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     }
 }
 
-void run() {
+void spawn() {
+    order([] {
+        if (!g_spectating) g_target = Target();
+        behind_player();
+    });
+}
+
+void run(bool spawning) {
+    if (spawning) return;
     while (!g_orders.empty()) {
         const std::function<void()> f = std::move(g_orders.front());
         g_orders.pop_front();
         f();
     }
-    if (g_spectating) follow_target();
+    if (g_target.kind == Target::Kind::Object) follow_object(g_target);
+    else if (g_spectating) follow_target();
 }
 
 bool spectating() { return g_spectating; }

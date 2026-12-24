@@ -24,8 +24,9 @@ void undriven(int id);
 void empty_at(const net::EmptySync& s, uint64_t received_us);
 void trailer_at(int cab, const net::TrailerSync& s);
 // The other way round: the empty ones that roll near our player and nearer to nobody else (`others`: where they are).
-// Every frame while it plays, after update().
-void tell(const std::vector<ped::Vec3>& others, net::Session& server);
+// Every frame after update(). heard: the server listens to us; not while the window is behind another one, or our player
+// is dead or watches somebody. SA's world stood still then, this one goes on.
+void tell(const std::vector<ped::Vec3>& others, net::Session& server, bool heard);
 // It goes along its driver's way at the speed update() gave it for this frame: the game's own physics must leave that be.
 bool gliding(uintptr_t vehicle);
 
@@ -41,6 +42,8 @@ int id_of(uintptr_t vehicle);  // -1 = not one of the server's
 int engine_wish(uintptr_t vehicle);
 bool place(int id, ped::Vec3& where);
 bool point(int id, const ped::Vec3& offset, ped::Vec3& where);  // a place on it, `offset` from its middle
+// Whose seat this place is, by where the server has them, see seats::guess: the vehicle, -1 = none, and the seat.
+int with_seat_at(const ped::Vec3& where, int& seat);
 uintptr_t to_ride(const ped::Vec3& from);  // the one the passenger's key means there, see seats::rank; 0 = none
 
 // /dl: the server's vehicles near a place, with what SA-MP writes over them.
@@ -50,6 +53,7 @@ struct Nearby {
     ped::Vec3 position, spawn;
 };
 std::vector<Nearby> around(const ped::Vec3& from, float within);
+bool pass_each_other();  // the server has switched off their collisions (DisableRemoteVehicleCollisions)
 bool colours(int id, int& colour1, int& colour2);  // as the server gave them; false: not one of its vehicles
 
 // How fast it goes by the last packet of its driver, in units per 1/50 s; -1: no other player drives it.

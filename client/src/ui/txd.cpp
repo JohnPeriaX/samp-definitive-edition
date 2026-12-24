@@ -257,6 +257,47 @@ bool to_bgra(Image& image) {
     return true;
 }
 
+void add_levels(Image& image) {
+    image.levels.clear();
+    if (image.format != Format::BGRA8 || image.width <= 0 || image.height <= 0) return;
+    size_t pitch = image.pitch ? image.pitch : static_cast<size_t>(image.width) * 4;
+    if (image.data.size() < pitch * static_cast<size_t>(image.height - 1) + static_cast<size_t>(image.width) * 4) return;
+    const uint8_t* from = image.data.data();
+    for (int w = image.width, h = image.height; w > 1 || h > 1;) {
+        const size_t right = w > 1 ? 4 : 0, below = h > 1 ? pitch : 0;
+        const int half_w = std::max(1, w / 2), half_h = std::max(1, h / 2);
+        std::vector<uint8_t> level(static_cast<size_t>(half_w) * static_cast<size_t>(half_h) * 4);
+        uint8_t* to = level.data();
+        for (int y = 0; y < half_h; ++y) {
+            const uint8_t* at = from + static_cast<size_t>(y) * 2 * pitch;
+            for (int x = 0; x < half_w; ++x, at += 8, to += 4) {
+                const uint32_t p[4] = {get<uint32_t>(at), get<uint32_t>(at + right), get<uint32_t>(at + below), get<uint32_t>(at + below + right)};
+                uint32_t v = 0;
+                if ((((p[0] ^ p[1]) | (p[0] ^ p[2]) | (p[0] ^ p[3])) & 0xFF000000) == 0) {  // two channels at a time
+                    uint32_t even = 0x00020002, odd = 0x00020002;
+                    for (const uint32_t c : p) even += c & 0x00FF00FF, odd += c >> 8 & 0x00FF00FF;
+                    v = (even >> 2 & 0x00FF00FF) | (odd >> 2 & 0x00FF00FF) << 8;
+                } else {
+                    uint32_t solid = 0;
+                    for (const uint32_t c : p) solid += c >> 24;
+                    for (int shift = 0; shift < 24; shift += 8) {
+                        uint32_t sum = solid / 2;
+                        for (const uint32_t c : p) sum += (c >> shift & 0xFF) * (c >> 24);
+                        v |= sum / solid << shift;
+                    }
+                    v |= (solid + 2) / 4 << 24;
+                }
+                memcpy(to, &v, 4);
+            }
+        }
+        image.levels.push_back(std::move(level));
+        from = image.levels.back().data();
+        w = half_w;
+        h = half_h;
+        pitch = static_cast<size_t>(w) * 4;
+    }
+}
+
 void shrink_to(Image& image, int side) {
     if (image.format != Format::BGRA8) return;
     while ((image.width > side || image.height > side) && image.width >= 2 && image.height >= 2) {

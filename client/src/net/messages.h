@@ -161,7 +161,8 @@ struct VehicleParams {
     uint16_t id = 0;
     uint8_t engine = kUnset, lights = kUnset, alarm = kUnset, doors = kUnset, bonnet = kUnset, boot = kUnset;
     uint8_t objective = kUnset, siren = kUnset;
-    uint8_t door[4] = {}, window[4] = {};  // driver, passenger, back left, back right
+    uint8_t door[4] = {kUnset, kUnset, kUnset, kUnset};    // driver, passenger, back left, back right
+    uint8_t window[4] = {kUnset, kUnset, kUnset, kUnset};  // 0 is an open one
     bool read(BitStream& in);
 };
 struct VehicleForPlayer {  // SetVehicleParamsForPlayer

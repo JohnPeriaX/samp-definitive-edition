@@ -406,15 +406,22 @@ constexpr float kHeliRotorFull = 0.22f;           // this in about ten seconds
 // CAutomobile::m_damageManager, see car::Damage
 constexpr uintptr_t kDamageTyres = 0x8ad;        // uint8[4]: front left, rear left, front right, rear right
 constexpr uintptr_t kDamageDoors = 0x8b1;        // uint8[6]: bonnet, boot, then the doors
-constexpr uintptr_t kDamageLights = 0x8b8;       // uint32, 2 bits each
+constexpr uintptr_t kDamageLights = 0x8b8;       // uint32, a bit each: front left, front right, rear left, rear right
 constexpr uintptr_t kDamagePanels = 0x8bc;       // uint32, 4 bits each
 constexpr uint32_t kDoorGone = 4, kPanelGone = 3;
+constexpr uintptr_t kVehicleAlarm = 0x6a4;       // uint16, ms it still sounds; 0 = none, 0xffff = set, silent
+constexpr uintptr_t kVtOpenDoor = 0x108;         // void(this, CPed* whose hand, int node, int door, float ratio, bool sound)
+constexpr uintptr_t kVtDoorGone = 0x160;         // bool(this, int door)
+constexpr uintptr_t kFnSetWindow = 0x13d4550;    // void(CVehicle*, uint8 node of its door, bool open)
+constexpr char kSigSetWindow[] = "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8B EC 48 83 EC 30 48 8B 79";
 constexpr uintptr_t kVehicleToughTyres = 0x673;  // uint8, bit 0x80: they do not burst, script command 053F
 constexpr uintptr_t kVtVehicleFix = 0x1c8;       // void CVehicle::Fix(this): as new
 constexpr uintptr_t kVtBurstTyre = 0x198;        // bool(this, uint8 wheel, bool physical effect)
 constexpr uintptr_t kFnRefreshDamage = 0x138d630;  // void(CAutomobile*): shows what the damage manager says
 constexpr char kSigRefreshDamage[] = "48 89 5C 24 10 48 89 74 24 18 55 57 41 54 41 56";
 constexpr uintptr_t kModelVehicleType = 0x84;    // CVehicleModelInfo, int32: car::Kind of the model
+constexpr uintptr_t kModelVehicleParts = 0xa8;   // CVehicleModelInfo, CVehicleStructure*
+constexpr uintptr_t kPartsFrontSeat = 0x30, kPartsRearSeat = 0x3c;  // vec3 from the middle of the vehicle, on the right
 
 // CPickups::aPickUps: 620 of them. A script's handle is the number of one, with its reference in the upper half.
 constexpr uintptr_t kPickups = 0x521f7f0;
@@ -573,6 +580,14 @@ constexpr uintptr_t kUeRootComponent = 0x130;       // AActor
 constexpr uintptr_t kUeComponentToWorld = 0x1c0;    // USceneComponent: FTransform
 constexpr uintptr_t kUeTranslation = 0x10;          // of FTransform, after the rotation
 constexpr uintptr_t kUeStaticMesh = 0x480;          // UStaticMeshComponent
+// UTexture2D* UTexture2D::CreateTransient(int32 width, int32 height, EPixelFormat, FName by value): one level, its memory
+// there but not filled; then UpdateResource. ImportBufferAsTexture2D (0x32fe420) does it so.
+constexpr uintptr_t kFnCreateTransient = 0x367f540;
+constexpr char kSigCreateTransient[] = "4C 8B DC 53 55 41 55 41 56 41 57 48 83 EC 60 45 33 ED 4D 63 F8 49 8B D9 8B EA 44 8B F1 85 C9";
+constexpr uintptr_t kVtUpdateResource = 0x2c8;
+constexpr uintptr_t kTextureBits = 0x85;            // bNotOfflineProcessed is 0x10
+constexpr uintptr_t kTexturePlatformData = 0xf0;    // FTexturePlatformData*: width, height, ..., format at 0xc
+constexpr uintptr_t kPlatformLevels = 0x18;         // TIndirectArray<FTexture2DMipMap>
 constexpr uintptr_t kUeCustomEntity = 0x2c0;        // AGTACustomEntity: its CBuilding*, 0 = none now
 constexpr uintptr_t kUeCustomNoCollision = 0x2c8;   // ... bIgnoreCollision
 constexpr uintptr_t kFnSetActorHidden = 0x3011220;  // AActor::SetActorHiddenInGame(bool), slot 0x300
@@ -955,6 +970,8 @@ constexpr uintptr_t kFnLoadFileToArray = 0x1a315a0;
 constexpr char kSigLoadFileToArray[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 41 8B D8 48 8B FA 48 8B F1 E8";
 constexpr uintptr_t kFnMemoryFree = 0x19388c0;
 constexpr char kSigMemoryFree[] = "48 85 C9 74 2E 53 48 83 EC 20 48 8B D9 48 8B 0D";
+constexpr uintptr_t kFnMemoryNew = 0xe94810;  // void* operator new(size_t): FMemory::Malloc
+constexpr char kSigMemoryNew[] = "40 53 48 83 EC 20 48 8B D9 48 8B 0D ?? ?? ?? ?? 48 85 C9 75 0C E8";
 // SA's font metrics from DATA\FONTS.DAT (CFont::LoadFontValues 0x1271880): two fonts, 208 widths each, then the
 // replacement for '_' and the width of fixed-width text.
 constexpr uintptr_t kFontMetrics = 0x5277de0;

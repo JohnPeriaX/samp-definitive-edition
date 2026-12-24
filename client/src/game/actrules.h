@@ -28,6 +28,9 @@ enum : uint8_t {
     kActionPiss = 68,
 };
 
+// A drink or a cigarette in the hand: it goes to the mouth, and the head stays with it.
+constexpr bool holds_to_mouth(int action) { return action >= kActionBeer && action <= kActionSprunk; }
+
 // Whether another player's packets start or end an animation on its ped (0x12ef0).
 class Animations {
 public:

@@ -24,6 +24,7 @@
 #include "game/pakindex.h"
 #include "game/pictures.h"
 #include "game/sampmodels.h"
+#include "game/textures.h"
 #include "game/ue.h"
 #include "log.h"
 #include "ui/rwmodel.h"
@@ -174,30 +175,6 @@ bool set_texture(uintptr_t dynamic, const char* parameter, uintptr_t texture) {
     return ue::call(dynamic, "SetTextureParameterValue", &p, sizeof(p));
 }
 
-uintptr_t texture_from(uintptr_t component, const pictures::Picture& picture) {
-    struct {
-        uintptr_t world;
-        ue::Array<const uint8_t> file;
-        uintptr_t out;
-    } p{component, {picture.png.data(), static_cast<int32_t>(picture.png.size()), static_cast<int32_t>(picture.png.size())}, 0};
-    return ue::call(ue::default_object("KismetRenderingLibrary"), "ImportBufferAsTexture2D", &p, sizeof(p)) ? p.out : 0;
-}
-
-// A picture as a texture of Unreal. Unreal lets it go once no material uses it: then it is made again.
-uintptr_t texture_of(uintptr_t component, const std::string& key, const pictures::Picture& picture) {
-    static std::unordered_map<std::string, ue::Ref> made;
-    const auto it = made.find(key);
-    if (it != made.end()) {
-        if (ue::there(it->second)) return it->second.object;
-        made.erase(it);
-    }
-    const uintptr_t texture = texture_from(component, picture);
-    if (!texture) return 0;
-    if (made.size() > 1000) made.clear();
-    made[key] = ue::ref_to(texture);
-    return texture;
-}
-
 // What a material is made from: the first of this game's bases above it, as "mi_env_2sided_p_base".
 std::string base_of(uintptr_t material) {
     static uintptr_t instance = 0;
@@ -286,9 +263,46 @@ pictures::State picture_of(const Look& look, std::shared_ptr<const pictures::Pic
     return pictures::texture(look.txd, look.texture, out);
 }
 
+// What pictures became textures of Unreal, by their look. Unreal lets one go once no material uses it: then its picture
+// is read or drawn again.
+struct Made {
+    ue::Ref texture;
+    bool alpha = false;
+};
+std::unordered_map<std::string, Made> g_made;
+
+std::string key_of(const Look& look) { return look.text ? "text|" + pictures::key_of(text_of(*look.text)) : look.txd + ":" + look.texture; }
+
+const Made* made_of(const Look& look) {
+    const auto it = g_made.find(key_of(look));
+    if (it == g_made.end()) return nullptr;
+    if (ue::there(it->second.texture)) return &it->second;
+    g_made.erase(it);
+    return nullptr;
+}
+
+// ready without a texture: Unreal does not take it.
+pictures::State texture_of(uintptr_t component, const Look& look, Made& out) {
+    if (const Made* made = made_of(look)) {
+        out = *made;
+        return pictures::State::ready;
+    }
+    std::shared_ptr<const pictures::Picture> picture;
+    const pictures::State state = picture_of(look, picture);
+    if (state != pictures::State::ready) return state;
+    out = {ue::ref_to(textures::make(picture->image, component)), picture->alpha};
+    if (!out.texture.object) return state;
+    if (g_made.size() > 1000) g_made.clear();
+    g_made[key_of(look)] = out;
+    if (look.text) pictures::forget_text(text_of(*look.text));
+    else pictures::forget_texture(look.txd, look.texture);
+    return state;
+}
+
 bool waits(const Look& look) {
     std::shared_ptr<const pictures::Picture> picture;
-    return own_path(look).empty() && picture_of(look, picture) == pictures::State::waiting;
+    return own_path(look).empty() && (look.text || !look.texture.empty()) && !made_of(look) &&
+           picture_of(look, picture) == pictures::State::waiting;
 }
 
 // Puts the look into the component's slot. `bare`: the slot has no material yet and gets one in any case; `both_sides`:
@@ -321,21 +335,17 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
     uintptr_t texture = 0;
     bool one_sided = false;  // blended, seen from its front only
     if (!material) {
-        std::shared_ptr<const pictures::Picture> picture;
-        const pictures::State state = picture_of(look, picture);
+        Made made;
+        const pictures::State state = texture_of(component, look, made);
         if (state == pictures::State::waiting) return Done::later;
-        if (picture) {
-            texture = texture_of(component, look.text ? "text|" + pictures::key_of(text_of(*look.text)) : look.txd + ":" + look.texture, *picture);
-            how = texture ? "SA-MP's picture" : "SA-MP's picture, not taken";
-        } else {
-            how = "no such material";
-        }
+        texture = made.texture.object;
+        how = state == pictures::State::none ? "no such material" : texture ? "SA-MP's picture" : "SA-MP's picture, not taken";
         if (texture) {
             // A text's letters have soft edges, which a cut-out (masked) base takes away, and with them whole strokes
             // seen from afar: blended, as SA drew samp.dll's text pictures.
-            const bool blended = clear || (look.text && picture->alpha);
+            const bool blended = clear || (look.text && made.alpha);
             material = common(blended          ? "MI_Env_Trans_Base"
-                              : picture->alpha ? "MI_Env_Masked_Base"
+                              : made.alpha     ? "MI_Env_Masked_Base"
                               : both_sides     ? "MI_Env_2sided_Base"
                                                : "MI_Env_Base");
             // That base is seen from both sides (TwoSided), SA shows a face from its front only. A plate of SA has a
@@ -397,12 +407,19 @@ struct Job {
     Place place = Place::object;
 };
 
+bool has_mesh(uintptr_t component) {
+    return ue::is_a(component, g_mesh_component) && mem::field<uintptr_t>(component, off::kUeStaticMesh);
+}
+
 void apply_inner(Job& job) {
     job.result = Result::not_ready;
     if (!g_mesh_component) g_mesh_component = ue::find_class("StaticMeshComponent");
     const uintptr_t root = mem::field<uintptr_t>(job.actor, off::kUeRootComponent);
-    if (!g_mesh_component || !root || !ue::is_a(root, g_mesh_component) || !mem::field<uintptr_t>(root, off::kUeStaticMesh))
+    if (!g_mesh_component || !root) return;
+    if (!has_mesh(root)) {
+        if (!ue::is_a(root, g_mesh_component)) job.result = Result::failed;  // nor will it ever
         return;
+    }
     const std::vector<std::string> slots = slot_names(root);
     if (slots.empty()) return;
     for (const auto& [index, m] : *job.materials)
@@ -569,6 +586,8 @@ void take_off_inner(Job& job) {
         ue::call(itself, "K2_DestroyComponent", &itself, sizeof(itself));
     }
     if (ue::there(own.root)) hide(own.root.object, false);
+    for (const ue::Ref& part : own.parts)
+        if (ue::there(part)) hide(part.object, false);
     own = {};
 }
 
@@ -674,6 +693,28 @@ void lay_on_ground(runmesh::Mesh& mesh, uint64_t shown, const Facing& facing) {
 }
 
 // The component of the actor of that name and class, 0 = none.
+// The actor's parts besides its root that draw a mesh now.
+std::vector<uintptr_t> parts_of(uintptr_t actor, uintptr_t root) {
+    static uintptr_t meshes = 0;
+    if (!meshes) meshes = ue::find_class("MeshComponent");
+    struct {
+        uintptr_t cls;
+        ue::Array<uintptr_t> out;
+    } got{meshes, {}};
+    static_assert(sizeof(got) == 24);
+    std::vector<uintptr_t> parts;
+    if (!meshes || !ue::call(actor, "K2_GetComponentsByClass", &got, sizeof(got))) return parts;
+    for (int32_t i = 0; i < got.out.count && i < 64; ++i) {
+        const uintptr_t part = got.out.data[i];
+        if (!part || part == root || (ue::is_a(part, g_mesh_component) && !has_mesh(part))) continue;
+        bool visible = true;
+        if (ue::params_size(part, "IsVisible") == sizeof(visible)) ue::call(part, "IsVisible", &visible, sizeof(visible));
+        if (visible) parts.push_back(part);
+    }
+    gamefiles::free_memory(got.out.data);
+    return parts;
+}
+
 uintptr_t component_named(uintptr_t actor, uintptr_t cls, const char* name) {
     struct {
         uintptr_t cls;
@@ -741,6 +782,8 @@ void apply_own_inner(Job& job) {
         take_off_inner(job);  // the object has another actor now
         if (!g_mesh_component) g_mesh_component = ue::find_class("StaticMeshComponent");
         const uintptr_t turning = job.place == Place::pickup ? component_named(job.actor, g_mesh_component, "PickupMesh") : 0;
+        std::vector<uintptr_t> parts;
+        if (job.place != Place::pickup && !has_mesh(root)) parts = parts_of(job.actor, root);
         std::shared_ptr<const runmesh::Mesh> shape = mesh;
         if (texts || land) {
             auto moved = std::make_shared<runmesh::Mesh>(*mesh);
@@ -762,6 +805,10 @@ void apply_own_inner(Job& job) {
         const uintptr_t drawn = turning && attach_to(own.mesh.object, turning) ? turning : root;
         own.root = ue::ref_to(drawn);
         hide(drawn, true);
+        for (const uintptr_t part : parts) {
+            own.parts.push_back(ue::ref_to(part));
+            hide(part, true);
+        }
         float far_cm = (job.distance > 0 ? job.distance : mesh->distance) * 100;
         if (far_cm > 0) ue::call(own.mesh.object, "SetCullDistance", &far_cm, sizeof(far_cm));
     }
@@ -944,7 +991,10 @@ void geometry_inner(GeometryJob& job) {
         return;
     }
     const uintptr_t asset = mem::field<uintptr_t>(root, off::kUeStaticMesh);
-    if (!asset) return;  // not loaded yet
+    if (!asset) {  // not loaded yet, or a Blueprint's root that has only its parts
+        if (!parts_of(job.actor, root).empty()) job.result = Geometry::parts;
+        return;
+    }
     std::shared_ptr<const runmesh::Mesh> mesh;
     const pictures::State state = pictures::mesh(job.model, mesh);
     if (state == pictures::State::waiting) return;
@@ -1094,7 +1144,7 @@ bool shine(Backdrop& what, const pictures::Picture& picture, float brightness) {
             return false;
         what.paint = ue::ref_to(dynamic);
     }
-    const uintptr_t texture = texture_from(what.mesh.object, picture);
+    const uintptr_t texture = textures::make(picture.image, what.mesh.object);
     return texture && set_texture(what.paint.object, "SlateUI", texture);
 }
 

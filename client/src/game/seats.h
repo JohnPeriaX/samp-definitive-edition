@@ -36,6 +36,27 @@ constexpr float rank(float to_middle, float to_body, bool lets_in) {
     return to_body + (lets_in ? 0 : kClosed);
 }
 
+// Which seat somebody has who came into view and has not said a word since, because its game is paused or its window is
+// behind another one. The server has told where it is, but not that it is in a vehicle: in SA-MP it stands in the middle
+// of its car until its first packet. `at`: that place, in the vehicle; `front`, `rear`: the model's own seats on the
+// right; `astride`: on a bike or a quad. open.mp has everybody at the vehicle's own place, driver or not. SA-MP's server
+// has a passenger where its packets say it is, on its seat. -1: it stands there on its own feet.
+constexpr float kSamePlace = 0.1f, kSameSeat = 0.35f;
+constexpr int kAnySeat = 0;  // the wheel, if nobody else has it
+constexpr int guess(const Place& at, const Place& front, const Place& rear, int passengers, bool astride) {
+    const auto near_to = [&at](float x, float y, float z, float reach) {
+        const float dx = at.x - x, dy = at.y - y, dz = at.z - z;
+        return dx * dx + dy * dy + dz * dz <= reach * reach;
+    };
+    if (near_to(0, 0, 0, kSamePlace)) return kAnySeat;
+    const Place first = astride ? rear : front;
+    if (passengers >= 1 && near_to(first.x, first.y, first.z, kSameSeat)) return 1;
+    if (astride) return -1;
+    if (passengers >= 2 && near_to(-rear.x, rear.y, rear.z, kSameSeat)) return 2;
+    return passengers >= 3 && near_to(rear.x, rear.y, rear.z, kSameSeat) ? 3 : -1;
+}
+int guess(uintptr_t vehicle, const Place& at);
+
 bool install();
 
 // Where the game itself, and so SA-MP, has a passenger that sits elsewhere here: the server hears of that place.

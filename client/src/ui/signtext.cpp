@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cstring>
 #include <vector>
 
 namespace sampde::signtext {
@@ -111,13 +112,8 @@ bool draw(const Text& t, txd::Image& out) {
         out.pitch = static_cast<uint32_t>(w) * 4;
         out.alpha = t.back == 0;
         out.data.resize(pixels * 4);
-        for (size_t i = 0; i < pixels; ++i) {
-            const uint32_t rgb = t.back ? t.back : t.colour;  // under the letters' soft edges: their own colour
-            out.data[i * 4] = static_cast<uint8_t>(rgb);
-            out.data[i * 4 + 1] = static_cast<uint8_t>(rgb >> 8);
-            out.data[i * 4 + 2] = static_cast<uint8_t>(rgb >> 16);
-            out.data[i * 4 + 3] = static_cast<uint8_t>(see_through);
-        }
+        const uint32_t under = ((t.back ? t.back : t.colour) & 0xFFFFFF) | see_through << 24;  // the letters' soft edges: their own colour
+        for (size_t i = 0; i < pixels; ++i) memcpy(&out.data[i * 4], &under, 4);
 
         // DT_NOCLIP, with DT_CENTER | DT_VCENTER for 1 and DT_RIGHT for 2; lines are not broken.
         const std::vector<std::vector<Run>> lines = lines_of(t);
@@ -134,21 +130,28 @@ bool draw(const Text& t, txd::Image& out) {
             }
             int x = t.align == 1 ? (w - wide_line) / 2 : t.align == 2 ? w - wide_line : 0;
             for (const Run& run : line) {
-                PatBlt(dc, 0, 0, w, h, BLACKNESS);
-                TextOutW(dc, x, y, run.text.c_str(), static_cast<int>(run.text.size()));
-                GdiFlush();
-                for (size_t i = 0; i < pixels; ++i) {
-                    const uint32_t cover = (drawn[i] & 0xFF) * strength / 255;
-                    if (!cover) continue;
-                    uint8_t* p = &out.data[i * 4];
-                    for (int c = 0; c < 3; ++c) {
-                        const uint32_t ink = run.rgb >> (8 * c) & 0xFF;
-                        p[c] = static_cast<uint8_t>(t.back ? (p[c] * (255 - cover) + ink * cover) / 255 : ink);
-                    }
-                    if (!t.back) p[3] = std::max(p[3], static_cast<uint8_t>(cover));
-                }
                 SIZE s = {};
                 GetTextExtentPoint32W(dc, run.text.c_str(), static_cast<int>(run.text.size()), &s);
+                // Where it can be: some letters stand out of their cell.
+                const int out_of = metrics.tmHeight;
+                const int x0 = std::clamp(x - out_of, 0, w), x1 = std::clamp(x + static_cast<int>(s.cx) + out_of, 0, w);
+                const int y0 = std::clamp(y - out_of, 0, h), y1 = std::clamp(y + 2 * out_of, 0, h);
+                PatBlt(dc, x0, y0, x1 - x0, y1 - y0, BLACKNESS);
+                TextOutW(dc, x, y, run.text.c_str(), static_cast<int>(run.text.size()));
+                GdiFlush();
+                for (int row = y0; row < y1; ++row) {
+                    const size_t first = static_cast<size_t>(row) * static_cast<size_t>(w);
+                    for (size_t i = first + static_cast<size_t>(x0); i < first + static_cast<size_t>(x1); ++i) {
+                        const uint32_t cover = (drawn[i] & 0xFF) * strength / 255;
+                        if (!cover) continue;
+                        uint8_t* p = &out.data[i * 4];
+                        for (int c = 0; c < 3; ++c) {
+                            const uint32_t ink = run.rgb >> (8 * c) & 0xFF;
+                            p[c] = static_cast<uint8_t>(t.back ? (p[c] * (255 - cover) + ink * cover) / 255 : ink);
+                        }
+                        if (!t.back) p[3] = std::max(p[3], static_cast<uint8_t>(cover));
+                    }
+                }
                 x += s.cx;
             }
             y += metrics.tmHeight;

@@ -23,6 +23,7 @@
 #include "game/footing.h"
 #include "game/gamefiles.h"
 #include "game/grass.h"
+#include "game/heads.h"
 #include "game/gunwalk.h"
 #include "game/limits.h"
 #include "game/mapactors.h"
@@ -472,6 +473,7 @@ void install(HMODULE exe, HMODULE self) {
     seats::install();
     footing::install();
     damage::install();
+    heads::install();
     firstsight::install();
     sky::install();
     mapactors::install();

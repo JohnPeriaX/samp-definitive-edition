@@ -21,6 +21,9 @@ std::vector<Report> g_reports;
 
 using DamageFn = void(__fastcall*)(uintptr_t calculator, uintptr_t ped, uintptr_t response, uint8_t speak);
 DamageFn o_damage = nullptr;
+using VehicleFn = void(__fastcall*)(uintptr_t vehicle, uintptr_t by, int weapon, float amount, const ped::Vec3* place);
+VehicleFn o_vehicle = nullptr;
+bool g_spares = false;
 
 // What scripts know as the reason of damage. The game has a few numbers more (55 "unidentified", ...).
 bool known(int weapon) {
@@ -74,9 +77,21 @@ void __fastcall hk_damage(uintptr_t calculator, uintptr_t ped, uintptr_t respons
     o_damage(calculator, ped, response, speak);
 }
 
+void __fastcall hk_vehicle(uintptr_t vehicle, uintptr_t by, int weapon, float amount, const ped::Vec3* place) {
+    if (g_spares && by && field<uintptr_t>(vehicle, off::kVehicleDriver) == ped::local() && online::in_session()) {
+        const int who = online::player_of(by);
+        if (who >= 0 && online::same_team(who)) return;
+    }
+    o_vehicle(vehicle, by, weapon, amount, place);
+}
+
 }  // namespace
 
+void spare_vehicles(bool on) { g_spares = on; }
+
 bool install() {
+    hooks::attach("CVehicle::InflictDamage", &mem::at<uint8_t>(off::kFnVehicleHurt), off::kSigVehicleHurt,
+                  reinterpret_cast<void*>(&hk_vehicle), reinterpret_cast<void**>(&o_vehicle));
     return hooks::attach("CPedDamageResponseCalculator::ComputeDamageResponse", &mem::at<uint8_t>(off::kFnDamageResponse),
                          off::kSigDamageResponse, reinterpret_cast<void*>(&hk_damage),
                          reinterpret_cast<void**>(&o_damage));

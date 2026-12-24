@@ -29,6 +29,8 @@ constexpr Info kInfo[kCount] = {
     {L"name_tags", 1, 0, 1},
     {L"paused_sign", 1, 0, 1},
     {nullptr, 0, 0, 1},
+    {L"head_moves", 1, 0, 1},
+    {nullptr, 0, 0, 1},
 };
 
 struct Values {
