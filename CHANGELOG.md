@@ -1,7 +1,72 @@
 # Changelog
 
-What changed in each release. The launcher installs new releases by itself; the files are on the
+What changed in each release. The launcher installs new releases by itself; the newest one is on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
+
+## [1.1.0](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.1.0) - 2026-12-24
+
+Everything the client can do so far, in one list. The numbers start anew here: this is build 0.93 with nothing changed but its number.
+
+**Playing on servers**
+
+- **Ordinary SA-MP 0.3.7 and open.mp servers**, with password, RCON and SA-MP's reconnect when the connection is lost.
+- **Joined from the open.mp launcher:** favourites, the internet list, *Definitive Edition* in its list of versions. Started from Steam, the game stays the plain game with its story.
+- **Everything updates itself:** the launcher installs every new client and its own new versions.
+- **Straight into the server:** no intro, no menus, no story, no random people, traffic or police, no "Connecting to Social Club" window. The loading screen stays until the place you start at is ready.
+- **SA-MP's world is made from your own game's files** at the first start, in a fraction of a second. No game files are shipped, and the original GTA San Andreas is not needed.
+- **English, Russian and Ukrainian,** by the language of your game; any other from a text file you can write yourself.
+
+**Players**
+
+- **Others move as they do on their own screens:** on foot, at the wheel, riding along and spectating, with their animations, dances, special actions, weapons in hand, things attached to them, jetpacks, phones and handcuffs.
+- **Skins 0 to 311 with the models of the Definitive Edition,** the characters of the story too, each with its own walk.
+- **Shooting works both ways:** bullets, damage, tracers, flashes, holes and blood, with and without the server's lag compensation. A shot is heard when its bullet flies, bursts keep the weapon's rhythm, and the aim of others is steady.
+- **You aim yourself:** no lock-on, and the game does not turn you to the nearest person any more.
+- **SA-MP's quick steps in the aim,** the crouch trick, fighting styles, weapon skills and two pistols at once.
+- **Players are solid,** and whoever is hemmed in can squeeze out. Team mates cannot hurt each other where the server wants it so.
+- **You choose your character yourself:** "<<", ">>" and "Spawn", and F4 for another one after the next death.
+- **The player stands exactly where the server puts it,** and orders the server sends around a spawn are not lost.
+- **Tables can be played and left:** a server that holds you in place still hears your keys.
+
+**Vehicles**
+
+- **Colours, paintjobs, tuning, sirens, strobe lights, damage, doors, lights, alarms and engines** as the server and the other players have them.
+- **Other players' cars turn with their drivers,** keep their wheels on the road and do not throw each other about.
+- **Cars that roll away or are pushed** stay where they stop, for everybody. Trailers are in sync.
+- **G gets you into the nearest vehicle at the first press,** at the seat you stand at. Everybody in a bus has a seat, and two on a motorbike hold on.
+- **H leans you out of the window with a gun.** Others see it.
+- **Helicopters and planes** fly smoothly, obey their engine and fall silent with their rotor.
+- **Bicycles** are pedalled by tapping, cost breath and hop with their riders.
+- **Parked vehicles and actors wait for their floor** instead of falling through the world. A repaired wreck is whole again.
+
+**The world**
+
+- **Objects** with their materials and texts, movement and attachments; SA-MP's own models (18631 and up) included, with snow, water and lights that move.
+- **Removed buildings are gone,** with everything the Definitive Edition had hung on them, and do not flash up while the map loads.
+- **Server interiors are real rooms:** lit, with firm floors, nothing of the town seen through them and the sky behind their windows. Rooms and islands far outside the map are there as well.
+- **Changes of place without flicker:** the picture goes dark softly and comes back with everything loaded.
+- **Sharper walls and roads:** on a card with enough memory the game gets up to 4000 MB for textures instead of 1000.
+- **Light in the game's own rooms,** no haze in them, no grass through floors a server has laid.
+- **Pickups, checkpoints, race checkpoints, map icons, 3D texts, actors, gang zones, explosions, weather, time and gravity.**
+
+**Camera and screen**
+
+- **SA-MP's camera,** on foot and behind vehicles, and its wide picture.
+- **Chat** in SA-MP's layout, with colours, history, a scroll bar and the wheel. A click copies a line or a name, and commands typed in the Russian layout work.
+- **Dialogs** of all six kinds.
+- **Text draws,** sharp up to 4K, with clicks, sprites and previews of this game's own models, in the size and place SA-MP gives them.
+- **Score board** with search, name tags with health and armour, chat bubbles, the server's big messages.
+- **Radar and map:** players, vehicles, zones and marks as in SA-MP, and the way along the roads to your mark or to the checkpoint.
+- **F1** help, **F2** commands, **F3** settings, **F5** ping, losses and FPS with their curves, **F7** chat display, **F8** screenshot; `/save`, `/rs`, `/dl`, `/fpslimit`, `/pagesize`, `/fontsize`, `/timestamp`, `/interior`, `/rcon` and more.
+
+**Steadiness**
+
+- **Crashes found so far are gone:** skins and models the game cannot show, a tuning shop's wheel, materials the engine had thrown out, the way back into a server's mapping.
+- **A start two to three seconds shorter,** a client of 3 MB, and a crash report that says what happened.
+
+**Not there yet:** the kill list on the screen, music streams, the object editor, number plates, changes made in mod shops, SA-MP's old menus and a few settings of servers. [The full list with ticks](README.md#features) is in the README.
+
+The builds below, 0.39 to 0.93, led here. Their files are no longer offered; the links show their source.
 
 ## [0.93](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v0.93) - 2026-12-24
 

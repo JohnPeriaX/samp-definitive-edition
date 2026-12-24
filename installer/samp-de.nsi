@@ -3,7 +3,8 @@
 ; for the game's folder (found by itself when it can) and leaves the game's own files alone.
 ;
 ; installer\build.ps1 builds it and passes:
-;   VERSION         the client's version, e.g. 0.55
+;   VERSION         the client's version, e.g. 1.1.0
+;   VERSION4        the same as the four numbers Windows wants, e.g. 1.1.0.0
 ;   CLIENT_DLL      the client, build\client\version.dll
 ;   CLIENT_SHA256   its SHA-256 in lower case
 ;   CLIENT_SIZE     its size in bytes
@@ -58,7 +59,7 @@ InstallDir ""
 ShowInstDetails show
 ShowUninstDetails show
 
-VIProductVersion "${VERSION}.0.0"
+VIProductVersion "${VERSION4}"
 VIAddVersionKey /LANG=0 "ProductName" "samp-de"
 VIAddVersionKey /LANG=0 "FileDescription" "samp-de ${VERSION} setup"
 VIAddVersionKey /LANG=0 "FileVersion" "${VERSION}"

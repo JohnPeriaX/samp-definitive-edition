@@ -51,7 +51,7 @@ game with its story.
 </p>
 
 > [!NOTE]
-> Work in progress: new builds come often. [Features](#features) shows what is done and what is not yet.
+> Work in progress. [Features](#features) shows what is done and what is not yet.
 
 ## Requirements
 
@@ -118,20 +118,20 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 
 | Part | Done |
 | --- | --- |
-| Connection | `█████████░` 6 / 7 |
+| Connection | `██████████` 7 / 7 |
 | Sync | `██████████` 13 / 13 |
 | Players | `████████░░` 21 / 25 |
 | Vehicles | `████████░░` 10 / 12 |
 | Objects and the world | `████████░░` 16 / 20 |
 | Camera | `████████░░` 4 / 5 |
-| Interface | `██████████` 12 / 12 |
+| Interface | `█████████░` 11 / 12 |
 | Server settings | `█████░░░░░` 5 / 10 |
 | Keys and client commands | `███████░░░` 4 / 6 |
 | The game | `███████░░░` 5 / 7 |
 | **All** | **96 / 117** |
 
 <details>
-<summary><b>Connection</b> (6 of 7)</summary>
+<summary><b>Connection</b> (7 of 7)</summary>
 
 - [x] Joins SA-MP 0.3.7 and open.mp servers as client 0.3.7-R2
 - [x] Server password; wrong password, banned, full and lost connection messages
@@ -139,7 +139,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] RCON: `/rcon login`, `/rcon <command>`
 - [x] Network statistics (F5): ping, losses and FPS with the curve of the last minute
 - [x] Debug log of the network and the game (`samp-de.debug.log`)
-- [ ] Server browser (favourites, internet list): for now the server is set in `samp-de.ini`
+- [x] Server browser with favourites and the internet list: the open.mp launcher
 
 </details>
 
@@ -183,7 +183,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `TogglePlayerSpectating`, `PlayerSpectatePlayer`, `PlayerSpectateVehicle`
 - [x] `SetPlayerTime`, `TogglePlayerClock`, `SetPlayerWeather`, `SetPlayerWorldBounds`
 - [x] `PlayerPlaySound`
-- [x] Deaths and the kill list (`SendDeathMessage`)
+- [x] Deaths (`OnPlayerDeath`)
 - [x] Walk styles per skin like SA-MP
 - [x] `SetPlayerTeam`: teammates cannot hurt each other
 - [ ] `PlayAudioStreamForPlayer`, `StopAudioStreamForPlayer`
@@ -249,14 +249,14 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Interface</b> (12 of 12)</summary>
+<summary><b>Interface</b> (11 of 12)</summary>
 
 - [x] Chat: SA-MP's layout, `{RRGGBB}` colours, timestamps, page and font size, input history, scroll bar and wheel; on top of it a click copies a line or a name, and commands typed in the Russian layout work (`.ьь` is `/mm`)
 - [x] `ShowPlayerDialog`: message box, input, list, password, tab list, tab list with headers
 - [x] Text draws and player text draws: all fonts, boxes, sprites, previews of models (with this game's own models)
 - [x] `SelectTextDraw`, `OnPlayerClickTextDraw`, `OnPlayerClickPlayerTextDraw`
 - [x] `GameTextForPlayer`
-- [x] Kill list
+- [ ] Kill list on the screen (`SendDeathMessage`)
 - [x] Score board (Tab) with search and `OnPlayerClickPlayer`
 - [x] Name tags with health and armour bars
 - [x] Players and vehicles on the radar and the map

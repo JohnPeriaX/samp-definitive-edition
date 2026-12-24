@@ -16,6 +16,7 @@ $dll = Join-Path $root 'build\client\version.dll'
 if (-not (Test-Path $dll)) { throw "build the client first: $dll is missing" }
 
 $version = (Select-String -Path (Join-Path $root 'client\src\version.h') -Pattern '#define SAMPDE_VERSION "([^"]+)"').Matches[0].Groups[1].Value
+$version4 = (@($version -split '\.') + @('0', '0', '0'))[0..3] -join '.'
 $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $dll).Hash.ToLowerInvariant()
 $size = (Get-Item -LiteralPath $dll).Length
 
@@ -54,7 +55,7 @@ foreach ($picture in @(@('page', 164, 314), @('head', 150, 57))) {
     $from.Dispose()
 }
 
-$arguments = @('/V2', '/INPUTCHARSET', 'UTF8', "/DVERSION=$version", "/DCLIENT_DLL=$dll", "/DCLIENT_SHA256=$sha",
+$arguments = @('/V2', '/INPUTCHARSET', 'UTF8', "/DVERSION=$version", "/DVERSION4=$version4", "/DCLIENT_DLL=$dll", "/DCLIENT_SHA256=$sha",
     "/DCLIENT_SIZE=$size", "/DOUTFILE=$out", "/DART=$art")
 if ($Launcher) {
     if (-not (Test-Path -LiteralPath $Launcher)) { throw "no launcher setup at $Launcher" }
