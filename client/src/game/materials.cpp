@@ -1119,6 +1119,13 @@ void take_off(Own& own) {
     if (!guarded(&job, &take_off_inner)) SLOG("materials: a mesh of SA-MP's did not come off its actor");
 }
 
+uintptr_t dress(uintptr_t component, uintptr_t parent, const std::vector<std::pair<const char*, uintptr_t>>& textures) {
+    const uintptr_t dynamic = make_dynamic(component, 0, parent);
+    for (const auto& [parameter, texture] : textures)
+        if (dynamic && texture) set_texture(dynamic, parameter, texture);
+    return dynamic;
+}
+
 bool hang(uintptr_t actor, const runmesh::Mesh& mesh, const float (&at)[3], Backdrop& out) {
     out = {};
     if (g_broken || !ue::ready() || !actor) return false;

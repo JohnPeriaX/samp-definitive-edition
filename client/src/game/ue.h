@@ -44,6 +44,7 @@ void for_each_object(Fn&& fn) {
 // Where an actor is: its root component, in the game's metres. False: it has no root.
 bool actor_position(uintptr_t actor, float out[3]);
 
+uint32_t property(uintptr_t object, const char* name);  // where a property of its class lies in it, 0: it has none
 uintptr_t function_of(uintptr_t cls, const char* name);  // the UFunction, also of the classes above; 0 = none
 // ProcessEvent of that function with these parameters, if the function has exactly params_size bytes of them.
 // A fault turns all calls off.

@@ -109,6 +109,8 @@ add_library(samp_client SHARED
   client/src/game/bridge.cpp
   client/src/game/camera.cpp
   client/src/game/music.cpp
+  client/src/game/platerules.cpp
+  client/src/game/plates.cpp
   client/src/game/car.cpp
   client/src/game/commands.cpp
   client/src/game/crowd.cpp
@@ -213,6 +215,7 @@ add_library(samp_client SHARED
   client/src/ui/menu.cpp
   client/src/ui/netstats.cpp
   client/src/ui/nowplaying.cpp
+  client/src/ui/platetext.cpp
   client/src/ui/palette.cpp
   client/src/ui/router.cpp
   client/src/ui/scoreboard.cpp

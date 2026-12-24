@@ -114,6 +114,8 @@ bool VehicleTuning::read(BitStream& in) {
 
 bool VehicleComponentGone::read(BitStream& in) { return in.read_u16(id) && in.read_u16(component); }
 
+bool VehiclePlate::read(BitStream& in) { return in.read_u16(id) && in.read_str8(text); }
+
 bool VehicleCollisions::read(BitStream& in) { return in.read_bit(off); }
 
 namespace {
@@ -368,7 +370,7 @@ bool is_world_rpc(uint8_t id) {
     case VehicleParams::kId: case VehicleInterior::kId: case VehicleDamage::kId: case VehicleSpeed::kId:
     case VehicleForPlayer::kId:
     case VehicleTuning::kId: case VehicleComponentGone::kId: case TrailerAttach::kId: case TrailerDetach::kId:
-    case VehicleCollisions::kId:
+    case VehicleCollisions::kId: case VehiclePlate::kId:
     case kLeaveVehicle:
     case ObjectCreate::kId: case ObjectDestroy::kId: case ObjectPos::kId: case ObjectRot::kId: case ObjectMove::kId:
     case ObjectStop::kId: case ObjectMaterialSet::kId:
@@ -538,6 +540,11 @@ std::string describe(uint8_t id, BitStream& in) {
     case VehicleComponentGone::kId: {
         VehicleComponentGone m;
         if (parse(in, m, out)) out = format("vehicle %u loses component %u", m.id, m.component);
+        break;
+    }
+    case VehiclePlate::kId: {
+        VehiclePlate m;
+        if (parse(in, m, out)) out = format("vehicle %u has the number '%s'", m.id, m.text.c_str());
         break;
     }
     case VehicleCollisions::kId: {

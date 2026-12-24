@@ -206,7 +206,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `AttachTrailerToVehicle`, `DetachTrailerFromVehicle`
 - [x] Getting in and out, vehicle death, damage reports (`OnVehicleDamageStatusUpdate`)
 - [x] `DisableRemoteVehicleCollisions`
-- [ ] `SetVehicleNumberPlate`
+- [x] `SetVehicleNumberPlate`: in the letters of this game, any others in ones made to match
 - [ ] Changes made in mod shops (`OnVehicleMod`, `OnVehiclePaintjob`, `OnVehicleRespray`)
 
 </details>

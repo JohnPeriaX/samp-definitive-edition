@@ -81,6 +81,10 @@ struct Wearing {
 Result wear(uintptr_t actor, const Wearing& what, Worn& worn);
 void take_off(Worn& worn);
 
+// A material of its own on a component's first slot: `parent` with other textures, by the names of its parameters.
+// 0: it cannot be made.
+uintptr_t dress(uintptr_t component, uintptr_t parent, const std::vector<std::pair<const char*, uintptr_t>>& textures);
+
 // A mesh behind everything that shines by itself in the colours of a picture, whatever the light is. It is hung on an
 // actor and goes with it, but stands at a place of its own (Unreal's centimetres).
 struct Backdrop {

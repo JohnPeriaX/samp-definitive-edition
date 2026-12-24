@@ -22,6 +22,7 @@
 #include "game/objects.h"
 #include "game/offsets.h"
 #include "game/online.h"
+#include "game/plates.h"
 #include "game/pool.h"
 #include "game/radarmap.h"
 #include "game/riders.h"
@@ -69,7 +70,7 @@ constexpr uint64_t kPartsUs = 3000;             // for the parts of one vehicle 
 // What the server has changed since the last update.
 enum Change : uint32_t {
     kPosition = 1, kAngle = 2, kHealth = 4, kColour = 8, kPaintjob = 16, kInterior = 32, kDamage = 64, kParams = 128,
-    kSpeed = 256, kTrailer = 512, kLock = 1024
+    kSpeed = 256, kTrailer = 512, kLock = 1024, kPlate = 2048
 };
 
 struct Vehicle {
@@ -110,6 +111,9 @@ struct Vehicle {
     Vec3 told_speed;            // and how fast it went
     adrift::State towed;        // behind another player's vehicle
     bool towed_fresh = false;
+
+    std::string number;         // on its plates, as the server has sent it; empty: SA-MP's own
+    plates::Shown plate;
 
     int32_t blip = -1;          // its marker on the radar
     int blip_kind = 0;          // kNoMarker, kScanned or kObjective
@@ -385,6 +389,7 @@ void apply_changes(Vehicle& v, uintptr_t c) {
         else car::set_speed(c, v.speed);
     }
     if (changes & (kPosition | kSpeed) && !v.frozen) car::wake(c);
+    if (changes & kPlate) plates::put(mem::field<uintptr_t>(c, off::kEntityRwObject), v.number, v.plate);
     if (changes & kTrailer) {
         const Vehicle* t = v.trailer >= 0 ? get(v.trailer) : nullptr;
         const uintptr_t now = car::trailer(c), wanted = t ? car_of(*t) : 0;
@@ -464,7 +469,7 @@ bool create(int id, Vehicle& v) {
     v.arrives = true;
     v.proof = -1;
     v.parts.on_a_new_copy();
-    v.changes = kHealth | kColour | kPaintjob | kInterior | kDamage | kParams | (v.trailer >= 0 ? kTrailer : 0u);
+    v.changes = kHealth | kColour | kPaintjob | kInterior | kDamage | kParams | kPlate | (v.trailer >= 0 ? kTrailer : 0u);
     return true;
 }
 
@@ -767,6 +772,12 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         VehicleParams m;
         if ((ok = m.read(in)))
             if (Vehicle* v = change(m.id, kParams)) v->params = m;
+        break;
+    }
+    case VehiclePlate::kId: {
+        VehiclePlate m;
+        if ((ok = m.read(in)))
+            if (Vehicle* v = change(m.id, kPlate)) v->number = m.text;
         break;
     }
     case VehicleCollisions::kId: {

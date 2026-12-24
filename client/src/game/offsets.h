@@ -572,6 +572,8 @@ constexpr uintptr_t kUeOuter = 0x20;
 constexpr uintptr_t kUeNext = 0x28;                 // UField
 constexpr uintptr_t kUeSuper = 0x40;                // UStruct
 constexpr uintptr_t kUeChildren = 0x48;             // UStruct: its functions, through kUeNext
+constexpr uintptr_t kUeProperties = 0x50;           // UStruct: FProperty*, the first of its own
+constexpr uintptr_t kUePropertyNext = 0x20, kUePropertyName = 0x28, kUePropertyAt = 0x4c;
 constexpr uintptr_t kUeFunctionParamsSize = 0xb6;   // uint16 of UFunction
 constexpr uintptr_t kUeScript = 0x60;               // UStruct: TArray<uint8>, what a blueprint's function does
 constexpr uintptr_t kVtProcessEvent = 0x218;        // void UObject::ProcessEvent(UFunction*, void* params)

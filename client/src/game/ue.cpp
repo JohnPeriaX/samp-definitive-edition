@@ -88,6 +88,19 @@ bool actor_position(uintptr_t actor, float out[3]) {
     return true;
 }
 
+uint32_t property(uintptr_t object, const char* name) {
+    static std::unordered_map<std::string, ByClass<uint32_t>> known;
+    const uintptr_t cls = class_of(object);
+    return known[name].get(cls, [&]() -> uint32_t {
+        for (uintptr_t c = cls; c; c = mem::field<uintptr_t>(c, off::kUeSuper)) {
+            int n = 0;
+            for (uintptr_t f = mem::field<uintptr_t>(c, off::kUeProperties); f && n < 4000; f = mem::field<uintptr_t>(f, off::kUePropertyNext), ++n)
+                if (name_text(mem::field<int32_t>(f, off::kUePropertyName)) == name) return mem::field<uint32_t>(f, off::kUePropertyAt);
+        }
+        return 0;
+    });
+}
+
 uintptr_t function_of(uintptr_t cls, const char* name) {
     return g_functions[name].get(cls, [&]() -> uintptr_t {
         for (uintptr_t c = cls; c; c = mem::field<uintptr_t>(c, off::kUeSuper)) {

@@ -202,6 +202,12 @@ struct VehicleComponentGone {
     uint16_t id = 0, component = 0;
     bool read(BitStream& in);
 };
+struct VehiclePlate {  // SetVehicleNumberPlate
+    static constexpr uint8_t kId = 123;
+    uint16_t id = 0;
+    std::string text;
+    bool read(BitStream& in);
+};
 struct VehicleCollisions {  // DisableRemoteVehicleCollisions
     static constexpr uint8_t kId = 167;
     bool off = false;
