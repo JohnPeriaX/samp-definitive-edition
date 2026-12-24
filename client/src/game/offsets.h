@@ -670,6 +670,13 @@ constexpr char kSigShowWidget[] = "40 57 48 83 EC 40 48 8B 05 ?? ?? ?? ?? 48 8B 
 constexpr uintptr_t kWidgetFlags = 0x6c;
 constexpr uint32_t kWidgetNamesKey = 0x10000;
 
+// void(widget), every frame: the hints in the top left corner. The widget has a queue of them, each beginning with its
+// text (an FString), and a stage of the one on the screen: 0 nothing, 1 it comes, 2 it is there, 5 it goes.
+constexpr uintptr_t kFnHints = 0xc37bc0;
+constexpr char kSigHints[] = "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 83 EC 50 48 8B F9 0F 29 74 24 40 8B 89 7C 01 00 00";
+constexpr uintptr_t kHints = 0x190, kHintSize = 0x108, kHintLength = 0x8, kHintStage = 0x17c;
+constexpr int kHintSlots = 10;
+
 // The HUD's widget, every frame: void(this). Among other things it shows the stars of the local player's CWanted.
 constexpr uintptr_t kFnUpdateHud = 0x11e8200;
 constexpr char kSigUpdateHud[] = "40 53 56 48 83 EC 58 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 40 83 B9 5C 01 00 00 FF";
@@ -855,6 +862,25 @@ constexpr CodePatch kPedCameraIdeas[] = {
     {0x1108f30, "F3 0F 59 35 7C F5 AB 03", {0x0F, 0x57, 0xF6, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 8},
     {0x1108f38, "F3 44 0F 59 0D 73 F5 AB 03", {0x45, 0x0F, 0x57, 0xC9, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 9},
 };
+// Where the colours of a vehicle go to its paint: "and eax, 7Fh", with FF for 7F all eight bits pass.
+constexpr CodePatch kColourMasks[] = {
+    {0x13dcb33, "41 83 E0 7F E8 F4 F7 7E FF", {0x41, 0x83, 0xE0, 0xFF}, 4},
+    {0x13dcb4b, "41 83 E0 7F BA 01 00 00 00", {0x41, 0x83, 0xE0, 0xFF}, 4},
+    {0x13dcb68, "41 83 E0 7F BA 02 00 00 00", {0x41, 0x83, 0xE0, 0xFF}, 4},
+    {0x13dcb85, "41 83 E0 7F BA 03 00 00 00", {0x41, 0x83, 0xE0, 0xFF}, 4},
+    {0x13d557c, "83 E0 7F 48 89 7C 24", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d5591, "83 E0 7F 89 44 24 24", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d559f, "83 E0 7F 89 44 24 28", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d55ad, "83 E0 7F 89 44 24 2C", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d635a, "83 E0 7F 89 44 24 78", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d6368, "83 E0 7F 89 44 24 7C", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d6376, "83 E0 7F 89 84 24 80", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d638a, "83 E0 7F 89 84 24 84", {0x83, 0xE0, 0xFF}, 3},
+    {0x13ddd4c, "83 E0 7F 4C 89 64 24", {0x83, 0xE0, 0xFF}, 3},
+    {0x13ddd62, "83 E0 7F 89 44 24 34", {0x83, 0xE0, 0xFF}, 3},
+    {0x13ddd70, "83 E0 7F 89 44 24 38", {0x83, 0xE0, 0xFF}, 3},
+    {0x13ddd81, "83 E0 7F 89 44 24 3C", {0x83, 0xE0, 0xFF}, 3},
+};
 
 // Draw::SetFOV: void(float degrees, bool cutscene). This game adds a little for a wide screen.
 constexpr uintptr_t kFnSetFov = 0x126fd30;
@@ -893,6 +919,21 @@ constexpr uintptr_t kColModelMiddle = 0x18;           // vec3, then float: the b
 constexpr uintptr_t kColModelRadius = 0x24;
 constexpr uintptr_t kFnVehicleLook = 0x13c7c40;       // int(CVehicle*): 1 car, 2 bike, 3 helicopter, 4 boat, 5 plane
 constexpr char kSigVehicleLook[] = "48 8B 81 B0 05 00 00 8B 88 CC 00 00 00 81 E1 00 00 00 0F 74";
+
+// The paint of vehicles. Its actor lists the materials that take each of the four colours of a vehicle.
+// void(AGTAVehicle*, int which, int colour, float clean): gives them one, clean < 0 leaves the shine as it is.
+constexpr uintptr_t kFnPaintVehicle = 0xbcc330;
+constexpr char kSigPaintVehicle[] = "48 89 5C 24 20 55 56 57 41 56 41 57 48 8D 6C 24 C9 48 81 EC F0 00 00 00 48 8B 01 41 8B F8 0F 29 B4 24";
+constexpr uintptr_t kFnPaintOfMaterial = 0xbcba30;    // int(AGTAVehicle*, UMaterialInterface*): which of them, -1 none
+constexpr char kSigPaintOfMaterial[] = "4C 8B DC 55 56 57 41 54 48 8B EC 48 83 EC 68 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E8 48 8B F2 48 8B F9 41 BC FF FF FF";
+constexpr uintptr_t kFnPaintjobMaterial = 0xbcb380;   // UMaterialInterface*(AGTAVehicle*): of the paintjob it has, 0 none
+constexpr char kSigPaintjobMaterial[] = "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B 93 A0 02 00 00 48 8B 8A 78 04 00 00 48 8B D0 48 83 C1 68";
+constexpr uintptr_t kActorPaintjob = 0x320;           // int32, -1 none
+constexpr uintptr_t kActorColours = 0x45c;            // uint8[4]: those it has now
+constexpr uintptr_t kWorldLevel = 0x30;               // UWorld: the ULevel of the whole time
+constexpr uintptr_t kLevelSettings = 0x270;           // ULevel: its AGTAWorldSettings
+constexpr uintptr_t kSettingsColours = 0x490;         // UGTAVehicleColorDB*
+constexpr uintptr_t kColourList = 0x30;               // TArray<GTAColorEntry>
 
 // Views of the world
 constexpr uintptr_t kFnCalcScreenCoords = 0x1284c60;  // see world.cpp
@@ -933,6 +974,12 @@ constexpr uintptr_t kFnActionHeld = 0xbe5710;    // bool(int action, float* valu
 
 // Timer
 constexpr uintptr_t kTimeStep = 0x523a2d8;       // float: frame time in 1/50 s
+// Floats, constants of the code: gravity, 0.008 per 1/50 s, and what the compiler has made of it and another number.
+constexpr uintptr_t kGravity = 0x4bc7ffc;
+constexpr uintptr_t kGravityOfJump = 0x4bc7eec;    // 0.35 of it: the lift while the key is still down
+constexpr uintptr_t kGravityOfThrust = 0x4bc7ecc;  // 0.3: the jet pack to the side, a swimmer
+constexpr uintptr_t kGravityOfWater = 0x4bc7f1c;   // 0.4: boats and what flies
+constexpr uintptr_t kGravityOfFlight = 0x4bc7fd4;  // 0.9: aircraft at their greatest height
 constexpr uintptr_t kTimeScale = 0x523a2dc;      // float: the speed of the game, 1 = normal
 // CTimer::Update runs the game at a tenth of its speed while the wheel of the weapons or of the radio is open:
 // mulss xmm7, 0.1

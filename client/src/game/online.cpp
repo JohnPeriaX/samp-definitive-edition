@@ -34,6 +34,7 @@
 #include "game/entrances.h"
 #include "game/firstperson.h"
 #include "game/gangzones.h"
+#include "game/gravity.h"
 #include "game/mapmark.h"
 #include "game/grass.h"
 #include "game/native.h"
@@ -903,6 +904,7 @@ void apply(const net::GameEvent& e) {
         sky::begin();
         orders::start_stats();
         orders::zone_names(e.server.zone_names);
+        gravity::set(e.server.gravity);
         break;
     case K::World:
         apply_world(static_cast<uint8_t>(e.i[0]), e.data);
@@ -1060,6 +1062,7 @@ void apply(const net::GameEvent& e) {
         queue(bridge::kCmdView);
         scoreboard::close();
         sky::begin();
+        gravity::set(gravity::kGames);
         g_spawn = SpawnState::None;
         g_been_in_world = false;
         classselect::end();

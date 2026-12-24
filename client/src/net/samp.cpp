@@ -906,7 +906,7 @@ void Session::run() {
                       in.read_bit(no_markers) && in.read_bit(tags_need_sight) && in.read_bit(info.manual_engine) &&
                       in.read_u32(info.classes) && in.read_u16(my_id) && in.read_bit(info.name_tags) &&
                       in.read_u32(info.player_markers) &&
-                      in.read_u8(hour) && in.read_u8(weather) && in.read_float(f) && in.read_bit(b) &&
+                      in.read_u8(hour) && in.read_u8(weather) && in.read_float(info.gravity) && in.read_bit(b) &&
                       in.read_u32(u) && in.read_bit(b) && in.read_u32(info.foot_rate) && in.read_u32(info.car_rate) &&
                       in.read_u32(info.weapon_rate) && in.read_u32(u) && in.read_u32(info.lag_comp) &&
                       in.read_str8(server_name);

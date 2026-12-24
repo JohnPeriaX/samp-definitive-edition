@@ -13,6 +13,7 @@
 
 #include "game/acting.h"
 #include "game/car.h"
+#include "game/gravity.h"
 #include "game/localplayer.h"
 #include "game/memory.h"
 #include "game/native.h"
@@ -532,14 +533,13 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         });
         return true;
     }
-    case msg::Gravity::kId:
-    case msg::VirtualWorld::kId: {
-        static bool told[2] = {};
-        bool& once = told[id == msg::Gravity::kId ? 0 : 1];
-        if (!once) SLOG("orders: %s: nothing to do here", msg::describe(id, in).c_str());
-        once = true;
+    case msg::Gravity::kId: {
+        msg::Gravity m;
+        if (m.read(in)) gravity::set(m.gravity);
         return true;
     }
+    case msg::VirtualWorld::kId:  // the server's own business: it sends what there is in it
+        return true;
     default:
         return false;
     }

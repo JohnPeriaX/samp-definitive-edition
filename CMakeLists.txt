@@ -112,6 +112,7 @@ add_library(samp_client SHARED
   client/src/game/platerules.cpp
   client/src/game/plates.cpp
   client/src/game/car.cpp
+  client/src/game/carpaint.cpp
   client/src/game/commands.cpp
   client/src/game/crowd.cpp
   client/src/game/driveby.cpp
@@ -172,6 +173,7 @@ add_library(samp_client SHARED
   client/src/game/radar.cpp
   client/src/game/radarmap.cpp
   client/src/game/gangzones.cpp
+  client/src/game/gravity.cpp
   client/src/game/route.cpp
   client/src/game/mapmark.cpp
   client/src/game/modeltable.cpp

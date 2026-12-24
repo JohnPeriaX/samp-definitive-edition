@@ -33,7 +33,7 @@ constexpr float kAway = 2.5f;          // metres that are made good within a sec
 constexpr int kAwayInARow = 10;        // after so many packets it is put there
 constexpr float kTakesOff = 0.06f;     // per tick its driver goes up faster than it does: a jump
 constexpr float kPullUp = 0.12f;       // as kPull, for the height of what is in the air
-constexpr float kGravity = 0.008f;     // per tick and tick
+float g_gravity = 0.008f;              // per tick and tick
 
 constexpr double kSilent = 150;        // ticks without a packet: a player on foot stands still
 constexpr float kFootLead = 12.5f;     // ticks its last packet carries it on
@@ -225,10 +225,12 @@ rot::Quat turned_on(const rot::Quat& now, float turning, float ticks, const Turn
 
 // Between its last two packets the driver did nothing but fall.
 bool falls(const Track& t) {
-    return t.between > 0.5f && (t.last.speed.z - t.before.speed.z) / t.between < -kGravity / 2;
+    return t.between > 0.5f && (t.last.speed.z - t.before.speed.z) / t.between < -g_gravity / 2;
 }
 
 }  // namespace
+
+void set_gravity(float per_tick) { g_gravity = per_tick; }
 
 Correction correct(const Motion& now, const Track& track, const Frame& frame, const Body& body, Turner& turner) {
     Correction c;
@@ -295,8 +297,8 @@ Walk walk(const Track& t, double time, bool stops, bool falling) {
         w.speed = m.speed;
     }
     if (falling && lead > 0 && since <= kFootLead && std::fabs(m.speed.z) > 0.01f) {
-        w.position.z -= 0.5f * kGravity * lead * lead;
-        w.speed.z -= kGravity * lead;
+        w.position.z -= 0.5f * g_gravity * lead * lead;
+        w.speed.z -= g_gravity * lead;
     }
     return w;
 }

@@ -12,6 +12,7 @@
 
 #include "game/adrift.h"
 #include "game/car.h"
+#include "game/carpaint.h"
 #include "game/carparts.h"
 #include "game/follow.h"
 #include "game/footing.h"
@@ -921,6 +922,7 @@ bool gliding(uintptr_t vehicle) { return std::find(g_gliding.begin(), g_gliding.
 
 void install() {
     car::install();
+    carpaint::install();
     radarmap::install();
     gangzones::install();
     route::install();

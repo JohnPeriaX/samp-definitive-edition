@@ -56,6 +56,19 @@ void __fastcall hk_show_widget(uintptr_t widget) {
     if (!(mem::field<uint32_t>(widget, off::kWidgetFlags) & off::kWidgetNamesKey)) o_show_widget(widget);
 }
 
+// The game's hints in the top left corner, how to stop getting into a car for one. samp.dll 0.3.7-R1 empties
+// CHud::SetHelpMessage (0x588BE0): online there are none. Here a dozen places write into the widget's queue themselves,
+// so it is the queue that is kept empty.
+using HintsFn = void(__fastcall*)(uintptr_t widget);
+HintsFn o_hints = nullptr;
+
+void __fastcall hk_hints(uintptr_t widget) {
+    for (int i = 0; i < off::kHintSlots; ++i)
+        mem::field<int32_t>(widget, off::kHints + i * off::kHintSize + off::kHintLength) = 0;
+    mem::field<int32_t>(widget, off::kHintStage) = 0;
+    o_hints(widget);
+}
+
 }  // namespace
 
 void show_stars(int level) { g_stars = level; }
@@ -76,6 +89,8 @@ void remove() {
                  off::kNop8, sizeof(off::kNop8));
     hooks::attach("CWidget: onto the screen", &mem::at<uint8_t>(off::kFnShowWidget), off::kSigShowWidget,
                   reinterpret_cast<void*>(&hk_show_widget), reinterpret_cast<void**>(&o_show_widget));
+    hooks::attach("the hints in the corner", &mem::at<uint8_t>(off::kFnHints), off::kSigHints,
+                  reinterpret_cast<void*>(&hk_hints), reinterpret_cast<void**>(&o_hints));
     hooks::attach("CAEGlobalWeaponAudioEntity::ServiceAmbientGunFire", &mem::at<uint8_t>(off::kFnAmbientNoise),
                   off::kSigAmbientNoise, reinterpret_cast<void*>(&hk_ambient_noise),
                   reinterpret_cast<void**>(&o_ambient_noise));

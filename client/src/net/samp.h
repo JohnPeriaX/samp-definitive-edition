@@ -139,6 +139,7 @@ struct ServerInfo {
     bool manual_engine = false;       // the server switches engines and lights
     uint32_t foot_rate = 30, car_rate = 30, weapon_rate = 30;  // ms between syncs
     uint32_t lag_comp = 1;  // the server's lagcompmode, SA-MP's ShotCompMode
+    float gravity = 0.008f;              // SetGravity
     bool vehicle_friendly_fire = false;  // EnableVehicleFriendlyFire: SA-MP's name for it, it PROTECTS: see damage.h
 };
 
