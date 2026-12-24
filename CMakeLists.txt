@@ -40,6 +40,22 @@ target_include_directories(imgui SYSTEM PUBLIC third_party/imgui third_party/img
 target_compile_definitions(imgui PUBLIC
   IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_WIN32_FUNCTIONS IMGUI_ENABLE_FREETYPE)
 
+# What the music of a server comes as: MP3 (minimp3, a header) and Ogg Vorbis, the parts that decode.
+file(GLOB SAMPDE_VORBIS CONFIGURE_DEPENDS third_party/vorbis/lib/*.c)
+add_library(vorbis STATIC third_party/ogg/src/bitwise.c third_party/ogg/src/framing.c ${SAMPDE_VORBIS})
+target_include_directories(vorbis SYSTEM PUBLIC third_party/ogg/include third_party/vorbis/include)
+target_include_directories(vorbis PRIVATE third_party/vorbis/lib)
+target_compile_options(vorbis PRIVATE /W0)
+add_library(samp_sound STATIC
+  client/src/sound/decode.cpp
+  client/src/sound/download.cpp
+  client/src/sound/player.cpp)
+target_include_directories(samp_sound PUBLIC client/src)
+target_include_directories(samp_sound SYSTEM PRIVATE third_party/minimp3)
+target_compile_definitions(samp_sound PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+target_compile_options(samp_sound PRIVATE /W4 /permissive- /utf-8 /EHsc)
+target_link_libraries(samp_sound PRIVATE vorbis ws2_32 winhttp ole32)
+
 # SA-MP network code (RakNet-compatible transport + SA-MP session), shared by the
 # client DLL and the console probe.
 add_library(samp_net STATIC
@@ -92,6 +108,7 @@ add_library(samp_client SHARED
   client/src/game/films.cpp
   client/src/game/bridge.cpp
   client/src/game/camera.cpp
+  client/src/game/music.cpp
   client/src/game/car.cpp
   client/src/game/commands.cpp
   client/src/game/crowd.cpp
@@ -195,6 +212,7 @@ add_library(samp_client SHARED
   client/src/ui/overlay.cpp
   client/src/ui/menu.cpp
   client/src/ui/netstats.cpp
+  client/src/ui/nowplaying.cpp
   client/src/ui/palette.cpp
   client/src/ui/router.cpp
   client/src/ui/scoreboard.cpp
@@ -209,7 +227,7 @@ set_source_files_properties(client/res/samp_de.rc PROPERTIES OBJECT_DEPENDS
   "${CMAKE_SOURCE_DIR}/client/res/nullcode.png;${CMAKE_SOURCE_DIR}/client/res/nvidia.png;${CMAKE_SOURCE_DIR}/client/res/unreal.png;${CMAKE_SOURCE_DIR}/client/res/openmp.png;${CMAKE_SOURCE_DIR}/client/res/plate.png;${CMAKE_SOURCE_DIR}/LICENSE;${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md;${CMAKE_SOURCE_DIR}/client/res/world_main.bin")
 target_compile_definitions(samp_client PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_compile_options(samp_client PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /EHsc>)
-target_link_libraries(samp_client PRIVATE minhook imgui samp_net user32 ole32 shell32 windowscodecs)
+target_link_libraries(samp_client PRIVATE minhook imgui samp_net samp_sound user32 ole32 shell32 windowscodecs)
 # RelWithDebInfo links for the debugger unless told otherwise: padded, every call through a table, all unused code kept.
 target_link_options(samp_client PRIVATE /INCREMENTAL:NO /OPT:REF /OPT:ICF)
 

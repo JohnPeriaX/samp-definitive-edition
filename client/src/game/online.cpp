@@ -40,6 +40,7 @@
 #include "game/materials.h"
 #include "game/memory.h"
 #include "game/modeltable.h"
+#include "game/music.h"
 #include "game/objects.h"
 #include "game/offsets.h"
 #include "game/pakindex.h"
@@ -665,7 +666,7 @@ int32_t handle_of_player(int player) {
 void apply_world(uint8_t id, const net::BitStream& data) {
     if (tags::on_rpc(id, data) || vehicles::on_rpc(id, data) || localplayer::on_rpc(id, data) ||
         orders::on_rpc(id, data) || camera::on_rpc(id, data) || objects::on_rpc(id, data) || pickups::on_rpc(id, data) ||
-        actors::on_rpc(id, data) || worn::on_rpc(id, data) || cameratarget::on_rpc(id, data) ||
+        actors::on_rpc(id, data) || worn::on_rpc(id, data) || cameratarget::on_rpc(id, data) || music::on_rpc(id, data) ||
         radar::on_rpc(id, data) || gangzones::on_rpc(id, data) || buildings::on_rpc(id, data))
         return;
     net::BitStream in = data;
@@ -1076,6 +1077,7 @@ void apply(const net::GameEvent& e) {
         shots::reset();
         camera::reset();
         cameratarget::reset();
+        music::reset();
         servermenu::clear();
         kills::clear();
         damage::spare_vehicles(false);
@@ -1455,6 +1457,7 @@ void tick() {
     pump_commands();
     if (!native_players()) update_remotes(g_spawn == SpawnState::Done);
     update_tags(g_spawn == SpawnState::Done);
+    music::update(GetTickCount64() - g_script_at > 500);  // the scripts stand still in the game's menu
     tell_crashlog(g_spawn == SpawnState::Done);
 
     if (g_spawn == SpawnState::Done || camera::spectating()) {

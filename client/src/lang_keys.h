@@ -51,6 +51,7 @@
     X(say_timestamp_on) X(say_timestamp_off) X(say_paused_sign_on) X(say_paused_sign_off) \
     X(say_vehicle_data_on) X(say_vehicle_data_off) X(say_heads_on) X(say_heads_off) \
     X(say_camera_target_on) X(say_camera_target_off) X(say_memory) X(say_rcon_usage) \
+    X(say_music) X(say_music_on) X(say_music_off) \
     X(say_nothing_yet) X(say_screenshot) X(say_screenshot_failed) X(say_crash_report) \
     X(say_class_after_death) \
     X(net_started) X(net_connecting) X(net_cannot_connect) X(net_joining) \

@@ -19,6 +19,7 @@ enum class Key {
     VehicleLabels,  // /dl; off again in the next game
     HeadMove,       // /headmove
     CameraTarget,   // /ctd; off again in the next game
+    MusicMessages,  // /audiomsg
     Count
 };
 

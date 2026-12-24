@@ -970,6 +970,16 @@ constexpr uintptr_t kFnLoadFileToArray = 0x1a315a0;
 constexpr char kSigLoadFileToArray[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 41 8B D8 48 8B FA 48 8B F1 E8";
 constexpr uintptr_t kFnMemoryFree = 0x19388c0;
 constexpr char kSigMemoryFree[] = "48 85 C9 74 2E 53 48 83 EC 20 48 8B D9 48 8B 0D";
+// The game's own settings: [[kGameEngine] + 0x280] + 0x28, what 0xb02cd0 returns, made when they are first asked for.
+constexpr uintptr_t kFnGameSettings = 0xb02cd0;
+constexpr char kSigGameSettings[] = "4C 8B DC 53 55 57 48 83 EC 60 48 8B 05 ?? ?? ?? ?? 0F B6 DA 41 0F B6 E8 0F B6 D1 48 8B B8 80 02 00 00 48 85 FF 0F 84 ?? ?? ?? ?? 48 8B 4F 28";
+constexpr uintptr_t kGameEngine = 0x57d7f70;
+constexpr uintptr_t kEngineSettings = 0x280, kSettingsMade = 0x28;
+constexpr uintptr_t kMusicVolume = 0x24c;  // float 0..10, behind the one of the sounds (GameterSettings.Audio)
+// The radio of the vehicles: CAERadioTrackManager and its state, 0..2 while a station comes or plays.
+constexpr uintptr_t kRadio = 0x5063d60, kRadioState = 0x5063dc8;
+constexpr uintptr_t kFnRadioStop = 0x10141b0;  // void(radio, tVehicleAudioSettings*, bool while_paused)
+constexpr char kSigRadioStop[] = "48 89 5C 24 10 56 48 83 EC 20 44 0F B6 1D ?? ?? ?? ?? 33 F6 83 3D ?? ?? ?? ?? 02 48 8B DA 44 0F B6 15";
 constexpr uintptr_t kFnMemoryNew = 0xe94810;  // void* operator new(size_t): FMemory::Malloc
 constexpr char kSigMemoryNew[] = "40 53 48 83 EC 20 48 8B D9 48 8B 0D ?? ?? ?? ?? 48 85 C9 75 0C E8";
 // SA's font metrics from DATA\FONTS.DAT (CFont::LoadFontValues 0x1271880): two fonts, 208 widths each, then the

@@ -186,8 +186,8 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Deaths (`OnPlayerDeath`)
 - [x] Walk styles per skin like SA-MP
 - [x] `SetPlayerTeam`: teammates cannot hurt each other
-- [ ] `PlayAudioStreamForPlayer`, `StopAudioStreamForPlayer`
-- [ ] `EnablePlayerCameraTarget` (`GetPlayerCameraTargetPlayer` and the like)
+- [x] `PlayAudioStreamForPlayer`, `StopAudioStreamForPlayer`: files and radio stations (MP3, OGG, WAV)
+- [x] `EnablePlayerCameraTarget` (`GetPlayerCameraTargetPlayer` and the like)
 - [ ] `SetPlayerShopName`
 - [ ] `PlayCrimeReportForPlayer`
 
@@ -230,7 +230,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `SetWeather`, `SetWorldTime`, `SetGravity`
 - [x] Building entrances, `DisableInteriorEnterExits`
 - [x] Gang zones: `GangZoneShowForPlayer`, `GangZoneFlashForPlayer` and the rest, on the radar and the map
-- [ ] Menus: `CreateMenu`, `ShowMenuForPlayer`, `OnPlayerSelectedMenuRow`
+- [x] Menus: `CreateMenu`, `ShowMenuForPlayer`, `OnPlayerSelectedMenuRow`
 - [ ] `EditObject`, `EditPlayerObject`, `SelectObject`, `EditAttachedObject`
 - [ ] `SetObjectNoCameraCol`
 - [ ] Bribe and other pickups picked up from a vehicle
@@ -256,7 +256,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Text draws and player text draws: all fonts, boxes, sprites, previews of models (with this game's own models)
 - [x] `SelectTextDraw`, `OnPlayerClickTextDraw`, `OnPlayerClickPlayerTextDraw`
 - [x] `GameTextForPlayer`
-- [ ] Kill list on the screen (`SendDeathMessage`)
+- [x] Kill list on the screen (`SendDeathMessage`)
 - [x] Score board (Tab) with search and `OnPlayerClickPlayer`
 - [x] Name tags with health and armour bars
 - [x] Players and vehicles on the radar and the map
@@ -289,8 +289,8 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `/q`, `/quit`, `/save`, `/rs`, `/fpslimit`, `/pagesize`, `/fontsize`, `/timestamp`
 - [x] `/dl`, `/mem`, `/interior`, `/nametagstatus`, `/rcon`
 - [x] F4 (class selection after the next death)
-- [ ] F9 (kill list on and off)
-- [ ] `/headmove`, `/audiomsg`, `/ctd`
+- [x] F9 (kill list on and off)
+- [x] `/headmove`, `/audiomsg`, `/ctd`
 
 </details>
 
@@ -411,11 +411,12 @@ With NSIS 3: `powershell -File installer\build.ps1 -Launcher <the launcher's set
 | `client/src/net` | The network: a RakNet-compatible transport and the SA-MP session (join, RPCs, sync) |
 | `client/src/game` | The game side: players, vehicles, objects, pickups and the world |
 | `client/src/ui` | Chat, dialogs, text draws, score board and name tags, drawn with Dear ImGui |
+| `client/src/sound` | The music of the servers: files and radio stations of the net |
 | `client/res` | What is built into the client: the logos of the loading screen, the license texts, the world script |
 | `client/scm` | The generator of the script SA-MP's world runs on (`build_scm.py client/res/world_main.bin`) |
 | `launcher` | The open.mp launcher with the Definitive Edition in it (its own license: MPL 2.0, open.mp's branding kept) |
 | `installer` | The setup (NSIS): finds and checks the game, installs and checks the client, keeps another mod's `version.dll` |
-| `third_party` | MinHook (BSD 2-Clause), Dear ImGui (MIT), FreeType (FreeType License), stb_image (MIT) |
+| `third_party` | MinHook (BSD 2-Clause), Dear ImGui (MIT), FreeType (FreeType License), stb_image (MIT), libogg and libvorbis (BSD 3-Clause), minimp3 (CC0) |
 | `docs` | The logo and the screenshots |
 
 ## License
@@ -444,7 +445,8 @@ Code and logos of others keep their licenses: see [THIRD_PARTY_NOTICES.md](THIRD
 - The [open.mp](https://open.mp) team, for the launcher.
 - The SA-MP team, whose client and protocol this one follows.
 - [FreeType](https://freetype.org), [Dear ImGui](https://github.com/ocornut/imgui),
-  [MinHook](https://github.com/TsudaKageyu/minhook) and [stb](https://github.com/nothings/stb).
+  [MinHook](https://github.com/TsudaKageyu/minhook), [stb](https://github.com/nothings/stb),
+  [libogg, libvorbis](https://xiph.org/vorbis/) and [minimp3](https://github.com/lieff/minimp3).
 
 ## Disclaimer
 

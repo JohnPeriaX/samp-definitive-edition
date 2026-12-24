@@ -1,6 +1,7 @@
 #include "perf.h"
 #include "settings.h"
 #include "ui/netstats.h"
+#include "ui/nowplaying.h"
 #include "ui/overlay.h"
 #include "ui/scoreboard.h"
 #include "ui/screenshot.h"
@@ -383,6 +384,7 @@ bool render(IDXGISwapChain* chain) {
         textdraws::draw(f);
         servermenu::draw(f);
         kills::draw(f);
+        nowplaying::draw(f);
         classselect::draw(f);
         chat::draw(f);
         netstats::draw(f);

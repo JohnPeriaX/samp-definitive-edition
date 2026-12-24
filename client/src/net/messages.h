@@ -563,6 +563,15 @@ struct AttachedObject {  // SetPlayerAttachedObject
     uint32_t colour1 = 0, colour2 = 0;  // 0xAABBGGRR
     bool read(BitStream& in);
 };
+struct AudioStream {  // PlayAudioStreamForPlayer
+    static constexpr uint8_t kId = 41;
+    std::string url;
+    Vec pos;
+    float distance = 0;   // from pos, then it is not heard any more
+    uint8_t around = 0;   // only there; else everywhere
+    bool read(BitStream& in);
+};
+constexpr uint8_t kAudioStreamStop = 42;  // StopAudioStreamForPlayer
 struct MenuCreate {  // CreateMenu and all that belongs to it, sent before the menu is shown
     static constexpr uint8_t kId = 76;
     static constexpr int kRows = 12, kColumns = 2;

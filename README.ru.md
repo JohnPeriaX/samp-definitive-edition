@@ -167,7 +167,8 @@
 - Команда [open.mp](https://open.mp) — за лаунчер.
 - Команда SA-MP — за клиент и протокол, на которые равняется этот.
 - [FreeType](https://freetype.org), [Dear ImGui](https://github.com/ocornut/imgui),
-  [MinHook](https://github.com/TsudaKageyu/minhook) и [stb](https://github.com/nothings/stb).
+  [MinHook](https://github.com/TsudaKageyu/minhook), [stb](https://github.com/nothings/stb),
+  [libogg, libvorbis](https://xiph.org/vorbis/) и [minimp3](https://github.com/lieff/minimp3).
 
 ## Отказ от ответственности
 

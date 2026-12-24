@@ -149,6 +149,10 @@ bool MenuCreate::read(BitStream& in) {
     return true;
 }
 
+bool AudioStream::read(BitStream& in) {
+    return in.read_str8(url) && msg::read(in, pos) && in.read_float(distance) && in.read_u8(around);
+}
+
 bool MenuShow::read(BitStream& in) { return in.read_u8(id); }
 
 bool MenuHide::read(BitStream& in) { return in.read_u8(id); }
@@ -382,6 +386,7 @@ bool is_world_rpc(uint8_t id) {
     case AttachedObject::kId: case TextDrawSelect::kId: case Scores::kId:
     case MenuCreate::kId: case MenuShow::kId: case MenuHide::kId:
     case CameraOnObject::kId: case ObjectNoCamera::kId: case CameraTargeting::kId:
+    case AudioStream::kId: case kAudioStreamStop:
         return true;
     default:
         return false;
@@ -789,6 +794,14 @@ std::string describe(uint8_t id, BitStream& in) {
                          m.row_enabled[0] ? "" : " closed", m.enabled ? "" : ", off");
         break;
     }
+    case AudioStream::kId: {
+        AudioStream m;
+        if (parse(in, m, out))
+            out = format("music '%s'%s", m.url.c_str(),
+                         m.around ? format(" around %.2f %.2f %.2f as far as %.1f", m.pos.x, m.pos.y, m.pos.z, m.distance).c_str() : "");
+        break;
+    }
+    case kAudioStreamStop: out = "the music stops"; break;
     case MenuShow::kId: {
         MenuShow m;
         if (parse(in, m, out)) out = format("menu %u is shown", m.id);

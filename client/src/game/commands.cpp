@@ -171,7 +171,9 @@ bool run(const std::string& text, net::Session* session) {
         toggle(Key::HeadMove, Id::say_heads_on, Id::say_heads_off);
     } else if (name == "ctd") {
         toggle(Key::CameraTarget, Id::say_camera_target_on, Id::say_camera_target_off);
-    } else if (name == "audiomsg" || name == "testdw") {
+    } else if (name == "audiomsg") {
+        toggle(Key::MusicMessages, Id::say_music_on, Id::say_music_off);
+    } else if (name == "testdw") {
         chat::say(tr(Id::say_nothing_yet, {{"command", name}}));
     } else {
         return false;
