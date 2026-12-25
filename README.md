@@ -164,7 +164,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Players</b> (21 of 25)</summary>
+<summary><b>Players</b> (23 of 25)</summary>
 
 - [x] Players appear and disappear with streaming, with names, colours, scores and pings
 - [x] `SetPlayerSkin`, the characters of the story and SA-MP's own skins included, with this game's own models
@@ -195,7 +195,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Vehicles</b> (10 of 12)</summary>
+<summary><b>Vehicles</b> (11 of 12)</summary>
 
 - [x] Vehicles appear and disappear with streaming, with colours, paintjobs, tuning parts and sirens
 - [x] `SetVehicleParamsEx`: engine, lights, alarm, doors, bonnet, boot, objective
@@ -213,7 +213,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Objects and the world</b> (16 of 20)</summary>
+<summary><b>Objects and the world</b> (18 of 20)</summary>
 
 - [x] `CreateObject`, `CreatePlayerObject`, `DestroyObject`
 - [x] `MoveObject`, `StopObject`, `SetObjectPos`, `SetObjectRot`
@@ -233,24 +233,24 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Gang zones: `GangZoneShowForPlayer`, `GangZoneFlashForPlayer` and the rest, on the radar and the map
 - [x] Menus: `CreateMenu`, `ShowMenuForPlayer`, `OnPlayerSelectedMenuRow`
 - [ ] `EditObject`, `EditPlayerObject`, `SelectObject`, `EditAttachedObject`
-- [ ] `SetObjectNoCameraCol`
+- [x] `SetObjectNoCameraCol`
 - [ ] Bribe and other pickups picked up from a vehicle
 
 </details>
 
 <details>
-<summary><b>Camera</b> (4 of 5)</summary>
+<summary><b>Camera</b> (5 of 5)</summary>
 
 - [x] `SetPlayerCameraPos`, `SetPlayerCameraLookAt`, `SetCameraBehindPlayer`
 - [x] `InterpolateCameraPos`, `InterpolateCameraLookAt`
 - [x] `TogglePlayerWidescreen` (open.mp)
 - [x] The camera behind the player as in the original game: turns behind on its own, with inertia
-- [ ] `AttachCameraToObject`, `AttachCameraToPlayerObject`
+- [x] `AttachCameraToObject`, `AttachCameraToPlayerObject`
 
 </details>
 
 <details>
-<summary><b>Interface</b> (11 of 12)</summary>
+<summary><b>Interface</b> (12 of 12)</summary>
 
 - [x] Chat: SA-MP's layout, `{RRGGBB}` colours, timestamps, page and font size, input history, scroll bar and wheel; on top of it a click copies a line or a name, and commands typed in the Russian layout work (`.ьь` is `/mm`)
 - [x] `ShowPlayerDialog`: message box, input, list, password, tab list, tab list with headers
@@ -268,16 +268,16 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Server settings</b> (5 of 10)</summary>
+<summary><b>Server settings</b> (7 of 10)</summary>
 
 - [x] `ShowNameTags`, `SetNameTagDrawDistance`, `DisableNameTagLOS`
 - [x] `ShowPlayerMarkers`
 - [x] `ManualVehicleEngineAndLights`
 - [x] `UsePlayerPedAnims`
 - [x] `DisableInteriorEnterExits`
-- [ ] `EnableZoneNames`
+- [x] `EnableZoneNames`
 - [ ] `AllowInteriorWeapons`
-- [ ] `EnableVehicleFriendlyFire`
+- [x] `EnableVehicleFriendlyFire`
 - [ ] `EnableStuntBonusForAll`, `EnableStuntBonusForPlayer`
 - [ ] `SetDeathDropAmount`
 
