@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "game/aboard.h"
 #include "game/car.h"
 #include "game/crowd.h"
 #include "game/enginesound.h"
@@ -28,10 +29,12 @@
 #include "game/ped.h"
 #include "game/pillion.h"
 #include "game/skins.h"
+#include "game/surfing.h"
 #include "game/vehicles.h"
 #include "hooks.h"
 #include "input.h"
 #include "log.h"
+#include "net/animations.h"
 #include "net/clock.h"
 
 namespace sampde::remote {
@@ -82,6 +85,9 @@ struct Player {
     uint64_t received_us = 0;
     follow::Track track;      // its way on foot
     bool stops = false;       // it has let go of the keys that move it
+    aboard::Stand stand;      // on something that moves,
+    bool says = false;        // its packets tell when it does,
+    int carried = 0;          // and with that it goes in this frame, see carried()
     bool have_sync = false;
     bool riding = false;      // the last packet came from inside a vehicle
     uint16_t out_keys = 0;    // the keys of one who leans out of it
@@ -121,6 +127,7 @@ constexpr float kHealth = 1000.0f;
 constexpr float kPi = 3.14159265f;
 
 std::vector<Player*> g_players;
+std::vector<Player*> g_carried;  // of them
 Player* g_active = nullptr;  // whose ProcessControl runs right now, or the one of their vehicle
 bool g_installed = false;
 LocalInput g_local;
@@ -336,8 +343,29 @@ follow::Walk target_now(const Player& p, uint64_t now, bool falling) {
     return follow::walk(p.track, static_cast<double>(now) / kTickUs, p.stops, falling);
 }
 
+void set_carried(Player& p, int by) {
+    if (!by) p.stand.shows = false;
+    if (p.carried == by) return;
+    if (!p.carried) g_carried.push_back(&p);
+    if (!by) g_carried.erase(std::remove(g_carried.begin(), g_carried.end(), &p), g_carried.end());
+    p.carried = by;
+}
+
+// It has left the ground, by the animation it plays.
+bool aloft(const net::FootSync& s) {
+    static const int kSuch[] = {net::animations::find("PED", "JUMP_LAUNCH"), net::animations::find("PED", "JUMP_LAUNCH_R"),
+                                net::animations::find("PED", "JUMP_GLIDE"), net::animations::find("PED", "FALL_GLIDE"),
+                                net::animations::find("PED", "FALL_FALL")};
+    return s.anim_id && std::find(std::begin(kSuch), std::end(kSuch), s.anim_id) != std::end(kSuch);
+}
+
+float aimed_heading(const Player& p, uint64_t now) {
+    return follow::face(ped::heading(p.ped), p.track, static_cast<double>(now) / kTickUs, at<float>(off::kTimeStep), true);
+}
+
 void before_control(Player& p, uint64_t now) {
     if (p.dead) {
+        set_carried(p, 0);
         p.on_foot = false;
         p.walk.set(0, p.prev_keys, 0, 0);
         return;
@@ -359,6 +387,12 @@ void before_control(Player& p, uint64_t now) {
     field<float>(p.ped, off::kPedArmour) = 0;
     *reinterpret_cast<float*>(p.data + off::kPlayerDataSprint) = 1000.0f;  // its owner runs out of breath, not it
 
+    set_carried(p, p.on_foot && surfing::carries(p.stand) ? p.stand.on : 0);
+    if (p.carried) {
+        p.placed = true;
+        if (p.walk.keys & kKeyAim) ped::set_heading(p.ped, aimed_heading(p, now));
+        return;
+    }
     if (!p.on_foot) return;
     const follow::Walk t = target_now(p, now, !ped::standing(p.ped));
     const Vec3 pos = ped::position(p.ped);
@@ -379,6 +413,10 @@ void before_control(Player& p, uint64_t now) {
 // The walk animation has just set the ped's speed; what moves it this frame is the synced speed instead.
 void after_control(Player& p, uint64_t now) {
     if (!p.on_foot) return;
+    if (p.carried) {
+        ped::set_speed(p.ped, surfing::speed_at(p.stand, ped::position(p.ped)));
+        return;
+    }
     const bool standing = ped::standing(p.ped);
     const follow::Walk t = target_now(p, now, !standing);
     const Vec3 pos = ped::position(p.ped);
@@ -1328,6 +1366,7 @@ bool remove_ped_safely(Player* p) {
 
 void destroy(Player* p) {
     if (!p) return;
+    set_carried(*p, 0);
     g_players.erase(std::remove(g_players.begin(), g_players.end(), p), g_players.end());
     bool still_there = false;
     if (alive(p)) {
@@ -1409,7 +1448,27 @@ void peds(std::vector<uintptr_t>& out) {
 
 bool may_fall(uintptr_t ped) {
     const Player* p = find(ped);
-    return !p || p->dead || !p->on_foot || p->last.vz < kFalls;
+    return !p || p->dead || !p->on_foot || (!p->carried && p->last.vz < kFalls);
+}
+
+int carried(uintptr_t ped) {
+    for (const Player* p : g_carried)
+        if (p->ped == ped) return p->carried;
+    return 0;
+}
+
+void carry() {
+    for (Player* p : g_carried) {
+        if (!alive(p) || p->broken || !surfing::carries(p->stand)) continue;
+        const aboard::Place to = surfing::place(p->stand, ped::position(p->ped));
+        ped::set_position(p->ped, to.position);
+        ped::set_speed(p->ped, to.speed);
+        ped::set_heading(p->ped, p->walk.keys & kKeyAim ? ped::heading(p->ped) : to.heading);
+        // For the game there is nothing under it. It stands all the same, until its owner jumps.
+        uint32_t& flags = field<uint32_t>(p->ped, off::kPedFlags);
+        flags = aloft(p->last) ? flags & ~off::kPedStanding : flags | off::kPedStanding;
+        ped::update_actor(p->ped);
+    }
 }
 
 void sync(Player* p, const net::FootSync& s, uint64_t received_us) {
@@ -1421,6 +1480,7 @@ void sync(Player* p, const net::FootSync& s, uint64_t received_us) {
     const float half = sync_heading(*p) / 2;
     follow::add(p->track, {{s.x, s.y, s.z}, {std::cos(half), 0, 0, std::sin(half)}, {s.vx, s.vy, s.vz}},
                 static_cast<double>(received_us) / kTickUs, follow::kWalks);
+    surfing::packet(p->stand, p->says, s, 2 * half, p->track.due, std::fmod(static_cast<float>(p->handle) * 0.618f, 1.0f));
     p->riding = p->out = false;
     p->received_us = received_us;
     p->have_sync = true;
@@ -1434,6 +1494,7 @@ void sync_inside(Player* p, const Sync& s, uint64_t received_us) {
     p->last = net::FootSync();
     p->track = {};
     p->stops = false;
+    p->stand = {};
     p->last.x = s.x;
     p->last.y = s.y;
     p->last.z = s.z;

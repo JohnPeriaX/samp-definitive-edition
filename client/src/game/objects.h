@@ -28,6 +28,7 @@ struct Place {
 bool place(int id, Place& out);  // also for an object whose model is missing; false: the server has no such object
 uintptr_t find(int id);          // CObject*, 0 = it is not in the world
 int id_of(uintptr_t object);     // -1 = not one of the server's
+bool goes(int id);               // it moves, or hangs on something that does: who stands on it goes with it
 // Those the camera does not go through, within `reach` metres.
 void walls(const ped::Vec3& from, float reach, std::vector<uintptr_t>& out);
 int made();                      // how many of them are in the world here

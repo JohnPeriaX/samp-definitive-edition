@@ -46,6 +46,10 @@ gunvoice::Gun* gun(uintptr_t ped);  // when its shots are heard, null: it is not
 // there is no ped to fire with, or the game's code failed on it.
 bool as_shooter(Player* p, void (*fire)(uintptr_t ped, void* context), void* context);
 bool may_fall(uintptr_t ped);  // false: one of these whose owner stands on something, whatever is there in this game
+// One of these goes with what it stands on, see surfing.h: with the thing of that number (net::Surf), 0 = with none. It is
+// put there in every frame, and nothing it meets on the way touches it.
+int carried(uintptr_t ped);
+void carry();  // the game has moved everything: to their places with them
 
 // What the local player holds down in this frame, for our own sync. Empty while the game stands still.
 struct LocalInput {

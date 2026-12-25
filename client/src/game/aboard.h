@@ -8,13 +8,15 @@
 #include "game/ped.h"
 #include "game/rotation.h"
 
-// Who stands on something that moves goes with it. On a boat, a railway wagon or a moving object the packets say where
-// (samp.dll 0.3.7-R1, 0x11130: put there in every frame). On any other vehicle they only say where in the world, and that
-// is where its owner sees the vehicle: at 200 km/h ten metres behind the one here, with one packet more and with the next
-// one less, so ten people on a pickup flew about it like flies. They are kept at their places on it instead. Two things are
-// not known of each: how far to the front it stands, and by how much its packets are behind the vehicle here. While the
-// vehicle stands still a packet says the first exactly, while it drives only both together: what is known of the one tells
-// the other (a Kalman filter). One who is met at speed is supposed where the vehicle is as high as its feet.
+// Who stands on something that moves goes with it. The packets say on what and where, when it is a vehicle somebody
+// drives, a railway wagon or an object that moves, and in every frame the player is put there (samp.dll 0.3.7-R1, 0x11130).
+// Those of our versions before 1.2.0 did not, nor does anybody's about a vehicle that rolls with nobody at the wheel: they
+// only tell where in the world, and that is where its owner sees the vehicle: at 200 km/h ten metres behind the one here,
+// with one packet more and with the next one less, so ten people on a pickup flew about it like flies. For them the place on
+// it is worked out. Two things are not known of each: how far to the front it stands, and by how much its packets are behind
+// the vehicle here. While the vehicle stands still a packet says the first exactly, while it drives only both together: what
+// is known of the one tells the other (a Kalman filter). One who is met at speed is supposed where the vehicle is as high as
+// its feet.
 namespace sampde::aboard {
 
 struct Pose {
@@ -58,9 +60,10 @@ struct Packet {
 
 // Of one player.
 struct Stand {
-    int on = -1;             // the vehicle, or for a told place: as in FootSync::on
+    int on = -1;             // the vehicle, or for a told place: as in net::Surf
     bool told = false;       // the packets say where
     ped::Vec3 at;            // its place there
+    ped::Vec3 goes;          // told, while it walks about there: per tick
     float turned = 0;        // which way it looks, against the vehicle, radians
     float behind = 0;        // ticks its packets are behind the vehicle here
     float unsure_at = 0, unsure_behind = 0, both = 0;  // of at.y and of behind: their variances, their covariance
@@ -85,8 +88,9 @@ struct Carrier {
     Top top;
 };
 void tell(Stand& s, std::vector<Carrier>& near_it, const Packet& p);
-// The packet itself says on what and where: `at` from the middle of the thing that is `now` there.
-void told(Stand& s, int id, const Pose& now, const ped::Vec3& at, const Packet& p);
+// The packet itself says on what and where: `at` from the middle of the thing. then: how that was when its owner sent it.
+void told(Stand& s, int id, const Pose& then, const ped::Vec3& at, const Packet& p);
+constexpr float kUsuallyBehind = 8.0f;  // ticks: so much older is what a packet tells than what the vehicle does here
 
 struct Place {
     ped::Vec3 position, speed;
@@ -96,5 +100,32 @@ struct Place {
 Place place(Stand& s, const Pose& now, const ped::Vec3& speed, const ped::Vec3& turn, const ped::Vec3& here, float ticks);
 // The vehicle moves, or did a moment ago: before and after that the player stands on it by itself.
 bool carries(const Trail& trail);
+
+// Our own player, by samp.dll's rule (0x3600, 0x3460): as long as no key moves it, it stays where it stands on the thing,
+// whatever the physics makes of the two; when it walks, its place there is what comes of that. The others hear of it, and
+// put it there. One that has lost its hold is still on it for two seconds. (There it hangs in the air then, or is dragged
+// along over the road: ours falls, and stands on what it comes down on.)
+class Own {
+public:
+    struct Frame {
+        uint64_t ms = 0;
+        int under = 0;           // the thing under its feet, as in net::Surf, if it takes somebody along; 0 = none
+        bool stands = false;     // it has solid ground under its feet,
+        bool elsewhere = false;  // but not that thing
+        bool moves = false;      // by its keys, or because it jumps, falls over, gets into a vehicle...
+    };
+    enum class Do { nothing, note, put };  // nothing: it is on nothing; note: its place there; put: it there
+    Do step(const Frame& f);
+    void clear() { *this = {}; }
+
+    int on() const { return on_; }
+    ped::Vec3 at;  // its place on it, for the caller to note
+
+private:
+    static constexpr uint64_t kKeptMs = 2000;
+    int on_ = 0;
+    uint64_t touched_ = 0;
+    bool landed_ = false;  // it stands there and has not moved since: a bump does not throw it off
+};
 
 }  // namespace sampde::aboard

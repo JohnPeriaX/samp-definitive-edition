@@ -19,6 +19,14 @@ struct SpawnInfo {
     uint32_t ammo[3] = {};
 };
 
+// What somebody on foot stands on when that moves, and where there: whoever sees them puts them at that place on it.
+struct Surf {
+    static constexpr uint16_t kObjects = 2000;  // from here on objects, below it vehicles
+    static constexpr uint16_t kEnd = 3000;
+    uint16_t on = 0;                            // 0 = on nothing of the kind
+    float x = 0, y = 0, z = 0;                  // from its middle to the right, to the front and up
+};
+
 // Another player's on-foot state, as the server relays it (packet 207).
 struct FootSync {
     float x = 0, y = 0, z = 0;
@@ -29,6 +37,7 @@ struct FootSync {
     uint16_t keys = 0;
     int16_t left_right = 0, up_down = 0;
     uint16_t anim_id = 0, anim_flags = 0;
+    Surf surf;
 
     // Degrees, 0 = north, counter-clockwise like the game. SA-MP's quaternions are conjugated: a turn by h
     // about Z is (cos h/2, 0, 0, -sin h/2), see refs/open.mp/SDK/include/gtaquat.hpp.
@@ -219,6 +228,7 @@ struct LocalState {
     uint8_t special_action = 0;  // SPECIAL_ACTION_*, 1 = crouching
     uint8_t extra_key = 0;       // 1 = Y, 2 = N, 3 = H
     uint16_t anim_id = 0, anim_flags = 0;  // the animation it plays, see net/animations.h
+    Surf surf;
     AimSync aim;
     bool has_aim = false;
     bool turret = false;         // it drives one with a gun of its own: its aim goes out with every packet

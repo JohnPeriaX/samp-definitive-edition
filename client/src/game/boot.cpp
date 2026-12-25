@@ -46,6 +46,7 @@
 #include "game/singleplayer.h"
 #include "game/sky.h"
 #include "game/socialclub.h"
+#include "game/surfing.h"
 #include "game/ue.h"
 #include "game/vehicles.h"
 #include "game/worldmap.h"
@@ -476,6 +477,7 @@ void install(HMODULE exe, HMODULE self) {
     vehicles::install();
     crowd::install();
     contact::install();
+    surfing::install();
     farsounds::install();
     seats::install();
     footing::install();

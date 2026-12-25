@@ -5,6 +5,7 @@
 #include "game/offsets.h"
 #include "game/online.h"
 #include "game/ped.h"
+#include "game/surfing.h"
 #include "hooks.h"
 #include "log.h"
 
@@ -15,6 +16,7 @@ using mem::field;
 
 constexpr float kOfAHit = 0.33f;  // what the game lets a hit take off a player; samp.dll sends as much
 constexpr int kTorso = 3, kHead = 9;
+constexpr int kFall = 54;
 constexpr size_t kMost = 64;
 
 std::vector<Report> g_reports;
@@ -55,6 +57,9 @@ bool judge(uintptr_t calculator, uintptr_t on) {
     if (!me || !on || !online::in_session()) return false;
     const uintptr_t by = field<uintptr_t>(calculator, off::kDamageBy);
     if (on == me) {
+        // What it stands on does not hurt it, nor do the bumps of that: samp.dll 0x9eee1.
+        const uintptr_t under = surfing::thing();
+        if (under && (by == under || field<int32_t>(calculator, off::kDamageWeapon) == kFall)) return true;
         const int who = online::player_of(by);
         tell(Report::Kind::Taken, who >= 0 ? who : kNobody, calculator);
         return who >= 0 && online::same_team(who);

@@ -355,6 +355,9 @@ constexpr char kSigVehicleHurt[] = "F3 0F 11 5C 24 20 55 53 57 41 57 48 8D 6C 24
 constexpr uintptr_t kVtTeleport = 0x70;          // void(this, const CVector*, bool reset rotation), stops it too
 constexpr uintptr_t kFnAddToMovingList = 0x115d580;  // void CPhysical::AddToMovingList(this)
 constexpr uintptr_t kFnUpdateActor = 0x112faa0;  // void(CEntity*): hands the matrix to the UE actor
+// void CWorld::Process(): everything that moves, once a frame, at its end also what hangs on something.
+constexpr uintptr_t kFnWorldProcess = 0x118eb30;
+constexpr char kSigWorldProcess[] = "48 8B C4 48 89 58 20 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 B8 48 81 EC 10 01 00 00 0F 29 70 B8";
 constexpr uintptr_t kFnHasCollision = 0x104d7e0;  // bool CColStore::HasCollisionLoaded(const CVector&, int area)
 constexpr uintptr_t kFnHasIpls = 0x1038e70;      // bool CIplStore::HaveIplsLoaded(const CVector&, int area)
 

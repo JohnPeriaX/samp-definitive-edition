@@ -23,12 +23,16 @@ constexpr float kStandsOn = 1.3f, kJumps = 1.9f, kJumpsHeld = 2.4f;  // metres o
 constexpr float kOffRoad = 0.45f, kOffRoadHeld = 0.15f;  // of its feet above the wheels, which the body's box ends with
 constexpr float kExactly = 0.5f, kWalking = 0.3f, kStanding = 0.04f;  // of what a packet says about height and side
 // What is known to begin with, and how it blurs with every tick: squares of metres and of ticks.
-constexpr float kUsuallyBehind = 8.0f, kBehindUnsure = 100.0f, kBehindDrifts = 0.02f;
+constexpr float kBehindUnsure = 100.0f, kBehindDrifts = 0.02f;
 constexpr float kGuess = 1.0f, kDrifts = 0.0002f, kSteps = 0.02f, kStray = 0.3f;
 constexpr float kPlaceNoise = 0.015f, kTimeNoise = 2.0f;  // of a packet
 constexpr float kBelieved = 9.0f;     // three times its usual error is no error
 constexpr float kGlides = 3.0f;       // metres it goes to its place, farther off it is put there
 constexpr float kSettles = 0.85f;     // so much of the way is left after a tick
+constexpr float kLegs = 0.3f;         // per tick: nobody runs faster
+constexpr float kNewPace = 0.35f;     // of the pace between two packets: their times are not exact
+constexpr float kGoesOn = 6.0f;       // ticks somebody who walks goes on by the last packet,
+constexpr float kTrails = 6.0f;       // and as many it is shown behind the place it is on the way to, see kSettles
 constexpr float kRound = 6.2831853f;
 
 Vec3 minus(const Vec3& a, const Vec3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
@@ -261,14 +265,39 @@ void tell(Stand& s, std::vector<Carrier>& near_it, const Packet& p) {
     }
 }
 
-void told(Stand& s, int id, const Pose& now, const Vec3& at, const Packet& p) {
+void told(Stand& s, int id, const Pose& then, const Vec3& at, const Packet& p) {
     if (s.on != id || !s.told) s = Stand();
+    // How fast it walks there comes from its places: the packet's speed is that in the world.
+    const float ticks = static_cast<float>(p.time - s.last);
+    if (!s.packets || !p.walks || ticks > kLately) {
+        s.goes = {};
+    } else if (ticks > 0.5f) {
+        const Vec3 d = minus(at, s.at);
+        const float fast = std::hypot(d.x, d.y) / ticks, share = fast > kLegs ? kLegs / fast : 1.0f;
+        s.goes = between(s.goes, {d.x / ticks * share, d.y / ticks * share, 0}, kNewPace);
+    }
     s.on = id;
     s.told = true;
     s.at = at;
-    s.turned = std::remainder(p.heading - heading_of(now.rotation), kRound);
+    s.turned = std::remainder(p.heading - heading_of(then.rotation), kRound);
     s.last = p.time;
     ++s.packets;
+}
+
+Own::Do Own::step(const Frame& f) {
+    if (f.under && f.under != on_) {
+        clear();
+        on_ = f.under;
+    } else {
+        if (!on_) return Do::nothing;
+        if (!f.under && (f.elsewhere || f.ms - touched_ >= kKeptMs)) {
+            clear();
+            return Do::nothing;
+        }
+        landed_ = !f.moves && (landed_ || (f.under && f.stands));
+    }
+    if (f.under) touched_ = f.ms;
+    return landed_ ? Do::put : Do::note;
 }
 
 Place place(Stand& s, const Pose& now, const Vec3& speed, const Vec3& turn, const Vec3& here, float ticks) {
@@ -279,8 +308,8 @@ Place place(Stand& s, const Pose& now, const Vec3& speed, const Vec3& turn, cons
         if (length(minus(s.shown, s.at)) > kGlides) s.shown = s.at;
         s.shows = true;
     }
-    const float share = 1 - std::pow(kSettles, ticks);
-    s.shown = between(s.shown, s.at, share);
+    const float share = 1 - std::pow(kSettles, ticks), on = static_cast<float>(std::clamp(now.time - s.last, 0.0, static_cast<double>(kGoesOn))) + kTrails;
+    s.shown = between(s.shown, {s.at.x + s.goes.x * on, s.at.y + s.goes.y * on, s.at.z}, share);
     s.shown_turned = std::remainder(s.shown_turned + std::remainder(s.turned - s.shown_turned, kRound) * share, kRound);
     Place out;
     out.position = out_of(now, s.shown);

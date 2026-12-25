@@ -26,6 +26,7 @@
 #include "game/plates.h"
 #include "game/pool.h"
 #include "game/radarmap.h"
+#include "game/remote.h"
 #include "game/riders.h"
 #include "game/route.h"
 #include "game/seats.h"
@@ -67,6 +68,8 @@ constexpr float kSeatFromMiddle = 8.0f;      // and no seat farther than this
 constexpr int kFirstComponent = 1000, kLastComponent = 1193;
 constexpr int kNitro5 = 1008, kNitro10 = 1010;  // and 1009 with two boosts between them
 constexpr uint64_t kPartsUs = 3000;             // for the parts of one vehicle in a frame
+constexpr float kReaches = 45.0f;               // ticks: a packet of somebody on a vehicle is hardly more behind it
+constexpr float kRollsAlone = 0.1f;             // per tick: a parked one that the player on it pushes does not go so fast
 
 // What the server has changed since the last update.
 enum Change : uint32_t {
@@ -118,6 +121,8 @@ struct Vehicle {
 
     int32_t blip = -1;          // its marker on the radar
     int blip_kind = 0;          // kNoMarker, kScanned or kObjective
+
+    aboard::Trail trail;        // where it has been in the last second or two
 };
 
 // SA-MP's markers of vehicles (samp.dll CVehicle::ProcessMarkers): the server's objective gets a big yellow one, with the
@@ -158,6 +163,7 @@ void remove(Vehicle& v) {
     v.blip_kind = kNoMarker;
     if (v.handle >= 0) g_doomed.push_back(v.handle);
     v.handle = -1;
+    v.trail.clear();
 }
 
 void delete_doomed() {
@@ -467,6 +473,7 @@ bool create(int id, Vehicle& v) {
     v.made_at = GetTickCount64();
     v.wreck = {};
     v.loose.settles();
+    v.trail.clear();
     v.arrives = true;
     v.proof = -1;
     v.parts.on_a_new_copy();
@@ -560,6 +567,10 @@ bool is_others(uintptr_t c) {
 
 void __fastcall hk_pre_collision(uintptr_t vehicle, uintptr_t other, bool shift, bool* no_collision, bool* ignored, bool* fixed,
                                  bool* stuck) {
+    if (remote::carried(other)) {
+        *no_collision = true;
+        return;
+    }
     if ((mem::field<uint8_t>(other, off::kEntityStatus) & 7) == off::kEntityIsVehicle && cab_of(vehicle) != other &&
         cab_of(other) != vehicle) {
         const bool pass = g_no_crashes && car::sitting(vehicle, 0) && car::sitting(other, 0);  // samp.dll 0xa0dd0
@@ -991,6 +1002,7 @@ void update(bool in_world) {
         }
         v.ours = ours || pulled;
         if (ours && !(v.changes & kTrailer)) v.trailer = id_of(car::trailer(c));  // our own game knows best what hangs there
+        v.trail.add({static_cast<double>(now) / kTickUs, car::position(c), car::rotation(c)});
         const Vec3 me_at = me ? ped::position(me) : Vec3{};
         mark(v, c, me ? &me_at : nullptr);
     }
@@ -1176,6 +1188,60 @@ bool lost(int id) {
 }
 
 bool pass_each_other() { return g_no_crashes; }
+
+bool was(int id, double ticks, aboard::Pose& then) {
+    const Vehicle* v = get(id);
+    if (!v || !car_of(*v) || !v->trail.count()) return false;
+    then = v->trail.before(static_cast<float>(std::max(v->trail[0].time - ticks, 0.0)));
+    return true;
+}
+
+bool carries(int id) {
+    const Vehicle* v = get(id);
+    if (!v || !car_of(*v) || !v->trail.count()) return false;
+    if (v->driven || v->ours) return aboard::carries(v->trail);
+    const Vec3 speed = v->trail.speed(0);
+    return std::hypot(speed.x, speed.y, speed.z) > kRollsAlone;
+}
+
+namespace {
+
+// How high the vehicle is at that place, looked at from above; all from its middle.
+bool roof_at(uintptr_t c, float right, float front, const aboard::Size& size, float& up) {
+    // bool CWorld::ProcessLineOfSight(a, b, CColPoint& hit, CEntity*& what, buildings, vehicles, ...), see footing.cpp
+    using Fn = bool(__fastcall*)(const Vec3*, const Vec3*, float*, uintptr_t*, bool, bool, bool, bool, bool, bool, bool, bool,
+                                 uintptr_t);
+    alignas(16) float hit[32] = {};
+    uintptr_t what = 0;
+    const Vec3 from = car::point(c, {right, front, size.high.z + 0.5f}), to = car::point(c, {right, front, size.low.z});
+    if (!mem::fn<Fn>(off::kFnProcessLineOfSight)(&from, &to, hit, &what, false, true, false, false, false, false, false, false, 0) ||
+        what != c)
+        return false;
+    up = car::offset(c, {hit[0], hit[1], hit[2]}).z;
+    return true;
+}
+
+}  // namespace
+
+void boarded(aboard::Stand& s, const aboard::Packet& p, bool driverless) {
+    static std::vector<aboard::Carrier> near_it;
+    near_it.clear();
+    for (const auto& [id, v] : g_vehicles) {
+        const uintptr_t c = car_of(v);
+        if (driverless && (v.driven || (c && car::sitting(c, 0)))) continue;
+        const float* const box = c && v.trail.count() ? mem::fn<const float*(__fastcall*)(uintptr_t)>(off::kFnEntityBox)(c) : nullptr;
+        if (!box) continue;
+        const aboard::Size size = {{box[0], box[1], box[2]}, {box[3], box[4], box[5]}};
+        const Vec3 at = v.trail[0].position, speed = v.trail.speed(0);
+        const float reach = std::max(std::hypot(size.low.x, size.low.y), std::hypot(size.high.x, size.high.y)) + 3 +
+                            kReaches * std::hypot(speed.x, speed.y);
+        if (std::hypot(at.x - p.place.x, at.y - p.place.y) > reach) continue;
+        near_it.push_back({id, &v.trail, size, [c, size](float right, float front, float& up) {
+                               return roof_at(c, right, front, size, up);
+                           }});
+    }
+    aboard::tell(s, near_it, p);
+}
 
 std::vector<Nearby> around(const Vec3& from, float within) {
     std::vector<Nearby> out;

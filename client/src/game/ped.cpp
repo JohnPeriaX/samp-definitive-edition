@@ -91,6 +91,16 @@ uintptr_t find_task(uintptr_t ped, int task) {
 
 bool task_running(uintptr_t ped, int task) { return find_task(ped, task) != 0; }
 
+int task_in(uintptr_t ped, int place) {
+    const uintptr_t mind = field<uintptr_t>(ped, off::kPedIntelligence);
+    const uintptr_t task =
+        mind ? field<uintptr_t>(mind, off::kIntelligenceTasks + static_cast<uintptr_t>(place) * sizeof(uintptr_t)) : 0;
+    using TypeFn = int32_t(__fastcall*)(uintptr_t);
+    return task ? field<TypeFn>(field<uintptr_t>(task, 0), off::kVtTaskType)(task) : -1;
+}
+
+void update_actor(uintptr_t ped) { mem::fn<void(__fastcall*)(uintptr_t)>(off::kFnUpdateActor)(ped); }
+
 int weapon(uintptr_t ped) {
     const int slot = field<int8_t>(ped, off::kPedWeaponSlot);
     if (slot < 0 || slot > 12) return 0;

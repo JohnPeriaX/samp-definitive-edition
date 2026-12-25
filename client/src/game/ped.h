@@ -33,6 +33,8 @@ uintptr_t vehicle(uintptr_t ped);  // the one it sits in, 0 = none
 uintptr_t task_vehicle(uintptr_t ped, int task);
 uintptr_t find_task(uintptr_t ped, int task);  // the CTask of that type (SA's eTaskType) among its active ones, 0: none
 bool task_running(uintptr_t ped, int task);
+int task_in(uintptr_t ped, int place);         // the type of the first task there, off::kScriptedTask...; -1 = none
+void update_actor(uintptr_t ped);              // it is seen where it is now, not only after the game's next step
 int weapon(uintptr_t ped);  // the weapon in hand, 0 = fist
 struct Weapon {
     int type = 0;

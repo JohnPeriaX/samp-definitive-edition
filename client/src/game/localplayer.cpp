@@ -26,6 +26,7 @@
 #include "game/riders.h"
 #include "game/seats.h"
 #include "game/shots.h"
+#include "game/surfing.h"
 #include "game/vehicles.h"
 #include "game/wreck.h"
 #include "debuglog.h"
@@ -336,7 +337,7 @@ void out_of_the_ground(uintptr_t me) {
 
 void hold_until_ground(uintptr_t me) {
     const ped::Vec3 p = ped::position(me);
-    if (ped::vehicle(me)) {
+    if (ped::vehicle(me) || surfing::on()) {
         g_holding = false;
         return;
     }
@@ -525,6 +526,7 @@ void stay_out() {
 void put_at(const ped::Vec3& at) {
     const uintptr_t me = ped::local();
     if (!me) return;
+    surfing::let_go();
     if (ped::vehicle(me)) {
         driveby::sit_back(me);
         car::take_out(me, at);
@@ -538,6 +540,7 @@ void put_at(const ped::Vec3& at) {
 }
 
 void spawning(const net::SpawnInfo& s) {
+    surfing::let_go();
     g_put_in = g_trusted = 0;
     g_put_since = GetTickCount64();
     g_look_under = true;
@@ -656,6 +659,7 @@ void fill(net::LocalState& s) {
             d.getting_out = g_out_of != 0;
             s.special_action = acting::action_of(d);
             acting::own_animation(me, s.anim_id, s.anim_flags);
+            s.surf = surfing::told();
         }
         fill_aim(me, s);
     }

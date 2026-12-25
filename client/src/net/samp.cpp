@@ -199,9 +199,10 @@ bool read_foot_sync(BitStream& in, uint16_t& player, FootSync& s) {
         return false;
     s.weapon &= 0x3F;
     if (has) {
-        uint16_t on = 0;
-        float offset = 0;
-        if (!in.read_u16(on) || !in.read_float(offset) || !in.read_float(offset) || !in.read_float(offset)) return false;
+        Surf& f = s.surf;
+        if (!in.read_u16(f.on) || !in.read_float(f.x) || !in.read_float(f.y) || !in.read_float(f.z)) return false;
+        const auto sane = [](float v) { return v > -100.0f && v < 100.0f; };  // samp.dll 0x11130
+        if (f.on >= Surf::kEnd || !sane(f.x) || !sane(f.y) || !sane(f.z)) f = {};
     }
     if (!in.read_bit(has)) return false;
     return !has || (in.read_u16(s.anim_id) && in.read_u16(s.anim_flags));
@@ -303,8 +304,8 @@ BitStream foot_packet(const LocalState& local) {
     s.write_u8(weapon_byte(local));
     s.write_u8(local.special_action);
     for (float v : {local.vx, local.vy, local.vz}) s.write_float(v);
-    for (int k = 0; k < 3; ++k) s.write_float(0.0f);  // surfing offset
-    s.write_u16(0);  // surfing id
+    for (float v : {local.surf.x, local.surf.y, local.surf.z}) s.write_float(v);
+    s.write_u16(local.surf.on);
     s.write_u16(local.anim_id);
     s.write_u16(local.anim_flags);
     return s;

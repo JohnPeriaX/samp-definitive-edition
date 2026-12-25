@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "game/aboard.h"
 #include "game/ped.h"
 #include "net/bitstream.h"
 #include "net/samp.h"
@@ -60,5 +61,11 @@ bool colours(int id, int& colour1, int& colour2);  // as the server gave them; f
 float told_speed(uintptr_t vehicle);
 // It has blown up, or gone under near our player: the last one who drove it tells the server.
 bool lost(int id);
+
+// For those who stand on it, see aboard.h. How it was at that time (ticks of our clock); false: it is not in the world.
+bool was(int id, double ticks, aboard::Pose& then);
+// A packet that only says where in the world: is it on one? driverless: on one that nobody drives, as a trailer.
+void boarded(aboard::Stand& s, const aboard::Packet& p, bool driverless);
+bool carries(int id);  // and does that one move, so that it takes the player along
 
 }  // namespace sampde::vehicles

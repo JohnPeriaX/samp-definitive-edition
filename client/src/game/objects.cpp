@@ -583,10 +583,19 @@ bool waiting_near(const ped::Vec3& p, float radius) {
 }
 
 int id_of(uintptr_t object) {
-    for (const auto& [id, o] : g_objects) {
-        if (o.handle >= 0 && object_of(o.handle) == object) return id;
+    const auto id = g_by_handle.find(pool::handle_of(mem::at<pool::Pool*>(off::kObjectPool), kObjectSize, object));
+    return id == g_by_handle.end() ? -1 : id->second;
+}
+
+bool goes(int id) {  // samp.dll 0xa2e60
+    const auto it = g_objects.find(id);
+    if (it == g_objects.end()) return false;
+    const Object& o = it->second;
+    if (o.base != msg::kNobody) {
+        const auto base = g_objects.find(o.base);
+        return base != g_objects.end() && base->second.moving;
     }
-    return -1;
+    return o.vehicle != msg::kNobody || o.moving;
 }
 
 }  // namespace sampde::objects

@@ -144,7 +144,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Sync</b> (13 of 13)</summary>
+<summary><b>Sync</b> (14 of 14)</summary>
 
 - [x] On foot
 - [x] Driver
@@ -159,6 +159,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Bullets: `OnPlayerWeaponShot` and lag compensation shooting
 - [x] Unoccupied vehicles
 - [x] Trailers
+- [x] Players who stand on moving vehicles and objects (`GetPlayerSurfingVehicleID`, `GetPlayerSurfingObjectID`)
 
 </details>
 
