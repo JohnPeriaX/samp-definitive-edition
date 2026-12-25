@@ -10,6 +10,7 @@
 #include "game/camera.h"
 #include "game/vehicles.h"
 #include "game/world.h"
+#include "keynames.h"
 #include "log.h"
 #include "net/messages.h"
 #include "settings.h"
@@ -172,7 +173,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     if (id == LabelShow::kId) {
         Label label;
         if ((ok = label.info.read(in))) {
-            label.lines = labels::prepare(label.info.text, label.info.colour >> 8);
+            label.lines = labels::prepare(keynames::insert(label.info.text), label.info.colour >> 8);
             g_labels[label.info.id] = std::move(label);
         }
     } else if (id == LabelHide::kId) {

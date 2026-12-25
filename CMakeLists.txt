@@ -60,6 +60,7 @@ target_link_libraries(samp_sound PRIVATE vorbis ws2_32 winhttp ole32)
 # client DLL and the console probe.
 add_library(samp_net STATIC
   client/src/debuglog.cpp
+  client/src/keynames.cpp
   client/src/lang.cpp
   client/src/net/animations.cpp
   client/src/net/auth.cpp
@@ -120,6 +121,7 @@ add_library(samp_client SHARED
   client/src/game/streamer.cpp
   client/src/game/footing.cpp
   client/src/game/acting.cpp
+  client/src/game/ahead.cpp
   client/src/game/pillion.cpp
   client/src/game/poses.cpp
   client/src/game/shots.cpp
@@ -181,6 +183,9 @@ add_library(samp_client SHARED
   client/src/game/walkstyle.cpp
   client/src/game/world.cpp
   client/src/game/heads.cpp
+  client/src/game/links.cpp
+  client/src/game/contact.cpp
+  client/src/game/farsounds.cpp
   client/src/game/cameratarget.cpp
   client/src/game/worldmap.cpp
   client/src/game/roomlight.cpp

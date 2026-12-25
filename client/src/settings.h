@@ -20,6 +20,7 @@ enum class Key {
     HeadMove,       // /headmove
     CameraTarget,   // /ctd; off again in the next game
     MusicMessages,  // /audiomsg
+    FpsBoost,       // /fpsboost
     Count
 };
 

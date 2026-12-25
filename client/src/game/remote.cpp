@@ -17,6 +17,7 @@
 #include "game/car.h"
 #include "game/crowd.h"
 #include "game/enginesound.h"
+#include "game/fists.h"
 #include "game/follow.h"
 #include "game/heads.h"
 #include "game/legs.h"
@@ -125,6 +126,7 @@ bool g_installed = false;
 LocalInput g_local;
 uint64_t g_local_at = 0;     // when it was read
 uint16_t g_held_back = 0;    // see hold_back
+bool g_blow_held = false;    // the local player's key for a blow, at the end of the last frame
 legs::Key g_sprint[off::kSprintKinds];
 
 // --- the game's functions ---------------------------------------------------------------------
@@ -136,6 +138,7 @@ using SprintFn = uint8_t(__fastcall*)(uintptr_t pad, int32_t layer, uint8_t flag
 using SprintButtonFn = float(__fastcall*)(uintptr_t ped, int32_t what, uint8_t no_key);
 using PadBoolFn = uint8_t(__fastcall*)(uintptr_t pad);
 using MeleeFn = int32_t(__fastcall*)(uintptr_t pad, uint8_t flag);
+using EnterDownFn = uint8_t(__fastcall*)(uintptr_t pad, uint8_t on_foot, uintptr_t vehicle, uint8_t arg, const void* place);
 using DuckFn = uint8_t(__fastcall*)(uintptr_t pad, uintptr_t ped);
 using TaskControlFn = void(__fastcall*)(uintptr_t task, uintptr_t ped);
 using PadAxisFn = int32_t(__fastcall*)(uintptr_t pad);  // int16 in the low half
@@ -155,6 +158,7 @@ ControlFn o_bunny_hop = nullptr;
 PadBoolFn o_pad_hop = nullptr;
 PadBoolFn o_target = nullptr;
 MeleeFn o_melee = nullptr;
+EnterDownFn o_enter_down = nullptr;
 PadBoolFn o_block = nullptr;
 PadBoolFn o_jump_down = nullptr;
 DuckFn o_duck_down = nullptr;
@@ -428,11 +432,23 @@ bool action_held(int32_t action) {
     return mem::fn<uint8_t(__fastcall*)(int32_t, float*)>(off::kFnActionHeld)(action, nullptr) != 0;
 }
 
+template <typename T>
+T weapon_info(int weapon, uintptr_t offset) {
+    return at<T>(off::kWeaponInfos + static_cast<uintptr_t>(weapon) * off::kWeaponInfoSize + offset);
+}
+
+bool without_gun(int weapon) { return weapon_info<int32_t>(weapon, off::kWeaponInfoFires) == 0; }
+
+constexpr int kTaskGetsInBeside = 700, kTaskGetsIn = 701;  // TASK_COMPLEX_ENTER_CAR_AS_PASSENGER, ..._DRIVER
+
+bool gets_in(uintptr_t ped) { return ped::task_running(ped, kTaskGetsIn) || ped::task_running(ped, kTaskGetsInBeside); }
+
 // UE input actions of the game, see tools/re/actions.py
 constexpr int32_t kActionFire = 0x1;
 constexpr int32_t kActionJump = 0x3;
 constexpr int32_t kActionCrouch = 0x4;
 constexpr int32_t kActionEnterExit = 0x5;
+constexpr int32_t kActionBlow = 0x68;  // without a gun; the same key as to fire, but on a gamepad
 constexpr int32_t kActionWalk = 0x6d;
 
 void read_local_driving(uintptr_t pad) {
@@ -482,7 +498,9 @@ void read_local_input(uintptr_t ped) {
     };
     g_local.left_right = stick(o_walk_lr);
     g_local.up_down = stick(o_walk_ud);
-    if (action_held(kActionFire)) g_local.keys |= kKeyFire;
+    const bool fire = action_held(kActionFire), blow = action_held(kActionBlow);
+    g_blow_held = fire || blow;
+    if (fire || (blow && without_gun(ped::weapon(ped)))) g_local.keys |= kKeyFire;
     if (!(g_held_back & kKeySprint) && (o_sprint(pad, 0, 0) & 1)) g_local.keys |= kKeySprint;
     if (action_held(kActionJump)) g_local.keys |= kKeyJump;
     if (action_held(kActionCrouch)) g_local.keys |= kKeyCrouch;
@@ -858,15 +876,48 @@ uint8_t __fastcall hk_target(uintptr_t pad) {
     return (g_active->walk.keys & kKeyAim) ? 1 : 0;
 }
 
+// Whoever fights without a gun: with the keys as in San Andreas, see fists.h.
+fists::Keys fist_keys(const Input& in) {
+    fists::Keys k;
+    k.aim = (in.keys & kKeyAim) != 0;
+    k.jump = (in.keys & kKeyJump) != 0;
+    k.fire_held = (in.keys & kKeyFire) != 0;
+    k.fire = (in.pressed & kKeyFire) != 0;
+    k.enter = (in.pressed & kKeyEnterExit) != 0;
+    return k;
+}
+
 int32_t __fastcall hk_melee(uintptr_t pad, uint8_t flag) {
-    if (!g_active) return o_melee(pad, flag);
-    if (!(g_active->walk.keys & kKeyFire)) return 0;
-    return (g_active->walk.keys & kKeyAim) ? 2 : 1;
+    fists::Keys k;
+    uintptr_t ped = 0;
+    if (g_active) {
+        ped = g_active->ped;
+        k = fist_keys(g_active->walk);
+    } else {
+        // The game has more to say than its keys: no blows while one gets into a vehicle or has the hands full.
+        const int32_t held = o_melee(pad, flag);
+        ped = ped::local();
+        if (!ped || first_pad_off()) return held;
+        k.aim = o_target(pad) & 1;
+        k.jump = action_held(kActionJump);
+        k.fire_held = held != fists::kNothing;
+        k.fire = k.fire_held && !g_blow_held;
+        k.enter = action_held(kActionEnterExit) && !(g_local.keys & kKeyEnterExit) && !gets_in(ped);
+    }
+    const int weapon = ped::weapon(ped);
+    return fists::blow(k, weapon, (weapon_info<uint32_t>(weapon, off::kWeaponInfoFlags) & off::kWeaponIsHeavy) != 0);
 }
 
 uint8_t __fastcall hk_block(uintptr_t pad) {
     if (!g_active) return o_block(pad);
-    return (g_active->walk.keys & kKeyAim) && (g_active->walk.keys & kKeyJump) ? 1 : 0;
+    return fists::blocks(fist_keys(g_active->walk)) ? 1 : 0;
+}
+
+// San Andreas does not look for a vehicle when one who aims presses the enter/exit key (0x5702B6): it is a move there.
+uint8_t __fastcall hk_enter_down(uintptr_t pad, uint8_t on_foot, uintptr_t vehicle, uint8_t arg, const void* place) {
+    const uintptr_t me = g_active ? 0 : ped::local();
+    if (me && !ped::in_vehicle(me) && (o_target(pad) & 1)) return 0;
+    return o_enter_down(pad, on_foot, vehicle, arg, place);
 }
 
 uint8_t __fastcall hk_jump_down(uintptr_t pad) {
@@ -1152,6 +1203,7 @@ bool install() {
     ok &= hook("CPad::GetTarget", off::kFnPadTarget, off::kSigPadTarget, &hk_target, o_target);
     ok &= hook("CPad::GetMeleeAttack", off::kFnPadMelee, off::kSigPadMelee, &hk_melee, o_melee);
     ok &= hook("CPad::GetBlock", off::kFnPadBlock, off::kSigPadBlock, &hk_block, o_block);
+    hook("CPad::ExitVehicleJustDown", off::kFnPadEnterDown, off::kSigPadEnterDown, &hk_enter_down, o_enter_down);
     ok &= hook("CPad::JumpJustDown", off::kFnPadJumpDown, off::kSigPadJumpDown, &hk_jump_down, o_jump_down);
     ok &= hook("CPad::DuckJustDown", off::kFnPadDuckDown, off::kSigPadDuckDown, &hk_duck_down, o_duck_down);
     ok &= hook("PlayerControlDucked", off::kFnControlDucked, off::kSigControlDucked, &hk_control_ducked,

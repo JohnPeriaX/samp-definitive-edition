@@ -17,6 +17,7 @@ constexpr double kEverySeconds = 10;
 
 // In microseconds, summed and the worst, since the last report.
 std::atomic<long long> g_sum[kParts], g_worst[kParts], g_count[kParts];
+std::atomic<int> g_ahead;
 
 long long ticks() {
     LARGE_INTEGER t;
@@ -47,6 +48,8 @@ void add(Part part, double ms) {
 Scope::Scope(Part part) : part_(part), start_(ticks()) {}
 Scope::~Scope() { add(part_, static_cast<double>(ticks() - start_) / per_ms()); }
 
+void went_ahead() { ++g_ahead; }
+
 void frame() {
     static long long last = 0, since = 0;
     const long long now = ticks();
@@ -67,8 +70,8 @@ void frame() {
         text += buf;
     }
     if (!frames) return;
-    SLOG("perf: %.0f fps (frame %.1f ms, worst %.1f); ms per frame, mean/worst:%s", frames * 1000000.0 / frame_sum,
-         frame_sum / 1000.0 / frames, frame_worst / 1000.0, text.c_str());
+    SLOG("perf: %.0f fps (frame %.1f ms, worst %.1f), %d begun without a wait; ms per frame, mean/worst:%s",
+         frames * 1000000.0 / frame_sum, frame_sum / 1000.0 / frames, frame_worst / 1000.0, g_ahead.exchange(0), text.c_str());
 }
 
 }  // namespace sampde::perf

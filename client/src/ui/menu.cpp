@@ -72,6 +72,7 @@ constexpr CommandRow kCommands[] = {
     {"/fontsize", Id::command_fontsize, Key::FontStep},
     {"/pagesize", Id::command_pagesize, Key::ChatLines},
     {"/fpslimit", Id::command_fpslimit, Key::FpsLimit},
+    {"/fpsboost", Id::command_fpsboost, Key::FpsBoost},
     {"/nametagstatus", Id::command_nametagstatus, Key::PausedSign},
     {"/headmove", Id::command_headmove, Key::HeadMove},
     {"/dl", Id::command_dl, Key::VehicleLabels},
@@ -99,6 +100,7 @@ constexpr SettingRow kSettings[] = {
     {Id::setting_name_tags, Key::NameTags},
     {Id::setting_paused_sign, Key::PausedSign},
     {Id::setting_fps_limit, Key::FpsLimit},
+    {Id::setting_fps_boost, Key::FpsBoost},
     {Id::setting_reset, Key::Count},
 };
 
@@ -106,7 +108,7 @@ constexpr int kChatSteps[] = {100, 60, 30, 0};
 
 bool is_switch(Key key) {
     return key == Key::Timestamp || key == Key::NameTags || key == Key::PausedSign || key == Key::VehicleLabels ||
-           key == Key::HeadMove || key == Key::CameraTarget;
+           key == Key::HeadMove || key == Key::CameraTarget || key == Key::FpsBoost;
 }
 
 std::vector<int> choices(Key key) {

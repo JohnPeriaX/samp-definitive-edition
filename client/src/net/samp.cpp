@@ -13,6 +13,7 @@
 #include <string>
 
 #include "debuglog.h"
+#include "keynames.h"
 #include "lang.h"
 #include "net/aimrate.h"
 #include "net/bitstream.h"
@@ -968,7 +969,7 @@ void Session::run() {
                 NLOG("chat: %s", text.c_str());
                 GameEvent e = event(GameEvent::Kind::Chat);
                 e.colour = colour >> 8;
-                e.text = std::move(text);
+                e.text = keynames::insert(text);
                 push(std::move(e));
             }
             break;

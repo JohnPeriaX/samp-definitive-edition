@@ -283,10 +283,11 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Keys and client commands</b> (4 of 6)</summary>
+<summary><b>Keys and client commands</b> (7 of 7)</summary>
 
 - [x] T and F6 (chat), Tab (score board), F5 (network), F7 (chat display), F8 (screenshot)
 - [x] `/q`, `/quit`, `/save`, `/rs`, `/fpslimit`, `/pagesize`, `/fontsize`, `/timestamp`
+- [x] `/fpsboost`: more frames per second without losing any of the picture
 - [x] `/dl`, `/mem`, `/interior`, `/nametagstatus`, `/rcon`
 - [x] F4 (class selection after the next death)
 - [x] F9 (kill list on and off)
@@ -321,6 +322,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | F5 | Network statistics |
 | F7 | Chat: dimmer or hidden |
 | F8 | Screenshot to `Documents\GTA San Andreas User Files\SAMP\screens` |
+| F9 | Kill list |
 | G | Get in as a passenger |
 | H as a passenger | Lean out of the window and shoot, H again to sit back |
 
@@ -332,11 +334,15 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | `/fontsize` | Chat text size |
 | `/timestamp` | Times in front of chat lines |
 | `/fpslimit` | Frame rate limit |
+| `/fpsboost` | More frames per second, the picture stays the same; on by default |
 | `/nametagstatus` | Name tag icons |
 | `/dl` | Vehicle info labels |
 | `/mem` | Memory in use |
 | `/interior` | Your interior id |
 | `/rcon` | Server remote console |
+| `/audiomsg` | Messages about the music of the server |
+| `/ctd` | What the camera looks at |
+| `/headmove` | Heads of players turn to where they look |
 
 ## FAQ
 

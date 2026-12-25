@@ -528,7 +528,8 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         if (!m.read(in)) return true;
         const msg::Explosion x = m;
         order("explosion", [x](uintptr_t, int32_t) {
-            native::Command(0x020C).f(x.pos.x).f(x.pos.y).f(x.pos.z).i(static_cast<int32_t>(x.type)).run();  // add_explosion
+            // add_explosion_variable_shake: samp.dll shakes the camera by the radius the server gives
+            native::Command(0x0948).f(x.pos.x).f(x.pos.y).f(x.pos.z).i(static_cast<int32_t>(x.type)).f(x.radius).run();
             return true;
         });
         return true;

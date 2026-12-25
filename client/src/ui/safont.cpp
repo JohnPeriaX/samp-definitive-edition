@@ -12,6 +12,7 @@
 #include <mutex>
 #include <optional>
 
+#include "keynames.h"
 #include "log.h"
 #include "ui/letterart.h"
 #include "ui/letters.h"
@@ -205,29 +206,6 @@ uint32_t lighter(uint32_t c) {
         out |= v << shift;
     }
     return out;
-}
-
-// What ~k~~NAME~ shows: the key of SA's default keyboard controls.
-const char* key_text(const std::string& action) {
-    static const std::map<std::string, const char*> keys = {
-        {"PED_FIREWEAPON", "LMB"},         {"PED_FIREWEAPON_ALT", "LCTRL"},  {"PED_LOCK_TARGET", "RMB"},
-        {"PED_JUMPING", "LSHIFT"},         {"PED_SPRINT", "SPACE"},          {"PED_DUCK", "C"},
-        {"SNEAK_ABOUT", "LALT"},           {"PED_ANSWER_PHONE", "TAB"},      {"PED_CYCLE_WEAPON_RIGHT", "E"},
-        {"PED_CYCLE_WEAPON_LEFT", "Q"},    {"PED_LOOKBEHIND", "MMB"},        {"VEHICLE_ENTER_EXIT", "F"},
-        {"GO_FORWARD", "W"},               {"GO_BACK", "S"},                 {"GO_LEFT", "A"},
-        {"GO_RIGHT", "D"},                 {"VEHICLE_ACCELERATE", "W"},      {"VEHICLE_BRAKE", "S"},
-        {"VEHICLE_STEERLEFT", "A"},        {"VEHICLE_STEERRIGHT", "D"},      {"VEHICLE_HANDBRAKE", "SPACE"},
-        {"VEHICLE_HORN", "H"},             {"VEHICLE_FIREWEAPON", "LMB"},    {"VEHICLE_FIREWEAPON_ALT", "LCTRL"},
-        {"VEHICLE_LOOKLEFT", "Q"},         {"VEHICLE_LOOKRIGHT", "E"},       {"VEHICLE_LOOKBEHIND", "MMB"},
-        {"VEHICLE_RADIO_STATION_UP", "4"}, {"VEHICLE_RADIO_STATION_DOWN", "3"}, {"VEHICLE_MOUSELOOK", "RMB"},
-        {"TOGGLE_SUBMISSIONS", "2"},       {"CONVERSATION_YES", "Y"},        {"CONVERSATION_NO", "N"},
-        {"GROUP_CONTROL_FWD", "G"},        {"GROUP_CONTROL_BWD", "H"},       {"CAMERA_CHANGE_VIEW_ALL_SITUATIONS", "V"},
-        {"PED_CENTER_CAMERA_BEHIND_PLAYER", "NUM5"}, {"SHOW_MOUSE_POINTER_TOGGLE", "F11"},
-        {"VEHICLE_TURRETLEFT", "NUM4"},    {"VEHICLE_TURRETRIGHT", "NUM6"},  {"VEHICLE_TURRETUP", "NUM8"},
-        {"VEHICLE_TURRETDOWN", "NUM2"},    {"VEHICLE_STEERUP", "UP"},        {"VEHICLE_STEERDOWN", "DOWN"},
-    };
-    auto it = keys.find(action);
-    return it != keys.end() ? it->second : nullptr;
 }
 
 // The signs on SA's two sheets of letters, and where each is in the 32 x 20 units of its letter, measured on the game's
@@ -448,7 +426,7 @@ std::string with_keys(const std::string& text) {
         if (close == std::string::npos) break;
         out.append(text, at, open - at);
         const std::string action = text.substr(open + 4, close - open - 4);
-        const char* key = key_text(action);
+        const char* key = keynames::of(action);
         out += key ? key : action.c_str();
         at = close + 1;
     }

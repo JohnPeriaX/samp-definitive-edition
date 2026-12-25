@@ -218,7 +218,10 @@ constexpr uintptr_t kTaskVehicle = 0x18;         // CVehicle* in all three
 // Weapons. The slot of a weapon and more is in its CWeaponInfo.
 constexpr uintptr_t kWeaponInfos = 0x5685100;
 constexpr uintptr_t kWeaponInfoSize = 0x70;
-constexpr uintptr_t kWeaponInfoSlot = 0x14;      // int32, -1: none; the first field, int32: how it fires
+constexpr uintptr_t kWeaponInfoFires = 0;        // int32: how, 0: not at all, one hits with it
+constexpr uintptr_t kWeaponInfoSlot = 0x14;      // int32, -1: none
+constexpr uintptr_t kWeaponInfoFlags = 0x18;
+constexpr uint32_t kWeaponIsHeavy = 0x200;
 constexpr int kLastWeapon = 46;
 constexpr uintptr_t kWeaponState = 0x4;          // int32 of a CWeapon: 0 ready, 1 fires, 2 reloads, 3 empty
 constexpr uintptr_t kWeaponClip = 0x8;           // int32: what it can still fire without reloading
@@ -882,6 +885,37 @@ constexpr CodePatch kColourMasks[] = {
     {0x13ddd81, "83 E0 7F 89 44 24 3C", {0x83, 0xE0, 0xFF}, 3},
 };
 
+// CAEAudioEnvironment::GetDistanceAttenuation(float metres, bool always): what a sound loses on the way, in dB. Without
+// `always` it is 0 here, Unreal does that for the sounds that have a place in the world. These have none: xor edx, edx ->
+// mov dl, 1.
+constexpr uintptr_t kFnFallOff = 0xffe890;
+constexpr char kSigFallOff[] = "48 83 EC 38 0F 29 74 24 20 0F 28 F0 84 D2 75 21 48 8B 0D";
+constexpr CodePatch kFallOffAsked[] = {
+    {0x100659b, "33 D2 F3 0F 10 4D 48", {0xB2, 0x01}, 2},              // an explosion, its distance / 12
+    {0x1030474, "33 D2 F3 0F 5C 35", {0xB2, 0x01}, 2},                 // a shot next to the camera
+    {0x10304a4, "33 D2 F3 0F 5C C8 0F 28 C3", {0xB2, 0x01}, 2},        // ... and a little further
+    {0xffdc78, "33 D2 F3 0F 10 44 24 20", {0xB2, 0x01}, 2},            // the ambience of a zone, its distance / 5
+    {0xffdcd7, "33 D2 F3 0F 10 44 24 20", {0xB2, 0x01}, 2},
+};
+
+// Two bodies that touch. The speed they have in common, (m1 v1 + m2 v2) / (m1 + m2), counts the second one's times the
+// length of the frame (and half of that for the model 521): mulss with it -> nop. The friction of two vehicles is divided
+// by the length too, before its limit.
+constexpr CodePatch kTouchSteps[] = {
+    // CPhysical::ApplyCollision(other, point, float* damage, float* its damage), 0x11642c0
+    {0x1164ad0, "F3 41 0F 59 F6 F3 0F 58 CD", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},     // two people
+    {0x116510d, "F3 41 0F 59 F6 0F 28 CB", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},        // one of them
+    {0x11654e9, "F3 41 0F 59 DE F3 0F 59 87", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},     // ... the other way round
+    {0x1165b1d, "F3 0F 59 65 C4 F3 0F 11 4D C8", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // none
+    // CPhysical::ApplySoftCollision(...), 0x1161480
+    {0x1161aea, "F3 41 0F 59 F4 41 0F 28 CA", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // two people
+    // CPhysical::ApplyFriction(other, float most, point), 0x1166960
+    {0x1166b81, "F3 41 0F 59 CC 45 0F 57 C0", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // two people
+    {0x1166f93, "F3 41 0F 59 D4 45 0F 57 E4", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // one of them
+    {0x1167398, "F3 41 0F 59 F4 45 0F 57 E4", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // ... the other way round
+    {0x116794a, "F3 41 0F 5E E4 F3 41 0F 59 D0", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // none: divss
+};
+
 // Draw::SetFOV: void(float degrees, bool cutscene). This game adds a little for a wide screen.
 constexpr uintptr_t kFnSetFov = 0x126fd30;
 constexpr char kSigSetFov[] = "F3 0F 10 0D 34 C0 4B 04 84 D2 75 2C 38 15 EE A6 4B 04 74 10";
@@ -1084,6 +1118,8 @@ constexpr uintptr_t kFnPadMelee = 0x1159950;        // int8 CPad::GetMeleeAttack
 constexpr char kSigPadMelee[] = "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24";
 constexpr uintptr_t kFnPadBlock = 0x1159bf0;        // bool CPad::GetBlock(this)
 constexpr char kSigPadBlock[] = "40 53 48 83 EC 20 66 83 79 30 00 0F 85 B3";
+constexpr uintptr_t kFnPadEnterDown = 0x1159710;    // bool CPad::ExitVehicleJustDown(this, bool, CVehicle*, bool, vec3*)
+constexpr char kSigPadEnterDown[] = "48 89 5C 24 08 57 48 83 EC 40 66 83 79 30 00 45 0F B6 D1 0F 85";
 constexpr uintptr_t kFnPadJumpDown = 0x115a540;     // bool CPad::JumpJustDown(this)
 constexpr char kSigPadJumpDown[] = "48 83 EC 28 66 83 79 30 00 0F 85";
 constexpr uintptr_t kFnPadDuckDown = 0x115a1e0;     // bool CPad::DuckJustDown(this, CPed*)
@@ -1288,5 +1324,17 @@ constexpr char kSigAnimGroupsWeapons[] = "8D 47 FB 83 F8 02";  // lea eax, [rdi 
 constexpr char kAnimGroupsWeaponsJump[] = "\xEB\x5D\x90";   // jmp 0x1251cce (mov r9d, 0x36; jne; the model's group)
 
 constexpr uintptr_t kFnGetAnimationBlock = 0xff0fa0;  // CAnimManager::GetAnimationBlock(name), null = none
+
+// FRenderTargetPool::WaitForTransitionFence(this): the drawing thread waits until the RHI thread has come to the last change
+// of state, then the targets in the list are deleted. Asked at the start of every picture and by the pool's tick.
+constexpr uintptr_t kFnTargetsWait = 0x2aec8c0;
+constexpr char kSigTargetsWait[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 83 79 58 00 48 8B F1 74 1F 48 83 C1 58 E8 ?? ?? ?? ?? 48 8B 4E 58 48 C7 46 58 00 00 00 00";
+constexpr uintptr_t kTargetsWritableWait = 0x2aec5d1;  // its call in TransitionTargetsWritable
+constexpr char kSigTargetsWritableWait[] = "E8 ?? ?? ?? ?? 83 3D ?? ?? ?? ?? FF 75 20";
+constexpr uintptr_t kTargetsToDelete = 0x38;  // int32 in the pool: how many are in that list
+
+// LaunchWebURL(const FString& address, FString* error): starts the browser that Windows has for such addresses.
+constexpr uintptr_t kFnOpenPage = 0x1a93780;
+constexpr char kSigOpenPage[] = "4C 8B DC 49 89 53 10 49 89 4B 08 55 53 49 8D 6B A1 48 81 EC C8 00 00 00 49 89 7B E0 B8 00 02 00 00";
 
 }  // namespace sampde::off

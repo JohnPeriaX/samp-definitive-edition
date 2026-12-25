@@ -9,6 +9,7 @@ enum class Part { Vehicles, Players, Objects, Actors, Worn, Buildings, Pickups, 
 
 void add(Part part, double ms);
 void frame();  // once a picture is shown: also writes the log when it is time
+void went_ahead();  // a picture was begun without the wait for the one before (see game/ahead)
 
 class Scope {
 public:
