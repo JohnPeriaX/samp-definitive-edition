@@ -50,6 +50,7 @@ bool may_fall(uintptr_t ped);  // false: one of these whose owner stands on some
 // put there in every frame, and nothing it meets on the way touches it.
 int carried(uintptr_t ped);
 void carry();  // the game has moved everything: to their places with them
+const uint16_t* running_keys();  // of the one whose vehicle the game's code runs for right now, null: for none of theirs
 
 // What the local player holds down in this frame, for our own sync. Empty while the game stands still.
 struct LocalInput {

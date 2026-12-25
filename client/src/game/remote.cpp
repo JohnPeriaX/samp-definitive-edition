@@ -1286,6 +1286,8 @@ bool install() {
 
 bool available() { return g_installed; }
 
+const uint16_t* running_keys() { return g_active ? &g_active->drive.keys : nullptr; }
+
 namespace {
 bool remove_ped_safely(Player* p);
 }

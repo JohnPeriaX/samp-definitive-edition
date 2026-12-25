@@ -14,6 +14,7 @@
 #include "game/car.h"
 #include "game/carpaint.h"
 #include "game/carparts.h"
+#include "game/carriage.h"
 #include "game/follow.h"
 #include "game/footing.h"
 #include "game/gangzones.h"
@@ -609,6 +610,7 @@ void follow_driver(int id, Vehicle& v, uintptr_t c, uint64_t now) {
         if (car::siren(c) != s.siren) car::set_siren(c, s.siren);
         if (car::kind(c) == car::Kind::Plane && car::gear_up(c) != s.gear_up)
             native::Command(0x08E6).i(v.handle).i(s.gear_up ? 1 : 0).run();  // set_plane_undercarriage_up
+        carriage::hear(c, s.special);
         const int trailer = s.trailer ? s.trailer : -1;
         const bool lost = trailer >= 0 && car::trailer(c) != find(trailer) && GetTickCount64() - v.hitched_at > kHitchAgainMs;
         if (trailer != v.trailer || lost) {

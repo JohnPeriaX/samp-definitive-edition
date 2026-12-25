@@ -1,0 +1,247 @@
+#include "game/carriage.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+
+#include "debuglog.h"
+#include "game/car.h"
+#include "game/memory.h"
+#include "game/offsets.h"
+#include "hooks.h"
+
+namespace sampde::carriage {
+namespace {
+
+using mem::at;
+using mem::field;
+
+constexpr uint32_t kAway = 500;      // ms of the game that our player was not at its wheel: another one may have been
+constexpr ULONGLONG kJustNow = 250;  // ms: longer ago is a game that stands still
+constexpr int kTowing = 10000;       // the hook goes no higher with something on it
+
+const uint16_t* (*g_theirs)() = nullptr;
+uint16_t (*g_ours)() = nullptr;
+
+using PartWayFn = int32_t(__fastcall*)(uintptr_t pad, uintptr_t car, float most);
+using MovePartsFn = uint8_t(__fastcall*)(uintptr_t car, float to);
+using PlaneInputsFn = void(__fastcall*)(uintptr_t car, uint8_t pad);
+PartWayFn o_part_way = nullptr;
+MovePartsFn o_move_parts = nullptr;
+PlaneInputsFn o_plane_inputs = nullptr;
+
+// The one our player drives.
+struct Own {
+    uintptr_t car = 0;
+    uint32_t time = 0;     // of the game, at the last frame
+    ULONGLONG real = 0;
+    int way = 0;           // its part went in that frame
+    uint16_t before = 0;   // where the nozzles were until then
+    bool stays = false;    // where the numpad or another driver has left it, until this game's key is pressed
+};
+Own g_own;
+
+// Of what moves: the rest of a step.
+struct Left {
+    uintptr_t car = 0;
+    float left = 0;
+};
+std::array<Left, 32> g_left;
+size_t g_next_left = 0;
+
+float& left_of(uintptr_t car) {
+    for (Left& l : g_left)
+        if (l.car == car) return l.left;
+    Left& l = g_left[g_next_left++ % g_left.size()];
+    l = {car};
+    return l.left;
+}
+
+constexpr int sign(int v) { return (v > 0) - (v < 0); }
+
+uint16_t& place(uintptr_t car) { return field<uint16_t>(car, off::kVehiclePart); }
+
+float ticks() { return at<float>(off::kTimeStep); }
+
+int driver_type(uintptr_t car) {  // 0 = our player, 1 = another one
+    const uintptr_t driver = field<uintptr_t>(car, off::kVehicleDriver);
+    return driver ? field<int32_t>(driver, off::kPedType) : -1;
+}
+
+int by_our_keys() {
+    return at<uint16_t>(off::kPads + off::kPadDisabled) == 0 ? sign(up_down(g_ours())) : 0;
+}
+
+// Our player is at its wheel in this frame. True: it was not until now.
+bool takes(uintptr_t car) {
+    const uint32_t now = at<uint32_t>(off::kTimeMs);
+    const bool anew = g_own.car != car || now - g_own.time > kAway;
+    if (anew) g_own = {car};
+    g_own.time = now;
+    g_own.real = GetTickCount64();
+    return anew;
+}
+
+// Which way it can still go.
+int within(uintptr_t car, const Part& p, int way) {
+    const int least = p.most == part(525).most && car::trailer(car) ? kTowing : 0;
+    return (way > 0 && place(car) >= p.most) || (way < 0 && place(car) <= least) ? 0 : way;
+}
+
+void moves(uintptr_t car, const Part& p, int way) {
+    float& left = left_of(car);
+    place(car) = static_cast<uint16_t>(moved(p, place(car), way, ticks(), left));
+}
+
+// Which way the ramp, the forks or the hook go in this frame.
+int g_way = 0;
+bool g_asked = false;
+
+int32_t __fastcall hk_part_way(uintptr_t pad, uintptr_t car, float most) {
+    const Part p = car ? part(car::model(car)) : Part{};
+    if (!p.down) return o_part_way(pad, car, most);
+    g_asked = true;
+    int way = 0;
+    const uint16_t* theirs = g_theirs();
+    if (theirs) {
+        way = within(car, p, p.down * sign(up_down(*theirs)));
+        // At its lowest a hook takes the vehicle behind it. Another player's takes the one that player's packets say.
+        if (way > 0 && p.most == part(525).most && place(car) + p.on * ticks() >= p.most) {
+            place(car) = static_cast<uint16_t>(p.most - 1);
+            way = 0;
+        }
+    } else if (driver_type(car) == 0) {
+        const bool anew = takes(car);
+        const int by_keys = p.down * by_our_keys();
+        const uintptr_t action = at<uintptr_t>(off::kPartAction);
+        // What the game's key wants is where it is now: else it went on by itself to where the last vehicle's is.
+        if (action && (anew || by_keys || g_own.stays)) field<float>(action, off::kPartActionWish) = place(car);
+        g_own.stays = by_keys != 0;
+        way = g_own.way = within(car, p, by_keys ? by_keys : sign(static_cast<int16_t>(o_part_way(pad, car, most))));
+    }
+    g_way = way;
+    return way * 128;
+}
+
+// The drum of a cement truck turns by the stick itself, up or not, and slowly back without it.
+uint8_t turn_drum(uintptr_t car) {
+    const uint16_t* theirs = g_theirs();
+    const int type = driver_type(car);
+    const int stick = theirs ? up_down(*theirs) : type == 0 ? up_down(g_ours()) : 0;
+    if (!stick || type < 0 || type > 1) return o_move_parts(car, -1.0f);
+    const uintptr_t pad = off::kPads + static_cast<uintptr_t>(type) * off::kPadSize;
+    uint16_t& disabled = at<uint16_t>(pad + off::kPadDisabled);
+    int16_t& up = at<int16_t>(pad + off::kPadRightStickUp);
+    const uint16_t disabled_before = disabled;
+    const int16_t up_before = up;
+    if (theirs) disabled = 0;
+    up = static_cast<int16_t>(-stick);
+    const uint8_t result = o_move_parts(car, -1.0f);
+    disabled = disabled_before;
+    up = up_before;
+    return result;
+}
+
+uint8_t __fastcall hk_move_parts(uintptr_t car, float to) {
+    const int model = car::model(car);
+    const Part p = part(model);
+    if (to >= 0.0f || (!p.down && model != kMixer)) return o_move_parts(car, to);
+    if (model == kMixer) return turn_drum(car);
+    const uint16_t before = place(car);
+    g_way = 0;
+    g_asked = false;
+    const uint8_t result = o_move_parts(car, to);
+    // Four vehicles at a time have a shape that moves along, and those with hydraulics take them as well. Of a fifth one
+    // the part is at least seen to move.
+    const int type = driver_type(car);
+    if (!g_asked && field<uint8_t>(car, off::kEntityStatus) >> 3 == 0 && (type == 0 || type == 1))
+        hk_part_way(off::kPads + static_cast<uintptr_t>(type) * off::kPadSize, car, static_cast<float>(p.most));
+    place(car) = before;
+    moves(car, p, g_way);
+    return result;
+}
+
+// A plane reads its driver's controls. All that this game does to the nozzles of a Hydra: to and fro by one key.
+void __fastcall hk_plane_inputs(uintptr_t car, uint8_t pad) {
+    if (car::model(car) != kHydra) return o_plane_inputs(car, pad);
+    constexpr Part p = part(kHydra);
+    const uint16_t before = place(car);
+    const uint16_t* theirs = g_theirs();
+    if (theirs || driver_type(car) != 0) {
+        o_plane_inputs(car, pad);
+        place(car) = before;
+        moves(car, p, theirs ? within(car, p, sign(up_down(*theirs))) : 0);
+        return;
+    }
+    if (takes(car)) g_own.stays = true;
+    int32_t& to = at<int32_t>(off::kNozzlesWay);
+    if (g_own.stays) to = before * 2 >= p.most ? 1 : -1;  // that key then sends them to the other end
+    const int32_t to_before = to;
+    o_plane_inputs(car, pad);
+    const int by_keys = by_our_keys();
+    if (by_keys) g_own.stays = true;
+    else if (to != to_before) g_own.stays = false;
+    place(car) = before;
+    g_own.before = before;
+    g_own.way = within(car, p, by_keys ? by_keys : g_own.stays ? 0 : sign(to));
+    moves(car, p, g_own.way);
+}
+
+bool on_two_wheels(uintptr_t car) { return car::kind(car) == car::Kind::Bike || car::kind(car) == car::Kind::Bmx; }
+
+}  // namespace
+
+int moved(const Part& p, int from, int way, float ticks, float& left) {
+    if (way == 0) {
+        left = 0;
+        return from;
+    }
+    const float go = (way > 0 ? p.on : p.back) * ticks + left;
+    const int steps = static_cast<int>(go);
+    left = go - static_cast<float>(steps);
+    return std::clamp(from + way * steps, 0, p.most);
+}
+
+bool lean_of(uint32_t special, float& lean) {
+    const float v = std::bit_cast<float>(special);
+    if (!(std::fabs(v) <= 1.0f)) return false;
+    lean = v;
+    return true;
+}
+
+void install(const uint16_t* (*theirs)(), uint16_t (*ours)()) {
+    g_theirs = theirs;
+    g_ours = ours;
+    const auto hook = [](const char* name, uintptr_t rva, const char* sig, auto detour, auto& original) {
+        return hooks::attach(name, &at<uint8_t>(rva), sig, reinterpret_cast<void*>(detour), reinterpret_cast<void**>(&original));
+    };
+    if (hook("which way a vehicle's part goes", off::kFnPartWay, off::kSigPartWay, &hk_part_way, o_part_way))
+        hook("CAutomobile::UpdateMovingCollision", off::kFnMoveParts, off::kSigMoveParts, &hk_move_parts, o_move_parts);
+    hook("CPlane::ProcessControlInputs", off::kFnPlaneInputs, off::kSigPlaneInputs, &hk_plane_inputs, o_plane_inputs);
+}
+
+uint32_t told(uintptr_t car) {
+    if (car::model(car) == kHydra) return pack(place(car), g_own.car == car ? g_own.before : place(car));
+    return on_two_wheels(car) ? std::bit_cast<uint32_t>(field<float>(car, off::kBikeLean)) : 0;
+}
+
+uint16_t keys(uintptr_t car) {
+    if (g_own.car != car || GetTickCount64() - g_own.real > kJustNow) return 0;
+    const int stick = g_own.way * part(car::model(car)).down;
+    return stick < 0 ? kUp : stick > 0 ? kDown : uint16_t{0};
+}
+
+void hear(uintptr_t car, uint32_t special) {
+    if (car::model(car) == kHydra) {
+        const auto angle = [&](int shift) { return static_cast<uint16_t>(std::min(special >> shift & 0xffff, 5000u)); };
+        place(car) = angle(0);
+        field<uint16_t>(car, off::kVehiclePartBefore) = angle(16);
+    } else if (on_two_wheels(car)) {
+        lean_of(special, field<float>(car, off::kBikeLeanWanted));
+    }
+}
+
+}  // namespace sampde::carriage

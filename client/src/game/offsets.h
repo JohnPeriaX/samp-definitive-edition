@@ -402,6 +402,23 @@ constexpr uintptr_t kCarWheelsDown = 0xcdc;      // uint8: how many wheels are o
 constexpr uintptr_t kBikeWheelsDown = 0xb98;
 constexpr uintptr_t kVtAboveRoad = 0x1e0;        // float(): the height of its middle over the road
 constexpr uintptr_t kPlaneGearUp = 0xd54;        // float, 1 = retracted
+// Of something on two wheels: how it leans to the side, and how it would like to by its speed and its handlebars.
+constexpr uintptr_t kBikeLean = 0x960, kBikeLeanWanted = 0x964;  // float
+// The part a driver moves with keys of its own: a ramp, forks, a bed, a hook, the nozzles of a Hydra. See carriage.h.
+constexpr uintptr_t kVehiclePart = 0xbd4;        // uint16: where it is, from 0 to 2500, 5000 or 20000
+constexpr uintptr_t kVehiclePartBefore = 0xbd6;  // uint16: and where it was in the frame before
+// int16(CPad*, CVehicle*, float most): 128 = it is to go on, -128 = back. The input action behind that key keeps where it
+// is to be, and pressed it turns 0 into `most` and anything else into 0; for every vehicle with a player at its wheel.
+constexpr uintptr_t kFnPartWay = 0x1157570;
+constexpr char kSigPartWay[] = "48 89 5C 24 08 57 48 83 EC 30 0F 29 74 24 20 0F 28 F2 48 8B FA 48 85 D2 0F 84 A7 00 00 00";
+constexpr uintptr_t kPartAction = 0x572b670;     // the action, and in it
+constexpr uintptr_t kPartActionWish = 0x148;     // float
+constexpr uintptr_t kFnMoveParts = 0x137b7a0;    // bool CAutomobile::UpdateMovingCollision(this, float to); to < 0: by the keys
+constexpr char kSigMoveParts[] = "48 8B C4 55 53 56 57 41 56 48 8D A8 48 FF FF FF 48 81 EC 90 01 00 00";
+constexpr uintptr_t kPadRightStickUp = 0x3e;     // int16 of a pad, up = 128
+constexpr uintptr_t kFnPlaneInputs = 0x13b6e90;  // void CPlane::ProcessControlInputs(this, uint8 pad)
+constexpr char kSigPlaneInputs[] = "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC A8 00 00 00";
+constexpr uintptr_t kNozzlesWay = 0x5033f30;     // int32: 1 = the nozzles of every Hydra turn down, -1 = back
 constexpr int kStatusPhysics = 3;                // kEntityStatus >> 3: drives by itself, like the traffic
 constexpr int kStatusAbandoned = 4;              // nobody's
 constexpr int kStatusWrecked = 5;

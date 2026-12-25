@@ -15,6 +15,7 @@
 #include "config.h"
 #include "game/arrival.h"
 #include "game/bridge.h"
+#include "game/carriage.h"
 #include "game/contact.h"
 #include "game/crowd.h"
 #include "game/driveby.h"
@@ -51,6 +52,7 @@
 #include "game/vehicles.h"
 #include "game/worldmap.h"
 #include "hooks.h"
+#include "input.h"
 #include "lang.h"
 #include "langfiles.h"
 #include "log.h"
@@ -469,6 +471,7 @@ void install(HMODULE exe, HMODULE self) {
     arrival::install();
     singleplayer::remove();
     remote::install();
+    carriage::install(&remote::running_keys, [] { return input::extra_keys(true); });
     pillion::install();
     driveby::install();
     acting::install();
