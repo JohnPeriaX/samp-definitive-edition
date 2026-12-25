@@ -21,6 +21,7 @@
 #include "net/netlog.h"
 #include "net/rak.h"
 #include "net/strcomp.h"
+#include "ui/text.h"
 
 namespace sampde::net {
 namespace {
@@ -29,14 +30,6 @@ using lang::Id;
 using lang::tr;
 
 constexpr uint8_t kServerTimeRpc = 60;  // open.mp SendGameTimeUpdate: int32 ms
-
-// The server's name comes in its code page.
-std::string from_server(const std::string& text) {
-    std::wstring wide(text.size(), L'\0');
-    const int n = MultiByteToWideChar(1251, 0, text.data(), static_cast<int>(text.size()), wide.data(), static_cast<int>(wide.size()));
-    wide.resize(static_cast<size_t>(std::max(n, 0)));
-    return lang::utf8(wide);
-}
 
 constexpr uint32_t kVersion037 = 4057;  // LegacyClientVersion_037
 constexpr const char* kVersionString = "0.3.7-R2";
@@ -940,7 +933,7 @@ void Session::run() {
             publish_players();
             NLOG("samp: joined '%s' as player %u", server_name.c_str(), my_id);
             my_id_ = my_id;
-            chat(kStatusColour, tr(Id::net_joined, {{"server", from_server(server_name.substr(0, 64))}}));
+            chat(kStatusColour, tr(Id::net_joined, {{"server", text::utf8_from_server(server_name.substr(0, 64))}}));
             GameEvent j = event(GameEvent::Kind::Joined);
             j.text = server_name;
             j.server = info;

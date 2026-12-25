@@ -13,7 +13,18 @@
 namespace sampde::text {
 namespace {
 
-constexpr UINT kServerCodePage = 1251;
+// Windows-874 and TIS-620 share the byte mapping for Thai letters.
+UINT server_code_page() {
+    static const UINT code_page = []() -> UINT {
+        if (GetACP() == 874) return 874;
+        // The system locale is still Thai when Windows uses UTF-8 as its ACP.
+        wchar_t code_page_name[8] = {};
+        if (GetLocaleInfoW(LOCALE_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE, code_page_name, 8) &&
+            wcscmp(code_page_name, L"874") == 0) return 874;
+        return 1251;
+    }();
+    return code_page;
+}
 
 bool is_hex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
 
@@ -96,11 +107,11 @@ std::string strip_codes(const std::string& text) {
     return out;
 }
 
-std::string utf8_from_server(const std::string& server_text) { return narrow(widen(server_text, kServerCodePage), CP_UTF8); }
-std::string to_server(const std::string& utf8_text) { return narrow(widen(utf8_text, CP_UTF8), kServerCodePage); }
+std::string utf8_from_server(const std::string& server_text) { return narrow(widen(server_text, server_code_page()), CP_UTF8); }
+std::string to_server(const std::string& utf8_text) { return narrow(widen(utf8_text, CP_UTF8), server_code_page()); }
 std::string utf8(const std::wstring& text) { return narrow(text, CP_UTF8); }
 std::wstring widen_utf8(const char* utf8_text) { return widen(utf8_text ? utf8_text : "", CP_UTF8); }
-std::wstring widen_server(const std::string& server_text) { return widen(server_text, kServerCodePage); }
+std::wstring widen_server(const std::string& server_text) { return widen(server_text, server_code_page()); }
 
 float width(ImFont* font, float size, const Rich& text) {
     float w = 0;

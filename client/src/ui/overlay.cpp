@@ -99,6 +99,7 @@ FontFile g_pricedown = {"Common/Fonts/ru-PRICEDOWNGTAVINT.ufont", {}};
 FontFile g_beckett = {"Common/Fonts/RUS_Beckett-KanzleiCYRegular.ufont", {}};
 FontFile g_beckett_latin = {"Common/Fonts/Beckett.ufont", {}};  // the game's own Latin Beckett: no Cyrillic in it
 std::vector<uint8_t> g_segoe;  // from Windows
+std::vector<uint8_t> g_thai;   // from Windows
 struct AsianFont {
     std::string name;
     std::vector<uint8_t> data;
@@ -156,9 +157,10 @@ const std::vector<uint8_t>& asian_font(const std::string& tag) {
 float zoom(int font_step) { return 1.0f + 0.1f * static_cast<float>(font_step); }
 
 void load_fonts(UINT height, double now) {
-    // Latin and Cyrillic of code page 1251, its punctuation, arrows; and what the client's own texts are written with.
-    static const ImWchar servers[] = {0x0020, 0x00FF, 0x0401, 0x045F, 0x0490, 0x0491, 0x2010, 0x2044, 0x20AC,
+    // Include the characters used by legacy server text and the client translations.
+    static const ImWchar servers[] = {0x0020, 0x00FF, 0x0401, 0x045F, 0x0490, 0x0491, 0x0E00, 0x0E7F, 0x2010, 0x2044, 0x20AC,
                                       0x20AC, 0x2116, 0x2116, 0x2122, 0x2122, 0x2190, 0x2193, 0};
+    static const ImWchar thai[] = {0x0E01, 0x0E5B, 0};
     static ImVector<ImWchar> ranges;  // read when the atlas is built, on the next frame
     const int texts = lang::version();
     const std::u16string letters = lang::letters();
@@ -172,6 +174,9 @@ void load_fonts(UINT height, double now) {
     if (g_font_tries < 1000) read_fonts(now);
     if (g_arial.data.empty()) g_arial.data = read_system_font("arialbd.ttf");
     if (g_segoe.empty()) g_segoe = read_system_font("seguisb.ttf");
+
+    if (g_thai.empty()) g_thai = read_system_font("tahomabd.ttf");
+    if (g_thai.empty()) g_thai = read_system_font("LeelawUI.ttf");
 
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;
     atlas->Clear();
@@ -196,6 +201,10 @@ void load_fonts(UINT height, double now) {
             cfg.MergeMode = font != nullptr;
             ImFont* added = from(*one);
             if (!font) font = added;
+        }
+        if (font && ranges == all && !g_thai.empty()) {
+            cfg.MergeMode = true;
+            atlas->AddFontFromMemoryTTF(g_thai.data(), static_cast<int>(g_thai.size()), size, &cfg, thai);
         }
         return font ? font : atlas->AddFontDefault();
     };

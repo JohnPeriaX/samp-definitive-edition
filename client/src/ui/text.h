@@ -8,7 +8,7 @@ struct ImDrawList;
 struct ImFont;
 struct ImVec2;
 
-// Text from SA-MP servers: CP1251 strings with {RRGGBB} colour codes. The client's own texts are UTF-8 with the same codes.
+// Text from SA-MP servers: legacy-encoded strings with {RRGGBB} colour codes. The client's own texts are UTF-8 with the same codes.
 namespace sampde::text {
 
 enum class Coding { Server, Utf8 };
