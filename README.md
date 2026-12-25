@@ -195,7 +195,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Vehicles</b> (11 of 12)</summary>
+<summary><b>Vehicles</b> (12 of 13)</summary>
 
 - [x] Vehicles appear and disappear with streaming, with colours, paintjobs, tuning parts and sirens
 - [x] `SetVehicleParamsEx`: engine, lights, alarm, doors, bonnet, boot, objective
@@ -208,12 +208,13 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Getting in and out, vehicle death, damage reports (`OnVehicleDamageStatusUpdate`)
 - [x] `DisableRemoteVehicleCollisions`
 - [x] `SetVehicleNumberPlate`: in the letters of this game, any others in ones made to match
+- [x] Parts moved by their driver: Hydra nozzles, ramps, forks, beds, blades, tow hooks, hydraulics
 - [ ] Changes made in mod shops (`OnVehicleMod`, `OnVehiclePaintjob`, `OnVehicleRespray`)
 
 </details>
 
 <details>
-<summary><b>Objects and the world</b> (18 of 20)</summary>
+<summary><b>Objects and the world</b> (19 of 20)</summary>
 
 - [x] `CreateObject`, `CreatePlayerObject`, `DestroyObject`
 - [x] `MoveObject`, `StopObject`, `SetObjectPos`, `SetObjectRot`
@@ -326,6 +327,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | F9 | Kill list |
 | G | Get in as a passenger |
 | H as a passenger | Lean out of the window and shoot, H again to sit back |
+| Num 8, 2, 4, 6 in a vehicle | Move its ramp, forks, hook or nozzles, tilt it with hydraulics, as in SA |
 
 | Command | What it does |
 | --- | --- |

@@ -20,6 +20,7 @@ What changed in each release. The launcher installs new releases by itself; the 
 - **Number plates of the server** (`SetVehicleNumberPlate`), in the letters of this game.
 - **Doors, bonnet, boot, windows, locks, alarms and sirens** as the server sets them, strobe lights on both sides, and a torn-off bonnet stays off after a visit to an interior.
 - **Vehicles that touch drive on.** The game slowed or threw them by the length of a frame, so it was worse with more frames per second.
+- **What other drivers move is seen:** the nozzles of a Hydra, ramps, forks, beds, blades and tow hooks, hydraulics, and how far a bike leans. The number pad moves yours, as in San Andreas.
 - **A motorbike no longer slides away** while somebody gets on.
 
 **Screen and sound**
