@@ -29,6 +29,7 @@ What changed in each release. The launcher installs new releases by itself; the 
 - **Objects of the server, their textures and signs** appear much sooner.
 - **Shots and explosions far away are silent.** They were heard over the whole map. Explosions shake the camera as the server says.
 - **Names of keys** in the server's messages: `~k~~CONVERSATION_YES~` is the key you really have there.
+- **The editor of objects and accessories** (`EditObject`, `EditAttachedObject`, `SelectObject`): drag an axis to move, turn or scale, save with the tick, cancel with Esc. Hold the sprint key to look around.
 - **No hints of the story** in the corner any more.
 
 **The game**
@@ -37,7 +38,7 @@ What changed in each release. The launcher installs new releases by itself; the 
 - **Gravity of the server** (`SetGravity`).
 - **Steam sees that the game is closed.** It could say for ever that the game is running, once a page had been opened from the game's menu.
 
-**Not there yet:** the object editor, changes made in mod shops, stunt bonuses and the crime reports of the police radio.
+**Not there yet:** changes made in mod shops, stunt bonuses and the crime reports of the police radio.
 
 ## [1.1.0](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.1.0) - 2026-12-24
 

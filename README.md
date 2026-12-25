@@ -232,7 +232,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Building entrances, `DisableInteriorEnterExits`
 - [x] Gang zones: `GangZoneShowForPlayer`, `GangZoneFlashForPlayer` and the rest, on the radar and the map
 - [x] Menus: `CreateMenu`, `ShowMenuForPlayer`, `OnPlayerSelectedMenuRow`
-- [ ] `EditObject`, `EditPlayerObject`, `SelectObject`, `EditAttachedObject`
+- [x] `EditObject`, `EditPlayerObject`, `SelectObject`, `EditAttachedObject`, `CancelEdit`
 - [x] `SetObjectNoCameraCol`
 - [ ] Bribe and other pickups picked up from a vehicle
 
