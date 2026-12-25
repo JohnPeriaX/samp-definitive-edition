@@ -1016,7 +1016,8 @@ void apply(const net::GameEvent& e) {
             r->from = Remote::From::Foot;
             r->sync_time = GetTickCount64();
             r->sync_us = e.time_us;
-            riders::walks(r->rider, e.foot.left_right != 0 || e.foot.up_down != 0, e.time_us);
+            riders::walks(r->rider, e.foot.special_action, e.foot.left_right != 0 || e.foot.up_down != 0,
+                          std::hypot(e.foot.vx, e.foot.vy), e.time_us);
             hand_sync(*r);
         }
         break;

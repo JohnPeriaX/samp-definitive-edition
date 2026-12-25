@@ -39,7 +39,6 @@ namespace {
 constexpr ULONGLONG kWaitForVehicleMs = 10000;  // the server may put us into one that is still loading
 constexpr ULONGLONG kExitKeyMs = 60;            // the game lets only drivers out by itself
 constexpr ULONGLONG kDamageEveryMs = 500;
-constexpr int kParachute = 46;
 constexpr float kOverFeet = 1.0f, kOverHead = 1.0f;  // metres from a ped's middle to its feet, and to a little above it
 constexpr uint16_t kActionKey = 0x1, kKeyHorn = 0x2, kKeyEnterExit = 0x10;
 
@@ -196,7 +195,6 @@ void passenger_key(uintptr_t me, net::Session& server) {
     DLOG("localplayer: passenger's key: vehicle %d%s%s%s", id, c && car::locked(c) ? ", locked" : "",
          c && riders::free_passenger_seat(c) < 0 ? ", no seat free" : "", g_into ? ", getting in already" : "");
     if (id < 0) return;
-    if (ped::weapon(me) == kParachute) native::Command(0x01B9).i(ped::handle_of(me)).i(0).run();  // set_current_char_weapon
     riders::enter(me, c, riders::kNearestSeat);
     server.send_enter_vehicle(id, true);
 }

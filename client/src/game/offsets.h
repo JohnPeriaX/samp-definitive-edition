@@ -191,11 +191,13 @@ constexpr uintptr_t kPedIntelligence = 0x5e8;    // CPedIntelligence*
 constexpr uintptr_t kIntelligenceTasks = 0x8;    // CTaskManager inside it: first the tasks a ped can have at a time,
 constexpr int kPrimaryTasks = 5;                 //   the first of them that is there runs, the last is the default one
 constexpr int kScriptedTask = 3;                 //   and this one comes from script commands
+constexpr int kAttackTask = 5;                   // then those that go along with them: first a shot, a blow, a reload
 constexpr uintptr_t kVtDelete = 0x0;             // void CTask::~CTask(this, 1): its memory goes back to the pool
 constexpr uintptr_t kVtSubTask = 0x10;           // CTask* CTask::GetSubTask(this)
 constexpr uintptr_t kVtTaskType = 0x20;          // int CTask::GetTaskType(this)
 constexpr uintptr_t kVtMakeAbortable = 0x30;     // bool CTask::MakeAbortable(this, CPed*, int how, const CEvent*)
-constexpr int kAbortSoon = 1;                    //   how: with the end of its animation, 2 = without
+constexpr int kAbortSoon = 1;                    //   how: with the end of its animation,
+constexpr int kAbortNow = 2;                     //   or without
 
 // Tasks of a ped that have to do with vehicles
 constexpr uintptr_t kFnFindActiveTask = 0x1359de0;  // CTask* CTaskManager::FindActiveTaskByType(this, int type)
