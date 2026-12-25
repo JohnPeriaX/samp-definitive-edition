@@ -419,6 +419,24 @@ constexpr uintptr_t kPadRightStickUp = 0x3e;     // int16 of a pad, up = 128
 constexpr uintptr_t kFnPlaneInputs = 0x13b6e90;  // void CPlane::ProcessControlInputs(this, uint8 pad)
 constexpr char kSigPlaneInputs[] = "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC A8 00 00 00";
 constexpr uintptr_t kNozzlesWay = 0x5033f30;     // int32: 1 = the nozzles of every Hydra turn down, -1 = back
+// void CAutomobile::HydraulicControl(this), only of a car with hydraulics. Their state is in kVehiclePart: 0 = it rests,
+// to 60 = as high as others, from 500 on it stands high. A key of the player's own input device takes it there and back,
+// or without a device the action below: bool(this, int) at 0x28 of its table, asked if the float at 0x1d4 is not 0.
+constexpr uintptr_t kFnHydraulics = 0x137a5f0;
+constexpr char kSigHydraulics[] = "40 55 53 57 41 57 48 8D 6C 24 E8 48 81 EC 18 01 00 00 44 0F 29 8C 24 D0 00 00 00";
+constexpr int kHydraulicsHigh = 500;
+constexpr uintptr_t kHydraulicsAction = 0x572b668;  // IInputAction*
+constexpr uintptr_t kActionStrength = 0x1d4;        // float
+// int16(CPad*), -128 = left and up: the stick that tilts it. Every wheel's suspension goes out by what the stick says of it.
+constexpr uintptr_t kFnPadTiltLR = 0x1157390;
+constexpr char kSigPadTiltLR[] = "48 89 5C 24 08 57 48 83 EC 20 33 FF 48 8B D9 66 39 79 30 0F 85 BE 00 00 00";
+constexpr uintptr_t kFnPadTiltUD = 0x1157480;
+constexpr char kSigPadTiltUD[] = "48 89 5C 24 08 57 48 83 EC 20 33 FF 48 8B D9 66 39 79 30 0F 85 BC 00 00 00";
+// Of a car that drives by itself (kStatusPhysics) four numbers say it instead, 0 to 1. They are kept with the four shapes
+// that can change; int8 of a vehicle: which one it has, -1 = none.
+constexpr uintptr_t kVehicleShape = 0x6f7;
+constexpr uintptr_t kWheelsOut = 0x5320d78;         // float[4], front and rear left, front and rear right
+constexpr uintptr_t kWheelsOutSize = 0x28;
 constexpr int kStatusPhysics = 3;                // kEntityStatus >> 3: drives by itself, like the traffic
 constexpr int kStatusAbandoned = 4;              // nobody's
 constexpr int kStatusWrecked = 5;

@@ -7,10 +7,13 @@
 // SA-MP's packets have the keys (numpad 8 and 2 with SA's own settings), and everybody's game moves the part by them; for
 // the nozzles they also have the angle, and in the same place how far a motorbike leans. This game has one key that sends
 // a part all the way there or back, and one wish for all the vehicles there are: with our ramp up, everybody's went up.
+// Hydraulics are the same matter: in SA the horn takes a car up and down, the number pad tilts it, and with the key of the
+// special missions it stands on all four for as long as that is held.
 namespace sampde::carriage {
 
 // SA-MP's bits, and what they do to the right stick of SA's pad (samp.dll 0.3.7-R1, 0xa9be0): -128 is up and left.
 constexpr uint16_t kUp = 0x800, kDown = 0x1000, kLeft = 0x2000, kRight = 0x4000;
+constexpr uint16_t kHorn = 0x2, kMission = 0x200;
 constexpr int up_down(uint16_t keys) { return (keys & kDown ? 128 : 0) - (keys & kUp ? 128 : 0); }
 constexpr int left_right(uint16_t keys) { return (keys & kRight ? 128 : 0) - (keys & kLeft ? 128 : 0); }
 
@@ -42,7 +45,7 @@ constexpr uint32_t pack(uint16_t angle, uint16_t before) { return angle | uint32
 bool lean_of(uint32_t special, float& lean);
 
 // theirs: the keys of the player whose vehicle the game's code runs for at that moment, null: not another player's.
-// ours: what our own player holds down.
+// ours: what our own player holds down of the number pad and of kMission.
 void install(const uint16_t* (*theirs)(), uint16_t (*ours)());
 uint32_t told(uintptr_t car);                // for our packet: its `special`,
 uint16_t keys(uintptr_t car);                // and the keys that move its part as this game's key does it here
