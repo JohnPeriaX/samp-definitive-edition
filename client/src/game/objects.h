@@ -27,6 +27,12 @@ struct Place {
 };
 bool place(int id, Place& out);  // also for an object whose model is missing; false: the server has no such object
 uintptr_t find(int id);          // CObject*, 0 = it is not in the world
+// For the editor: one that is in the world, how it lies there; its place and its turn as SetObjectPos and SetObjectRot have
+// them, and new ones.
+bool stands(int id, Place& out);
+bool turned(int id, ped::Vec3& at, ped::Vec3& degrees);
+void edit(int id, const ped::Vec3& at, const ped::Vec3& degrees);
+int model_of(int id);            // -1 = no such object
 int id_of(uintptr_t object);     // -1 = not one of the server's
 bool goes(int id);               // it moves, or hangs on something that does: who stands on it goes with it
 // Those the camera does not go through, within `reach` metres.

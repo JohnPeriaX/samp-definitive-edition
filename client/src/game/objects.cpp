@@ -541,6 +541,41 @@ bool place(int id, Place& out) {
     return true;
 }
 
+bool stands(int id, Place& out) {
+    const uintptr_t object = find(id), matrix = object ? mem::field<uintptr_t>(object, off::kEntityMatrix) : 0;
+    if (!matrix) return false;
+    out.basis = {mem::field<Vec3>(matrix, 0), mem::field<Vec3>(matrix, 0x10), mem::field<Vec3>(matrix, 0x20)};
+    out.position = mem::field<Vec3>(matrix, 0x30);
+    return true;
+}
+
+bool turned(int id, Vec3& at, Vec3& degrees) {
+    const auto it = g_objects.find(id);
+    if (it == g_objects.end()) return false;
+    at = it->second.pos;
+    degrees = it->second.rot;
+    return true;
+}
+
+void edit(int id, const Vec3& at, const Vec3& degrees) {
+    const auto it = g_objects.find(id);
+    if (it == g_objects.end()) return;
+    Object& o = it->second;
+    o.pos = at;
+    o.rot = degrees;
+    o.moving = o.placed = false;
+    // Also in the world at once: the handles go with it.
+    if (const uintptr_t object = o.handle >= 0 && !o.attached ? object_of(o.handle) : 0) {
+        put(o, object);
+        o.placed = true;
+    }
+}
+
+int model_of(int id) {
+    const auto it = g_objects.find(id);
+    return it == g_objects.end() ? -1 : it->second.model;
+}
+
 void hurry(bool on) { g_hurry = on; }
 
 int made() {

@@ -30,6 +30,7 @@
 #include "ui/classselect.h"
 #include "ui/curtain.h"
 #include "ui/dialog.h"
+#include "ui/editor.h"
 #include "ui/kills.h"
 #include "ui/palette.h"
 #include "ui/labels.h"
@@ -381,6 +382,7 @@ bool render(IDXGISwapChain* chain) {
     if (g_hud_visible) {
         labels::draw(f);
         curtain::draw(f);
+        editor::draw(f);
         textdraws::draw(f);
         servermenu::draw(f);
         kills::draw(f);

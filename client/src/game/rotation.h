@@ -60,6 +60,14 @@ inline float angle(const Quat& a, const Quat& b) {
     return 2 * std::acos(std::min(d, 1.0f));
 }
 
+// The axes of something of Unreal's in this world, which has y the other way round.
+inline void unreal_axes(const Quat& q, Vec3 (&out)[3]) {
+    const Basis b = to_basis(q);
+    out[0] = {b.right.x, -b.right.y, b.right.z};
+    out[1] = {-b.forward.x, b.forward.y, -b.forward.z};
+    out[2] = {b.up.x, -b.up.y, b.up.z};
+}
+
 // From a (t = 0) the short way to b (t = 1).
 inline Quat slerp(const Quat& a, Quat b, float t) {
     float d = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z;

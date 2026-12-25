@@ -177,6 +177,7 @@ add_library(samp_client SHARED
   client/src/game/gangzones.cpp
   client/src/game/gravity.cpp
   client/src/game/aboard.cpp
+  client/src/game/edit.cpp
   client/src/game/surfing.cpp
   client/src/game/route.cpp
   client/src/game/mapmark.cpp
@@ -201,6 +202,7 @@ add_library(samp_client SHARED
   client/src/ui/servermenu.cpp
   client/src/ui/kills.cpp
   client/src/ui/dialog.cpp
+  client/src/ui/editor.cpp
   client/src/ui/keyboard.cpp
   client/src/ui/labels.cpp
   client/src/ui/txd.cpp

@@ -30,6 +30,7 @@
 #include "game/commands.h"
 #include "game/crowd.h"
 #include "game/damage.h"
+#include "game/edit.h"
 #include "game/localplayer.h"
 #include "game/entrances.h"
 #include "game/firstperson.h"
@@ -663,12 +664,24 @@ int32_t handle_of_player(int player) {
     return r && r->native && remote::alive(r->native) ? ped::handle_of(remote::ped(r->native)) : -1;
 }
 
+void update_editor(bool in_world) {
+    static std::vector<edit::Answer> answers;
+    edit::update(in_world, answers);
+    if (!g_session) return;
+    const auto vec = [](const ped::Vec3& v) { return net::msg::Vec{v.x, v.y, v.z}; };
+    for (const edit::Answer& a : answers) {
+        if (a.kind == edit::Answer::Kind::Worn) g_session->send_edited(a.response, a.id, a.worn);
+        else if (a.kind == edit::Answer::Kind::Chosen) g_session->send_chosen(a.id, a.model, vec(a.position));
+        else g_session->send_edited(a.response, a.player_object, a.id, vec(a.position), vec(a.degrees));
+    }
+}
+
 // The RPCs of net/messages.h.
 void apply_world(uint8_t id, const net::BitStream& data) {
     if (tags::on_rpc(id, data) || vehicles::on_rpc(id, data) || localplayer::on_rpc(id, data) ||
         orders::on_rpc(id, data) || camera::on_rpc(id, data) || objects::on_rpc(id, data) || pickups::on_rpc(id, data) ||
         actors::on_rpc(id, data) || worn::on_rpc(id, data) || cameratarget::on_rpc(id, data) || music::on_rpc(id, data) ||
-        radar::on_rpc(id, data) || gangzones::on_rpc(id, data) || buildings::on_rpc(id, data))
+        radar::on_rpc(id, data) || gangzones::on_rpc(id, data) || buildings::on_rpc(id, data) || edit::on_rpc(id, data))
         return;
     net::BitStream in = data;
     namespace msg = net::msg;
@@ -781,7 +794,9 @@ void apply_world(uint8_t id, const net::BitStream& data) {
     }
     if (id == msg::TextDrawSelect::kId) {
         msg::TextDrawSelect m;
-        if (m.read(in)) textdraws::select(m.on, _byteswap_ulong(m.hover_colour));
+        if (!m.read(in)) return;
+        edit::leave();
+        textdraws::select(m.on, _byteswap_ulong(m.hover_colour));
         return;
     }
     if (id == msg::WorldTime::kId) {
@@ -1069,6 +1084,7 @@ void apply(const net::GameEvent& e) {
         classselect::end();
         dialog::hide();
         textdraws::clear();
+        edit::reset();
         for (auto& [id, r] : g_remotes) {
             r.streamed = false;
             riders::gone(r.rider);
@@ -1339,6 +1355,7 @@ void script_tick() {
     }
     {
         perf::Scope t(Part::Objects);
+        update_editor(in_world);
         objects::update(in_world);
         materials::slide(world::time_ms() / 1000.0);
     }

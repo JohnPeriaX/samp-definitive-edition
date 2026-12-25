@@ -1105,6 +1105,27 @@ void take_off(Worn& worn) {
     if (!guarded(&job, &take_off_worn)) SLOG("materials: a worn mesh did not come off");
 }
 
+bool put(Worn& worn, const rot::Worn& place) {
+    if (g_broken || !ue::ready() || !ue::there(worn.mesh)) return false;
+    // K2_SetRelativeTransform(const FTransform& NewTransform, bool bSweep, FHitResult& SweepHitResult, bool bTeleport)
+    struct alignas(16) {
+        Transform to;
+        uint8_t rest[208 - sizeof(Transform)] = {};
+    } p;
+    p.to.rotation[0] = place.rotation.x, p.to.rotation[1] = place.rotation.y;
+    p.to.rotation[2] = place.rotation.z, p.to.rotation[3] = place.rotation.w;
+    for (int i = 0; i < 3; ++i) p.to.translation[i] = place.location[i], p.to.scale[i] = place.scale[i];
+    return ue::call(worn.mesh.object, "K2_SetRelativeTransform", &p, sizeof(p));
+}
+
+bool where(const Worn& worn, rot::Quat& turn, float (&centimetres)[3]) {
+    if (g_broken || !ue::ready() || !ue::there(worn.mesh)) return false;
+    const auto* world = reinterpret_cast<const Transform*>(worn.mesh.object + off::kUeComponentToWorld);
+    turn = {world->rotation[3], world->rotation[0], world->rotation[1], world->rotation[2]};
+    std::copy(world->translation, world->translation + 3, centimetres);
+    return true;
+}
+
 void slide(double seconds) {
     static bool failed = false;
     if (failed || g_sliding.empty() || slides_go_well(seconds)) return;

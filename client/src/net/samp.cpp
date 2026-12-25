@@ -731,6 +731,45 @@ void Session::send_textdraw_click(int textdraw) {
     queue_rpc(rpc::kTextDrawClick, std::move(bs));
 }
 
+namespace {
+void write(BitStream& bs, const msg::Vec& v) {
+    for (const float f : {v.x, v.y, v.z}) bs.write_float(f);
+}
+}  // namespace
+
+void Session::send_edited(int answer, bool player_object, int object, const msg::Vec& at, const msg::Vec& degrees) {
+    BitStream bs;
+    bs.write_bit(player_object);
+    bs.write_u16(static_cast<uint16_t>(object));
+    bs.write_u32(static_cast<uint32_t>(answer));
+    write(bs, at);
+    write(bs, degrees);
+    queue_rpc(msg::EditObject::kId, std::move(bs));
+}
+
+void Session::send_edited(int answer, int slot, const msg::AttachedObject& w) {
+    BitStream bs;
+    bs.write_u32(static_cast<uint32_t>(answer));
+    bs.write_u32(static_cast<uint32_t>(slot));
+    bs.write_u32(w.model);
+    bs.write_u32(w.bone);
+    write(bs, w.offset);
+    write(bs, w.rot);
+    write(bs, w.scale);
+    bs.write_u32(w.colour1);
+    bs.write_u32(w.colour2);
+    queue_rpc(msg::EditWorn::kId, std::move(bs));
+}
+
+void Session::send_chosen(int object, int model, const msg::Vec& at) {
+    BitStream bs;
+    bs.write_u32(0);  // samp.dll always says so, also of an object only this player has
+    bs.write_u16(static_cast<uint16_t>(object));
+    bs.write_u32(static_cast<uint32_t>(model));
+    write(bs, at);
+    queue_rpc(msg::kObjectSelect, std::move(bs));
+}
+
 void Session::request_scores() { queue_rpc(rpc::kScores, BitStream()); }
 
 void Session::send_click_player(int player, int source) {

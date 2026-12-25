@@ -11,6 +11,11 @@
 
 namespace sampde::net {
 
+namespace msg {  // net/messages.h
+struct Vec;
+struct AttachedObject;
+}  // namespace msg
+
 struct SpawnInfo {
     uint8_t team = 255;
     uint32_t skin = 0;
@@ -321,6 +326,10 @@ public:
     void send_click_map(float x, float y, float z);  // the mark the player put on the map of the menu
     void send_menu_row(int row);  // chosen in the server's menu
     void send_menu_left();        // or the menu was left without
+    // What became of an object or of something worn in the editor: 0 = cancelled, 1 = saved, 2 = on the way.
+    void send_edited(int answer, bool player_object, int object, const msg::Vec& at, const msg::Vec& degrees);
+    void send_edited(int answer, int slot, const msg::AttachedObject& worn);
+    void send_chosen(int object, int model, const msg::Vec& at);  // clicked after SelectObject
     void send_camera_target(const CameraTarget& target);  // what the camera looks at, for a server that has asked
     void send_rcon(const std::string& command);       // CP1251
     NetSummary net_summary();

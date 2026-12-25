@@ -337,6 +337,15 @@ bool AttachedObject::read(BitStream& in) {
 
 bool TextDrawSelect::read(BitStream& in) { return in.read_bit(on) && in.read_u32(hover_colour); }
 
+bool EditWorn::read(BitStream& in) {
+    uint32_t v = 0;
+    if (!in.read_u32(v)) return false;
+    slot = static_cast<int32_t>(v);
+    return true;
+}
+
+bool EditObject::read(BitStream& in) { return in.read_bit(player_object) && in.read_u16(object); }
+
 bool Scores::read(BitStream& in) {
     rows.clear();
     while (in.unread_bits() >= 80) {
@@ -389,6 +398,7 @@ bool is_world_rpc(uint8_t id) {
     case MenuCreate::kId: case MenuShow::kId: case MenuHide::kId:
     case CameraOnObject::kId: case ObjectNoCamera::kId: case CameraTargeting::kId:
     case AudioStream::kId: case kAudioStreamStop:
+    case kObjectSelect: case kEditCancel: case EditWorn::kId: case EditObject::kId:
         return true;
     default:
         return false;

@@ -15,6 +15,12 @@ void set_window(HWND window);  // the window the picture is shown in
 // Game thread.
 void take(bool on);                   // every frame: whether our UI wants the mouse
 bool handle_message(const MSG& msg);  // true: the game must not see it
+// Something is dragged: the cursor stays where it is, unseen, so that the way has no end at the edge of the screen. way():
+// how far the mouse has gone since the last time, false = the window is not in front. In the end the cursor comes back at
+// that pixel of the window.
+void grab();
+bool way(float& dx, float& dy);
+void let_go(float x, float y);
 
 // Render thread, before ImGui::NewFrame: hands the mouse to ImGui, or takes it away.
 void before_frame(float width, float height);

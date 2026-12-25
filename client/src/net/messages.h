@@ -617,6 +617,19 @@ struct CameraTargeting {  // EnablePlayerCameraTarget: the server wants to know 
     bool on = false;
     bool read(BitStream& in);
 };
+constexpr uint8_t kObjectSelect = 27;  // SelectObject, nothing in it; the client answers with the same number
+constexpr uint8_t kEditCancel = 28;    // CancelEdit
+struct EditWorn {  // EditAttachedObject, and with what became of it the client's answer
+    static constexpr uint8_t kId = 116;
+    int32_t slot = 0;
+    bool read(BitStream& in);
+};
+struct EditObject {  // EditObject, EditPlayerObject, the same
+    static constexpr uint8_t kId = 117;
+    bool player_object = false;
+    uint16_t object = 0;
+    bool read(BitStream& in);
+};
 struct TextDrawSelect {  // SelectTextDraw / CancelSelectTextDraw
     static constexpr uint8_t kId = 83;
     bool on = false;
