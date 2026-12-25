@@ -178,6 +178,7 @@ add_library(samp_client SHARED
   client/src/game/gravity.cpp
   client/src/game/aboard.cpp
   client/src/game/edit.cpp
+  client/src/game/airborne.cpp
   client/src/game/surfing.cpp
   client/src/game/carriage.cpp
   client/src/game/route.cpp

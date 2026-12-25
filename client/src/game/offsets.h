@@ -199,6 +199,24 @@ constexpr uintptr_t kVtMakeAbortable = 0x30;     // bool CTask::MakeAbortable(th
 constexpr int kAbortSoon = 1;                    //   how: with the end of its animation,
 constexpr int kAbortNow = 2;                     //   or without
 
+// Jumping and falling. A CTaskComplexJump gets ready, then it makes a CTaskComplexInAirAndLand, as an event does with who
+// walks over an edge.
+constexpr uintptr_t kFnNewTask = 0x12d2e20;      // void* CTask::operator new(size): out of a pool, zeroed; 0: it is full
+constexpr char kSigNewTask[] = "48 89 5C 24 08 57 48 83 EC 20 4C 8B 05 ?? ?? ?? ?? 32 D2 48 8B F9 33 DB 45 8B 58 10 41 8B 40 14";
+constexpr uintptr_t kFnSetTask = 0x104ab70;      // void CPedIntelligence::...(this, CTask*): what the ped does, kScriptedTask
+constexpr char kSigSetTask[] = "48 89 5C 24 10 57 48 83 EC 20 48 8D 79 08 48 8B DA 48 85 D2 75 0D 48 8B 4F 18 48 85 C9 0F 85";
+constexpr size_t kSmallTaskSize = 0x20;
+constexpr uintptr_t kVtableJump = 0x43229d8;     // CTaskComplexJump, all its fields 0 (made at 0x1363788)
+constexpr uintptr_t kJumpMade = 0x1363788;
+constexpr char kSigJumpMade[] = "B9 20 00 00 00 E8 ?? ?? ?? ?? 48 85 C0 74 15 4C 89 68 08 4C 89 68 10 48 89 28 44 89 68 18 44 88 68 1C";
+constexpr uintptr_t kVtableInAirAndLand = 0x4322568;
+constexpr uintptr_t kFlightMade = 0x1353cca;
+constexpr char kSigFlightMade[] = "B9 20 00 00 00 E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 1D 48 89 58 08 48 8D 0D ?? ?? ?? ?? 48 89 58 10 48 89 08 66 C7 40 18 01 00";
+constexpr uintptr_t kInAirByJump = 0x18;         //   uint8: it looks like a jump, not like a fall
+constexpr int kTaskComplexJump = 211, kTaskSimpleJump = 210;
+constexpr int kTaskComplexInAirAndLand = 240, kTaskSimpleInAir = 241, kTaskSimpleLand = 242, kTaskSimpleClimb = 254;
+constexpr int kTaskSwim = 1304;
+
 // Tasks of a ped that have to do with vehicles
 constexpr uintptr_t kFnFindActiveTask = 0x1359de0;  // CTask* CTaskManager::FindActiveTaskByType(this, int type)
 constexpr int kTaskEnterAsPassenger = 700;

@@ -30,9 +30,11 @@ struct Track {
     int late = 0;       // packets in a row that came later than that; below 0: earlier
     bool any = false;
 };
-// now in ticks; moves: from this speed on the way tells how long the player took for it.
+// now in ticks; moves: from this speed on the way tells how long the player took for it. took: it is known; kAsLong: only
+// that the way does not tell it.
 constexpr float kDrives = 0.1f, kWalks = 0.06f;
-void add(Track& track, const Motion& motion, double now, float moves = kDrives);
+constexpr float kAsLong = -1;
+void add(Track& track, const Motion& motion, double now, float moves = kDrives, float took = 0);
 
 // The frame it is moved in.
 struct Frame {
@@ -82,8 +84,8 @@ struct Turner {
 
 Correction correct(const Motion& now, const Track& track, const Frame& frame, const Body& body, Turner& turner);
 
-// Where a player on foot is by now, and how fast. stops: it has let go of the keys. falling: it has no ground under its
-// feet.
+// Where a player on foot is by now, and how fast. stops: it has let go of the keys. falling: it is in the air, where
+// nobody stops or waits.
 struct Walk {
     ped::Vec3 position, speed;
     bool stale = false;  // nothing has been heard for long: it stands there
@@ -91,6 +93,7 @@ struct Walk {
 Walk walk(const Track& track, double time, bool stops, bool falling);
 
 void set_gravity(float per_tick);  // the server has changed how fast things fall
+float gravity();
 
 // Where it looks in this frame, radians; now: in the last one. aims: only where the last packet says.
 float face(float now, const Track& track, double time, float ticks, bool aims);

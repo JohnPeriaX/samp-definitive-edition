@@ -36,7 +36,8 @@ constexpr float kPullUp = 0.12f;       // as kPull, for the height of what is in
 float g_gravity = 0.008f;              // per tick and tick
 
 constexpr double kSilent = 150;        // ticks without a packet: a player on foot stands still
-constexpr float kFootLead = 12.5f;     // ticks its last packet carries it on
+constexpr float kFootLead = 12.5f;     // ticks its last packet carries it on,
+constexpr float kFallLead = 40.0f;     // and through the air: down from ten metres
 constexpr float kStops = 9.0f;         // ticks in which most of its speed is gone once it lets go of the keys
 constexpr float kFaceOn = 5.0f, kFaceShare = 0.7f;  // ticks it goes on turning, and how much of that is believed
 constexpr float kFace = 0.35f;         // as kTurn
@@ -87,7 +88,7 @@ void settle(Vec3& off, Vec3& speed, float w, float ticks) {
 
 }  // namespace
 
-void add(Track& t, const Motion& m, double now, float moves) {
+void add(Track& t, const Motion& m, double now, float moves, float known) {
     if (!t.any) {
         t = {};
         t.any = true;
@@ -104,7 +105,9 @@ void add(Track& t, const Motion& m, double now, float moves) {
     const Vec3 way = {m.position.x - t.last.position.x, m.position.y - t.last.position.y, m.position.z - t.last.position.z};
     const Vec3 mean = {(m.speed.x + t.last.speed.x) / 2, (m.speed.y + t.last.speed.y) / 2, (m.speed.z + t.last.speed.z) / 2};
     const float squared = mean.x * mean.x + mean.y * mean.y + mean.z * mean.z;
-    if (squared > moves * moves) {
+    if (known) {
+        if (known > 0 && std::fabs(known - passed) < kMostLate) took = known;
+    } else if (squared > moves * moves) {
         const float by_way = (way.x * mean.x + way.y * mean.y + way.z * mean.z) / squared;
         if (by_way > 0 && std::fabs(by_way - passed) < kMostLate) took = by_way;
     }
@@ -232,6 +235,8 @@ bool falls(const Track& t) {
 
 void set_gravity(float per_tick) { g_gravity = per_tick; }
 
+float gravity() { return g_gravity; }
+
 Correction correct(const Motion& now, const Track& track, const Frame& frame, const Body& body, Turner& turner) {
     Correction c;
     const Motion& to = track.last;
@@ -286,8 +291,13 @@ Walk walk(const Track& t, double time, bool stops, bool falling) {
     w.stale = time - t.came > kSilent;
     if (w.stale) return w;
     const float since = static_cast<float>(std::clamp(time - t.due, -static_cast<double>(kMaxLead), kSilent));
-    const float lead = std::min(since, kFootLead);
+    const float lead = std::min(since, falling ? kFallLead : kFootLead);
     w.position = ahead(m, lead);
+    if (falling) {
+        w.position.z -= 0.5f * g_gravity * lead * lead;
+        if (since <= kFallLead) w.speed = {m.speed.x, m.speed.y, m.speed.z - g_gravity * lead};
+        return w;
+    }
     if (stops && since > 0) {
         const float left = std::exp(-since / kStops), way = kStops * (1 - left);
         w.position.x = m.position.x + m.speed.x * way;
@@ -295,10 +305,6 @@ Walk walk(const Track& t, double time, bool stops, bool falling) {
         w.speed = {m.speed.x * left, m.speed.y * left, since > kFootLead ? 0.0f : m.speed.z};
     } else if (since <= kFootLead) {  // else it is late: it waits at the last guess
         w.speed = m.speed;
-    }
-    if (falling && lead > 0 && since <= kFootLead && std::fabs(m.speed.z) > 0.01f) {
-        w.position.z -= 0.5f * g_gravity * lead * lead;
-        w.speed.z -= g_gravity * lead;
     }
     return w;
 }

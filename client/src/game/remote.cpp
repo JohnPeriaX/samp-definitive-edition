@@ -15,11 +15,13 @@
 #include <vector>
 
 #include "game/aboard.h"
+#include "game/airborne.h"
 #include "game/car.h"
 #include "game/crowd.h"
 #include "game/enginesound.h"
 #include "game/fists.h"
 #include "game/follow.h"
+#include "game/footing.h"
 #include "game/heads.h"
 #include "game/legs.h"
 #include "game/rotor.h"
@@ -52,6 +54,7 @@ constexpr uint16_t kKeyJump = 0x20;
 constexpr uint16_t kKeyAim = 0x80;
 constexpr uint16_t kKeyWalk = 0x400;
 constexpr uint8_t kActionDuck = 1;  // SPECIAL_ACTION_DUCK
+constexpr uint8_t kActionJetpack = 2;
 // The same in a vehicle.
 constexpr uint16_t kCarAction = 0x1;  // of a bicycle: it hops
 constexpr uint16_t kCarHorn = 0x2;
@@ -85,6 +88,7 @@ struct Player {
     uint64_t received_us = 0;
     follow::Track track;      // its way on foot
     bool stops = false;       // it has let go of the keys that move it
+    airborne::Flight flight;  // its jumps and falls
     aboard::Stand stand;      // on something that moves,
     bool says = false;        // its packets tell when it does,
     int carried = 0;          // and with that it goes in this frame, see carried()
@@ -120,8 +124,9 @@ constexpr float kPull = 0.1f;             // part of the position error the spee
 constexpr float kSlower = 0.9f;           // so much of its speed is left at most from packet to packet while it stops
 constexpr float kSnapXY = 2.0f;           // beyond this it is put there instead
 constexpr float kSnapZ = 1.0f;
+constexpr float kSnapZFalls = 4.0f;       // who falls is soon so far below one who comes a moment later
 constexpr float kFarAway = 30.0f;
-constexpr float kFalls = -0.03f;          // its owner has no ground under the feet: four ticks of falling
+constexpr float kFalls = -0.15f;          // whatever its owner is told to do, there is no ground under those feet
 constexpr float kCameraReach = 10.0f;     // a camera that follows its player is not farther off
 constexpr float kHealth = 1000.0f;
 constexpr float kPi = 3.14159265f;
@@ -376,6 +381,7 @@ void before_control(Player& p, uint64_t now) {
     const bool input = p.on_foot && !stale;
     const uint16_t fires = p.riding && p.out && !stale ? static_cast<uint16_t>(p.out_keys & kKeyFire) : uint16_t{0};
     p.walk.set(input ? p.last.keys : fires, p.prev_keys, input ? p.last.left_right : 0, input ? p.last.up_down : 0);
+    if (input && p.flight.jumps(static_cast<double>(now) / kTickUs)) p.walk.pressed |= kKeyJump;
 
     if (p.on_foot) p.drive = p.walk;  // a jetpack flies by these
     else if (walked) p.drive = Input();
@@ -394,7 +400,9 @@ void before_control(Player& p, uint64_t now) {
         return;
     }
     if (!p.on_foot) return;
-    const follow::Walk t = target_now(p, now, !ped::standing(p.ped));
+    const bool falls = p.flight.falls(), stands = ped::standing(p.ped);
+    follow::Walk t = target_now(p, now, falls && !stands);
+    if (falls && stands) t.position.z = p.last.z;
     const Vec3 pos = ped::position(p.ped);
     const float dx = t.position.x - pos.x, dy = t.position.y - pos.y, dz = t.position.z - pos.z;
     if (!p.placed || std::fabs(dx) > kFarAway || std::fabs(dy) > kFarAway || std::fabs(dz) > kFarAway) {
@@ -403,7 +411,8 @@ void before_control(Player& p, uint64_t now) {
         p.placed = true;
         return;
     }
-    if (std::fabs(dx) > kSnapXY || std::fabs(dy) > kSnapXY || std::fabs(dz) > kSnapZ) {
+    if (!p.flight.alone() &&
+        (std::fabs(dx) > kSnapXY || std::fabs(dy) > kSnapXY || std::fabs(dz) > (falls ? kSnapZFalls : kSnapZ))) {
         ped::set_position(p.ped, t.position);
     }
     ped::set_heading(p.ped, follow::face(ped::heading(p.ped), p.track, static_cast<double>(now) / kTickUs, at<float>(off::kTimeStep),
@@ -413,22 +422,37 @@ void before_control(Player& p, uint64_t now) {
 // The walk animation has just set the ped's speed; what moves it this frame is the synced speed instead.
 void after_control(Player& p, uint64_t now) {
     if (!p.on_foot) return;
+    const airborne::Task task = airborne::task_of(p.ped);
     if (p.carried) {
+        p.flight.sees(task);
         ped::set_speed(p.ped, surfing::speed_at(p.stand, ped::position(p.ped)));
         return;
     }
-    const bool standing = ped::standing(p.ped);
-    const follow::Walk t = target_now(p, now, !standing);
+    const bool falls = p.flight.falls();
+    airborne::Now n;
+    n.time = static_cast<double>(now) / kTickUs;
+    n.task = task;
+    n.stands = ped::standing(p.ped);
+    n.swims = !n.stands && ped::task_running(p.ped, off::kTaskSwim);
+    const follow::Walk t = target_now(p, now, falls && !n.stands), up = falls && n.stands ? target_now(p, now, true) : t;
     const Vec3 pos = ped::position(p.ped);
     Vec3 v = ped::speed(p.ped);
-    const float dz = t.position.z - pos.z;
-    v.x = t.speed.x + (t.position.x - pos.x) * kPull;
-    v.y = t.speed.y + (t.position.y - pos.y) * kPull;
-    if (!standing) {
-        v.z = t.speed.z + dz * kPull;
-    } else if (std::fabs(dz) > 0.5f) {
-        v.z += dz * kPull;
+    n.z = pos.z;
+    n.up = v.z;
+    n.to = up.position.z;
+    n.to_up = up.speed.z;
+    const airborne::Step s = p.flight.step(n, [&](float down) {
+        float height = 0;
+        return footing::floor_under(pos, down, height, p.ped);
+    });
+    if (s.leaps) airborne::leap(p.ped);
+    if (s.takes_off) airborne::take_off(p.ped);
+    if (s.lifts) airborne::lift(p.ped);
+    if (!s.alone) {
+        v.x = t.speed.x + (t.position.x - pos.x) * kPull;
+        v.y = t.speed.y + (t.position.y - pos.y) * kPull;
     }
+    v.z = s.up;
     ped::set_speed(p.ped, v);
 }
 
@@ -1275,6 +1299,7 @@ bool install() {
                     o_crouch_bones);
     ok = ok && hook("CTaskSimpleUseGun::SetPedPosition", off::kFnGunSetPedPosition, off::kSigGunSetPedPosition,
                     &hk_gun_position, o_gun_position);
+    airborne::install();
     // Last: it uses all of the above.
     ok = ok && hook("CPlayerPed::ProcessControl", off::kFnPlayerProcessControl, off::kSigPlayerProcessControl,
                     &hk_process_control, o_process_control);
@@ -1450,7 +1475,7 @@ void peds(std::vector<uintptr_t>& out) {
 
 bool may_fall(uintptr_t ped) {
     const Player* p = find(ped);
-    return !p || p->dead || !p->on_foot || (!p->carried && p->last.vz < kFalls);
+    return !p || p->dead || !p->on_foot || (!p->carried && (p->flight.falls() || p->last.vz < kFalls));
 }
 
 int carried(uintptr_t ped) {
@@ -1478,10 +1503,12 @@ void sync(Player* p, const net::FootSync& s, uint64_t received_us) {
     const bool moves = s.left_right != 0 || s.up_down != 0, moved = p->last.left_right != 0 || p->last.up_down != 0;
     // One that something else moves, an animation or ice, does not slow down without the keys.
     p->stops = !moves && p->track.any && (moved || (p->stops && std::hypot(s.vx, s.vy) < kSlower * std::hypot(p->last.vx, p->last.vy)));
+    p->flight.packet({s.anim_id, s.vz, (s.keys & ~p->last.keys & kKeyJump) != 0, s.special_action == kActionJetpack,
+                      static_cast<double>(received_us) / kTickUs});
     p->last = s;
     const float half = sync_heading(*p) / 2;
     follow::add(p->track, {{s.x, s.y, s.z}, {std::cos(half), 0, 0, std::sin(half)}, {s.vx, s.vy, s.vz}},
-                static_cast<double>(received_us) / kTickUs, follow::kWalks);
+                static_cast<double>(received_us) / kTickUs, follow::kWalks, p->flight.took());
     surfing::packet(p->stand, p->says, s, 2 * half, p->track.due, std::fmod(static_cast<float>(p->handle) * 0.618f, 1.0f));
     p->riding = p->out = false;
     p->received_us = received_us;
@@ -1495,6 +1522,7 @@ template <typename Sync>
 void sync_inside(Player* p, const Sync& s, uint64_t received_us) {
     p->last = net::FootSync();
     p->track = {};
+    p->flight = {};
     p->stops = false;
     p->stand = {};
     p->last.x = s.x;
