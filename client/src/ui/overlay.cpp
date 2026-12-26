@@ -30,6 +30,7 @@
 #include "ui/classselect.h"
 #include "ui/curtain.h"
 #include "ui/dialog.h"
+#include "ui/dx12bridge.h"
 #include "ui/editor.h"
 #include "ui/kills.h"
 #include "ui/palette.h"
@@ -56,6 +57,8 @@ namespace {
 
 using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
 PresentFn o_present = nullptr;
+PresentFn o_present_dx12 = nullptr;
+bool g_dx12 = false;
 
 HMODULE g_self = nullptr;
 std::atomic<bool> g_active{false};
@@ -239,10 +242,11 @@ void load_fonts(UINT height, double now) {
 
 bool init_renderer(IDXGISwapChain* chain) {
     if (FAILED(chain->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&g_device)))) {
-        SLOG("overlay: the swap chain is not Direct3D 11, overlay disabled");
-        return false;
+        if (!dx12bridge::is_dx12(chain) || !dx12bridge::initialise(chain, &g_device, &g_context)) return false;
+        g_dx12 = true;
+    } else {
+        g_device->GetImmediateContext(&g_context);
     }
-    g_device->GetImmediateContext(&g_context);
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -335,16 +339,19 @@ void look_at_card(double now) {
 }
 
 bool render(IDXGISwapChain* chain) {
-    if (!g_device && !init_renderer(chain)) return false;
+    if (!g_device && !init_renderer(chain)) return dx12bridge::is_dx12(chain);
     debuglog::count(debuglog::Counter::Draw);
 
     ID3D11Texture2D* back = nullptr;
-    if (FAILED(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)))) return true;
+    if (g_dx12) back = dx12bridge::acquire(chain);
+    else if (FAILED(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)))) return true;
+    if (!back) return true;
     D3D11_TEXTURE2D_DESC desc = {};
     back->GetDesc(&desc);
     ID3D11RenderTargetView* target = nullptr;
     // Nothing is kept between frames: a leftover view would make the game's ResizeBuffers fail.
     if (desc.Width < 64 || desc.Height < 64 || FAILED(g_device->CreateRenderTargetView(back, nullptr, &target))) {
+        if (g_dx12) dx12bridge::release(back, g_context);
         back->Release();
         return true;
     }
@@ -418,6 +425,7 @@ bool render(IDXGISwapChain* chain) {
     release(old_depth);
     if (screenshot::wanted()) screenshot::take(g_device, g_context, back);
     release(target);
+    if (g_dx12) dx12bridge::release(back, g_context);
     release(back);
     return true;
 }
@@ -453,12 +461,12 @@ void limit_fps() {
     next += step;
 }
 
-HRESULT STDMETHODCALLTYPE hk_present(IDXGISwapChain* chain, UINT sync, UINT flags) {
+HRESULT present(IDXGISwapChain* chain, UINT sync, UINT flags, PresentFn original) {
     if (!g_failed && !(flags & DXGI_PRESENT_TEST)) {
         std::lock_guard<std::mutex> lock(g_mutex);
         perf::Scope t(perf::Part::Overlay);
         if (render_guarded(chain)) {
-            g_active = true;
+            g_active = g_device != nullptr;
         } else {
             g_failed = true;
             g_active = false;
@@ -469,7 +477,15 @@ HRESULT STDMETHODCALLTYPE hk_present(IDXGISwapChain* chain, UINT sync, UINT flag
         limit_fps();
         perf::frame();
     }
-    return o_present(chain, sync, flags);
+    return original(chain, sync, flags);
+}
+
+HRESULT STDMETHODCALLTYPE hk_present(IDXGISwapChain* chain, UINT sync, UINT flags) {
+    return present(chain, sync, flags, o_present);
+}
+
+HRESULT STDMETHODCALLTYPE hk_present_dx12(IDXGISwapChain* chain, UINT sync, UINT flags) {
+    return present(chain, sync, flags, o_present_dx12);
 }
 
 // The address of IDXGISwapChain::Present, taken from a throw-away swap chain: all D3D11 swap
@@ -514,8 +530,14 @@ bool install(HMODULE self) {
     g_self = self;
     void* present = find_present();
     if (!present) return false;
-    return hooks::attach("IDXGISwapChain::Present", present, "", reinterpret_cast<void*>(&hk_present),
-                         reinterpret_cast<void**>(&o_present));
+    const bool ok = hooks::attach("IDXGISwapChain::Present", present, "", reinterpret_cast<void*>(&hk_present),
+                                  reinterpret_cast<void**>(&o_present));
+    void* present_dx12 = dx12bridge::install();
+    if (present_dx12 && present_dx12 != present &&
+        !hooks::attach("DX12 IDXGISwapChain::Present", present_dx12, "", reinterpret_cast<void*>(&hk_present_dx12),
+                       reinterpret_cast<void**>(&o_present_dx12)))
+        SLOG("overlay: DX12 Present hook unavailable");
+    return ok;
 }
 
 bool active() { return g_active; }
