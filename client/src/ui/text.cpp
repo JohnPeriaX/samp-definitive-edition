@@ -15,8 +15,8 @@ namespace {
 
 bool is_hex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
 
-bool colour_code(const char* p, uint32_t& rgb) {
-    if (p[0] != '{') return false;
+bool colour_code(const char* p, const char* end, uint32_t& rgb) {
+    if (end - p < 8 || p[0] != '{') return false;
     for (int i = 1; i <= 6; ++i) {
         if (!is_hex(p[i])) return false;
     }
@@ -39,9 +39,10 @@ std::vector<Rich> parse_lines(const std::string& text, uint32_t base_rgb, Coding
         if (!run.empty()) out.back().push_back({colour, coding == Coding::Utf8 ? run : utf8_from_server(run), coded});
         run.clear();
     };
-    for (const char* p = text.c_str(); *p; ++p) {
+    const char* const end = text.c_str() + text.size();
+    for (const char* p = text.c_str(); p < end && *p; ++p) {
         uint32_t next = 0;
-        if (colour_code(p, next)) {
+        if (colour_code(p, end, next)) {
             flush();
             colour = next;
             coded = true;
@@ -67,9 +68,10 @@ Rich parse(const std::string& text, uint32_t base_rgb, Coding coding) {
 
 std::string strip_codes(const std::string& text) {
     std::string out;
-    for (const char* p = text.c_str(); *p; ++p) {
+    const char* const end = text.c_str() + text.size();
+    for (const char* p = text.c_str(); p < end && *p; ++p) {
         uint32_t ignored = 0;
-        if (colour_code(p, ignored)) {
+        if (colour_code(p, end, ignored)) {
             p += 7;
             continue;
         }
@@ -148,8 +150,8 @@ std::vector<Rich> wrap(ImFont* font, float size, const Rich& text, float width) 
     // The word in work: it may go over several colours.
     Rich word;
     float word_width = 0;
-    auto put = [](Rich& to, uint32_t rgb, const char* begin, const char* end) {
-        if (to.empty() || to.back().rgb != rgb) to.push_back({rgb, std::string()});
+    auto put = [](Rich& to, uint32_t rgb, bool coded, const char* begin, const char* end) {
+        if (to.empty() || to.back().rgb != rgb || to.back().coded != coded) to.push_back({rgb, std::string(), coded});
         to.back().text.append(begin, end);
     };
     auto finish_word = [&] {
@@ -158,7 +160,7 @@ std::vector<Rich> wrap(ImFont* font, float size, const Rich& text, float width) 
             out.emplace_back();
             used = 0;
         }
-        for (const Segment& s : word) put(out.back(), s.rgb, s.text.data(), s.text.data() + s.text.size());
+        for (const Segment& s : word) put(out.back(), s.rgb, s.coded, s.text.data(), s.text.data() + s.text.size());
         used += word_width;
         word.clear();
         word_width = 0;
@@ -173,14 +175,14 @@ std::vector<Rich> wrap(ImFont* font, float size, const Rich& text, float width) 
             if (c == ' ') {
                 finish_word();
                 if (used > 0 || out.size() == 1) {  // a new line does not start with a space
-                    put(out.back(), s.rgb, p, next);
+                    put(out.back(), s.rgb, s.coded, p, next);
                     used += advance;
                 }
             } else {
                 if (word_width + advance > width) {  // longer than a whole line: cut anywhere
                     finish_word();
                 }
-                put(word, s.rgb, p, next);
+                put(word, s.rgb, s.coded, p, next);
                 word_width += advance;
             }
             p = next;
