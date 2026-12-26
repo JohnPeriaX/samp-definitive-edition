@@ -23,7 +23,7 @@ import Languages from "./Tab/Languages";
 import i18n from "../../locales";
 
 const MODAL_WIDTH = 500;
-const MODAL_HEIGHT = 300;
+const MODAL_HEIGHT = 390; // General has the two games, a folder, what is installed there and five buttons
 const TITLEBAR_HEIGHT = 25;
 
 type TabType = "general" | "languages" | "advanced";

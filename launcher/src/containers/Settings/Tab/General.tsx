@@ -188,7 +188,7 @@ const General = () => {
         flex: 1,
       }}
     >
-      <Text semibold color={theme.textPrimary} size={2}>
+      <Text semibold color={theme.textPrimary} size={2} style={styles.label}>
         {t("settings_game_label")}:
       </Text>
       <View style={styles.pathInputContainer}>
@@ -217,7 +217,7 @@ const General = () => {
             semibold
             color={theme.textPrimary}
             size={2}
-            style={{ marginTop: sc(12) }}
+            style={[styles.label, { marginTop: sc(12) }]}
           >
             {t("settings_definitive_path_input_label")}:
           </Text>
@@ -249,9 +249,9 @@ const General = () => {
             </TouchableOpacity>
           </View>
           <Text
-            color={theme.textSecondary}
+            color={`${theme.textPrimary}BB`}
             size={1}
-            style={{ marginTop: sc(6) }}
+            style={[styles.label, { marginTop: sc(6) }]}
           >
             {deStatus}
           </Text>
@@ -294,7 +294,7 @@ const General = () => {
             semibold
             color={theme.textPrimary}
             size={2}
-            style={{ marginTop: sc(12) }}
+            style={[styles.label, { marginTop: sc(12) }]}
           >
             {t("settings_gta_path_input_label")}:
           </Text>
@@ -389,6 +389,10 @@ const General = () => {
 };
 
 const styles = StyleSheet.create({
+  // Where the page is too low, a text gives way first: down to nothing, and nobody sees what a button is for.
+  label: {
+    flexShrink: 0,
+  },
   pathInputContainer: {
     flexDirection: "row",
     alignItems: "center",
