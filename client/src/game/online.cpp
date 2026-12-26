@@ -1437,6 +1437,7 @@ void tick() {
         sc.port = static_cast<uint16_t>(cfg.port);
         sc.name = cfg.name;
         sc.password = cfg.password;
+        sc.client_version = cfg.client_version;
         g_session = new net::Session();
         g_session->start(sc);
         forget_launch_ticket();  // the next start of the game by itself is the plain game
