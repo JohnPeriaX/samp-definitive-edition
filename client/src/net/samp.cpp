@@ -396,7 +396,7 @@ BitStream passenger_packet(const LocalState& local) {
 
 // A key is down or something moves: goes out at the full rate.
 bool busy(const LocalState& s) {
-    if (s.keys != 0 || s.left_right != 0 || s.up_down != 0) return true;
+    if (s.keys != 0 || s.left_right != 0 || s.up_down != 0 || s.extra_key != 0) return true;
     if (s.vehicle >= 0 && s.seat > 0) return false;  // a passenger just sits
     const bool drives = s.vehicle >= 0;
     const float x = drives ? s.car.vx : s.vx, y = drives ? s.car.vy : s.vy, z = drives ? s.car.vz : s.vz;
@@ -411,7 +411,11 @@ bool same(const LocalState& a, const LocalState& b) {
            a.special_action == b.special_action && a.extra_key == b.extra_key && a.vehicle == b.vehicle &&
            a.anim_id == b.anim_id && a.anim_flags == b.anim_flags &&
            a.seat == b.seat && a.drive_by == b.drive_by && c.siren == d.siren && c.gear_up == d.gear_up &&
-           c.trailer == d.trailer && close(a.health, b.health, 0.5f) && close(a.armour, b.armour, 0.5f) &&
+           c.trailer == d.trailer && c.special == d.special && a.surf.on == b.surf.on &&
+           close(a.surf.x, b.surf.x, 0.01f) && close(a.surf.y, b.surf.y, 0.01f) && close(a.surf.z, b.surf.z, 0.01f) &&
+           close(a.vx, b.vx, 0.001f) && close(a.vy, b.vy, 0.001f) && close(a.vz, b.vz, 0.001f) &&
+           close(c.vx, d.vx, 0.001f) && close(c.vy, d.vy, 0.001f) && close(c.vz, d.vz, 0.001f) &&
+           close(a.health, b.health, 0.5f) && close(a.armour, b.armour, 0.5f) &&
            close(a.x, b.x, 0.01f) && close(a.y, b.y, 0.01f) && close(a.z, b.z, 0.01f) &&
            close(a.heading, b.heading, 0.5f) && close(c.x, d.x, 0.01f) && close(c.y, d.y, 0.01f) &&
            close(c.z, d.z, 0.01f) && close(c.qw, d.qw, 0.002f) && close(c.qx, d.qx, 0.002f) &&
@@ -420,7 +424,7 @@ bool same(const LocalState& a, const LocalState& b) {
 
 // Another key than in the last packet: SA-MP tells at once then, whatever the rate (samp.dll 0x4120).
 bool other_keys(const LocalState& a, const LocalState& b) {
-    return a.keys != b.keys || a.left_right != b.left_right || a.up_down != b.up_down;
+    return a.keys != b.keys || a.left_right != b.left_right || a.up_down != b.up_down || a.extra_key != b.extra_key;
 }
 
 // What the network does, for the debug log: once a second the network thread writes it out.
