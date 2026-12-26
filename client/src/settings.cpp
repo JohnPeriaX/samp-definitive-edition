@@ -32,6 +32,7 @@ constexpr Info kInfo[kCount] = {
     {L"head_moves", 1, 0, 1},
     {nullptr, 0, 0, 1},
     {L"music_messages", 1, 0, 1},
+    {L"stream_volume", 100, 0, 100},
 };
 
 struct Values {

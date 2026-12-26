@@ -99,6 +99,7 @@ constexpr SettingRow kSettings[] = {
     {Id::setting_name_tags, Key::NameTags},
     {Id::setting_paused_sign, Key::PausedSign},
     {Id::setting_fps_limit, Key::FpsLimit},
+    {Id::setting_stream_volume, Key::StreamVolume},
     {Id::setting_reset, Key::Count},
 };
 
@@ -116,6 +117,7 @@ std::vector<int> choices(Key key) {
     case Key::ChatLines: return {10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
     case Key::ChatOpacity: return {std::begin(kChatSteps), std::end(kChatSteps)};
     case Key::FpsLimit: return {0, 30, 60, 75, 90, 120, 144, 165, 240};
+    case Key::StreamVolume: return {0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
     default: return {};
     }
 }
@@ -137,6 +139,7 @@ std::string value_name(Key key, int value) {
     case Key::FontStep: return value == 0 ? tr(Id::value_normal) : (value > 0 ? "+" : "") + std::to_string(value);
     case Key::FpsLimit: return value == 0 ? tr(Id::value_no_limit) : std::to_string(value);
     case Key::ChatLines: return std::to_string(value);
+    case Key::StreamVolume: return percent(value);
     default: return tr(value ? Id::word_on : Id::word_off);
     }
 }
@@ -161,6 +164,7 @@ std::string shown_value(Key key) {
 }
 
 std::string setting_value(const SettingRow& row) {
+    if (row.key == Key::StreamVolume) return coloured(0x8A9099, tr(Id::value_temporarily_disabled));
     if (row.key != Key::Count) return shown_value(row.key);
     if (row.name != Id::setting_language) return " ";
     const std::string name = tr(Id::language_name);
@@ -247,6 +251,8 @@ void change(Key key, Page from) {
     g_from = from;
     if (key == Key::Accent) {
         open(Page::Colour);
+    } else if (key == Key::StreamVolume) {
+        open(from, row_of(from));
     } else if (is_switch(key)) {
         settings::toggle(key);
         open(from, row_of(from));
@@ -301,7 +307,7 @@ bool handle_message(const MSG& msg) {
         g_swallowed.reset(key);
         return hide;
     }
-    if (msg.message != WM_KEYDOWN || !overlay::active() || !overlay::hud_visible() || !loading::finished() || chat::typing()) return false;
+    if ((msg.message != WM_KEYDOWN && msg.message != WM_SYSKEYDOWN) || !overlay::active() || !overlay::hud_visible() || !loading::finished() || chat::typing()) return false;
     const Page page = page_of(key);
     if (page == Page::None && key != VK_F4 && key != VK_F5 && key != VK_F7 && key != VK_F8 && key != VK_F9) return false;
     g_swallowed.set(key);

@@ -15,13 +15,13 @@
     X(key_history) \
     X(help_history) X(help_passenger) X(key_lean) X(help_lean) X(help_server_keys) \
     X(commands_title) X(commands_name) X(commands_now) X(commands_run) \
-    X(command_timestamp) X(command_fontsize) X(command_pagesize) X(command_fpslimit) \
+    X(command_timestamp) X(command_fontsize) X(command_pagesize) X(command_fpslimit) X(command_audiovolume) \
     X(command_nametagstatus) X(command_dl) X(command_headmove) X(command_ctd) X(command_save) X(command_rs) \
     X(command_interior) X(command_mem) X(command_rcon) X(command_q) \
     X(settings_title) X(settings_name) X(settings_change) \
     X(setting_language) X(setting_accent) X(setting_window_opacity) X(setting_font_size) \
     X(setting_chat_lines) X(setting_chat_opacity) X(setting_timestamp) X(setting_name_tags) \
-    X(setting_paused_sign) X(setting_fps_limit) X(setting_reset) \
+    X(setting_paused_sign) X(setting_fps_limit) X(setting_stream_volume) X(value_temporarily_disabled) X(setting_reset) \
     X(value_as_the_game) X(value_solid) X(value_normal) X(value_hidden) \
     X(value_no_limit) \
     X(colour_blue) X(colour_sky) X(colour_teal) X(colour_violet) \
