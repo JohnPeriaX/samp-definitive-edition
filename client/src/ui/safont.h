@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -86,8 +87,9 @@ private:
 Rect measure(float x, float y, const std::string& text, const Style& s);  // its box, whether it has one or not
 float width(const std::string& text, const Style& s);  // of the whole text in one line, pixels
 
-// A sprite of hud.txd by its name, any case. Null when there is no such sprite. Render thread.
-void* hud_sprite(const std::string& name);
+// A sprite of hud.txd by its name, any case; `picture`: what it is made of when it is one to be made sharp (see sprites.h). Null when
+// there is no such sprite. Render thread.
+void* hud_sprite(const std::string& name, std::shared_ptr<const txd::Image>& picture);
 
 // SA's colours for ~r~ and the others, 0xAABBGGRR with full alpha; 0 for an unknown letter.
 uint32_t token_colour(char letter);

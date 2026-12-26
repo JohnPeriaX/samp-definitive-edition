@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "game/bones.h"
+#include "game/bothsides.h"
 #include "game/gamefiles.h"
 #include "game/matrules.h"
 #include "game/memory.h"
@@ -24,6 +25,7 @@
 #include "game/pakindex.h"
 #include "game/pictures.h"
 #include "game/sampmodels.h"
+#include "game/sight.h"
 #include "game/textures.h"
 #include "game/ue.h"
 #include "log.h"
@@ -206,6 +208,8 @@ bool seen_from_behind(uintptr_t mesh, int slot) {
     return false;
 }
 
+bool both_sides_of(uintptr_t mesh, int slot, int model) { return seen_from_behind(mesh, slot) || bothsides::drawn(model); }
+
 uintptr_t common(const std::string& base) {  // one of this game's bases, by its place among them
     return ue::asset(pakindex::object_path("Common/Materials/" + base));
 }
@@ -222,6 +226,57 @@ bool copy_parameters(uintptr_t dynamic, uintptr_t from) {
     } p{from, true};
     static_assert(sizeof(p) == 16);
     return ue::call(dynamic, "K2_CopyMaterialInstanceParameters", &p, sizeof(p));
+}
+
+// A material of this game made anew from the two-sided base, one for all objects that show it. Once none does, Unreal
+// lets it go.
+struct TwoSided {
+    ue::Ref of, made;
+    bool none = false;  // it is seen from both sides as it is, or has no such base
+};
+std::unordered_map<uintptr_t, TwoSided> g_two_sided;  // by the material it is made from
+
+uintptr_t new_material(uintptr_t actor, uintptr_t parent) {
+    static uintptr_t library = 0;
+    if (!library) library = ue::default_object("KismetMaterialLibrary");
+    struct {
+        uintptr_t world, parent;
+        ue::Name name;
+        uint8_t flags, pad[7];
+        uintptr_t out;
+    } p{actor, parent, {}, 0, {}, 0};
+    static_assert(sizeof(p) == 40);
+    return library && ue::call(library, "CreateDynamicMaterialInstance", &p, sizeof(p)) ? p.out : 0;
+}
+
+uintptr_t two_sided(uintptr_t actor, uintptr_t material) {  // 0: leave it
+    TwoSided& t = g_two_sided[material];
+    if (ue::same(t.of, material)) {
+        if (t.none) return 0;
+        if (ue::there(t.made)) return t.made.object;
+    }
+    t = {ue::ref_to(material), {}, true};
+    static uintptr_t dynamic_class = 0;
+    if (!dynamic_class) dynamic_class = ue::find_class("MaterialInstanceDynamic");
+    if (!dynamic_class || ue::is_a(material, dynamic_class)) return 0;  // the server's, or made here
+    const char* base = matrules::from_both_sides(base_of(material));
+    const uintptr_t parent = base ? common(base) : 0;
+    const uintptr_t made = parent ? new_material(actor, parent) : 0;
+    if (!made || !copy_parameters(made, material)) return 0;
+    t.made = ue::ref_to(made);
+    t.none = false;
+    static int told = 0;
+    if (told++ < 60) SLOG("materials: %s is seen from both sides now, on %s", ue::name_of(material).c_str(), base);
+    return made;
+}
+
+// The mesh's own material again in a slot that shows one all share: the server's colour is for this object only.
+void unshare(uintptr_t component, int slot) {
+    const uintptr_t mesh = mem::field<uintptr_t>(component, off::kUeStaticMesh);
+    const uintptr_t own = mesh ? material_in(mesh, slot) : 0;
+    const auto it = own ? g_two_sided.find(own) : g_two_sided.end();
+    if (it != g_two_sided.end() && it->second.made.object && material_in(component, slot) == it->second.made.object)
+        set_material(component, slot, own);
 }
 
 enum class Done { yes, no, later };  // later: its picture is still being read
@@ -430,7 +485,8 @@ void apply_inner(Job& job) {
         const std::vector<int> targets = slots_of(job.model, index, slots);
         for (const int slot : targets) {
             std::string how;
-            const Done done = paint(root, slot, look, false, seen_from_behind(mem::field<uintptr_t>(root, off::kUeStaticMesh), slot), how);
+            unshare(root, slot);
+            const Done done = paint(root, slot, look, false, both_sides_of(mem::field<uintptr_t>(root, off::kUeStaticMesh), slot, job.model), how);
             tell("model", job.model, index, slot, look, how, done);
         }
         if (targets.empty() && g_told < 60) {
@@ -809,7 +865,7 @@ void apply_own_inner(Job& job) {
             own.parts.push_back(ue::ref_to(part));
             hide(part, true);
         }
-        float far_cm = (job.distance > 0 ? job.distance : mesh->distance) * 100;
+        float far_cm = (job.distance > 0 ? job.distance : mesh->distance) * sight::kSlider * 100;
         if (far_cm > 0) ue::call(own.mesh.object, "SetCullDistance", &far_cm, sizeof(far_cm));
     }
     for (const auto& [section, look] : looks) {
@@ -817,6 +873,48 @@ void apply_own_inner(Job& job) {
         const Done done = paint(own.mesh.object, section, look, fresh, false, how);  // its mesh has both sides if need be
         tell("SA-MP's model", job.model, mesh->sections[static_cast<size_t>(section)].material, section, look, how, done);
     }
+    job.result = Result::done;
+}
+
+void from_both_sides_inner(Job& job) {
+    job.result = Result::not_ready;
+    if (!g_mesh_component) g_mesh_component = ue::find_class("StaticMeshComponent");
+    const uintptr_t root = mem::field<uintptr_t>(job.actor, off::kUeRootComponent);
+    if (!g_mesh_component || !root) return;
+    std::vector<uintptr_t> meshes;
+    if (has_mesh(root)) meshes.push_back(root);
+    else meshes = parts_of(job.actor, root);
+    for (const uintptr_t mesh : meshes) {
+        int32_t slots = 0;
+        if (!has_mesh(mesh) || !ue::call(mesh, "GetNumMaterials", &slots, sizeof(slots))) continue;
+        for (int32_t i = 0; i < slots && i < 256; ++i) {
+            const uintptr_t material = material_in(mesh, i);
+            const uintptr_t made = material ? two_sided(job.actor, material) : 0;
+            if (made) set_material(mesh, i, made);
+        }
+    }
+    job.result = Result::done;
+}
+
+void seen_up_to_inner(Job& job) {
+    static uintptr_t drawn = 0;
+    if (!drawn) drawn = ue::find_class("PrimitiveComponent");
+    struct {
+        uintptr_t cls;
+        ue::Array<uintptr_t> out;
+    } got{drawn, {}};
+    static_assert(sizeof(got) == 24);
+    job.result = Result::not_ready;
+    if (!drawn || !ue::call(job.actor, "K2_GetComponentsByClass", &got, sizeof(got))) return;
+    for (int32_t i = 0; i < got.out.count && i < 256; ++i) {
+        const uintptr_t part = got.out.data[i];
+        const uint32_t at = part ? ue::property(part, "LDMaxDrawDistance") : 0;
+        const float now = at ? mem::field<float>(part, at) : 0;
+        if (!part || (now > 0 && now <= job.distance)) continue;
+        float centimetres = job.distance;
+        ue::call(part, "SetCullDistance", &centimetres, sizeof(centimetres));
+    }
+    gamefiles::free_memory(got.out.data);
     job.result = Result::done;
 }
 
@@ -962,6 +1060,17 @@ void start() {
 Result apply(uintptr_t actor, int model, const std::map<int, msg::ObjectMaterial>& materials) {
     Job job{actor, model, &materials, Result::not_ready};
     return run(job, &apply_inner);
+}
+
+void from_both_sides(uintptr_t actor, int model) {
+    if (!bothsides::drawn(model)) return;
+    Job job{actor, model, nullptr, Result::not_ready};
+    run(job, &from_both_sides_inner);
+}
+
+void seen_up_to(uintptr_t actor, float centimetres) {
+    Job job{actor, -1, nullptr, Result::not_ready, centimetres};
+    run(job, &seen_up_to_inner);
 }
 
 Result apply_own(uintptr_t actor, int model, const std::map<int, msg::ObjectMaterial>& materials, float distance, Own& own,

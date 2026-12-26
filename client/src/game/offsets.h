@@ -1395,14 +1395,6 @@ constexpr char kAnimGroupsWeaponsJump[] = "\xEB\x5D\x90";   // jmp 0x1251cce (mo
 
 constexpr uintptr_t kFnGetAnimationBlock = 0xff0fa0;  // CAnimManager::GetAnimationBlock(name), null = none
 
-// FRenderTargetPool::WaitForTransitionFence(this): the drawing thread waits until the RHI thread has come to the last change
-// of state, then the targets in the list are deleted. Asked at the start of every picture and by the pool's tick.
-constexpr uintptr_t kFnTargetsWait = 0x2aec8c0;
-constexpr char kSigTargetsWait[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 83 79 58 00 48 8B F1 74 1F 48 83 C1 58 E8 ?? ?? ?? ?? 48 8B 4E 58 48 C7 46 58 00 00 00 00";
-constexpr uintptr_t kTargetsWritableWait = 0x2aec5d1;  // its call in TransitionTargetsWritable
-constexpr char kSigTargetsWritableWait[] = "E8 ?? ?? ?? ?? 83 3D ?? ?? ?? ?? FF 75 20";
-constexpr uintptr_t kTargetsToDelete = 0x38;  // int32 in the pool: how many are in that list
-
 // LaunchWebURL(const FString& address, FString* error): starts the browser that Windows has for such addresses.
 constexpr uintptr_t kFnOpenPage = 0x1a93780;
 constexpr char kSigOpenPage[] = "4C 8B DC 49 89 53 10 49 89 4B 08 55 53 49 8D 6B A1 48 81 EC C8 00 00 00 49 89 7B E0 B8 00 02 00 00";

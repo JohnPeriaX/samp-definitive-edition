@@ -661,6 +661,10 @@ const Library::Entry* Library::entry(int id) const {
 
 bool Library::knows(int id) const { return id == 0 || skinlist::like(id) == 0 || entry(id) != nullptr; }
 
+bool Library::lists(int id) const {
+    return knows(id) || (id > 0 && id < kFirstOfFilms && static_cast<size_t>(id) < entries_.size() && !entries_[id].name.empty());
+}
+
 std::shared_ptr<const Material> Library::material(const std::string& path, int depth) {
     if (path.empty() || depth > 12) return nullptr;
     {

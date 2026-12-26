@@ -26,6 +26,10 @@ struct Change {
 // colour or the picture lets something through. `both_sides`: what is there is seen from behind too.
 Change change(const std::string& base, bool both_sides, bool see_through);
 
+// The base below /Game/Common/Materials/ that is the same as `base`, seen from both sides; null: there is none, or it is
+// one already.
+const char* from_both_sides(const std::string& base);
+
 // By how much to turn down a glow of this colour.
 float turned_down(float r, float g, float b, float most);
 

@@ -31,7 +31,7 @@
 namespace sampde::previews {
 namespace {
 
-constexpr int kMostPictures = 64;
+constexpr int kMostPictures = 256;
 constexpr int kForgetAfter = 900;    // frames a picture or a model may go unused before it is let go
 constexpr int kMostSide = 1024;      // pixels of a picture as shown
 constexpr int kFinerUpTo = 512;      // pictures this large or smaller are drawn twice as large, then shrunk
@@ -186,6 +186,15 @@ bool load(Sources& s, const Which& which, umodel::Model& out, std::string& why) 
     return true;
 }
 
+// SA-MP shows a yellow and black question mark for a number that neither the game nor SA-MP has a model for.
+constexpr int kNoSuchModel = 18631;
+
+bool nobody_has(Sources& s, int id) {
+    if (!s.open || !s.original_open || id == kNoSuchModel || s.ours.lists(id)) return false;
+    std::lock_guard<std::mutex> lock(s.original_mutex);
+    return s.original.name_of(id).empty();
+}
+
 void reader() {
     static Sources sources;  // the first thread opens them, the others wait
     for (;;) {
@@ -199,7 +208,12 @@ void reader() {
         const ULONGLONG began = GetTickCount64();
         auto model = std::make_shared<umodel::Model>();
         std::string why;
-        const bool ok = load(sources, which, *model, why);
+        bool ok = load(sources, which, *model, why);
+        if (!ok && nobody_has(sources, which.first)) {
+            SLOG("previews: there is no model %d: a question mark", which.first);
+            *model = umodel::Model();
+            ok = load(sources, {kNoSuchModel, which.second}, *model, why);
+        }
         if (ok)
             SLOG("previews: model %d (%s%s%s): %zu vertices, %zu triangles, %zu parts, %zu textures, radius %.2f, %llu ms", which.first,
                  model->name.c_str(), model->lit ? "" : ", the original's", which.second ? ", fine" : "", model->vertices.size(),
@@ -608,11 +622,14 @@ struct Picture {
     int width = 0, height = 0;  // drawn at, maybe twice the size shown
     bool drawn = false;
     int used = 0;
-    ~Picture() {
+    void finished() {  // drawn once and for all: what it was drawn with is several times its own size
         release(target);
         release(target_texture);
         release(depth);
         release(depth_texture);
+    }
+    ~Picture() {
+        finished();
         release(shown);
         release(shown_texture);
     }
@@ -755,6 +772,7 @@ void paint(Picture& p, const Key& k, const GpuModel& g) {
     if (g_p.samples > 1) g_context->ResolveSubresource(p.shown_texture, 0, p.target_texture, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
     g_context->OMSetRenderTargets(0, nullptr, nullptr);  // not a target while its levels are made
     g_context->GenerateMips(p.shown);
+    p.finished();
     p.drawn = true;
 }
 

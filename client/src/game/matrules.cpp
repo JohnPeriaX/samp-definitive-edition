@@ -69,6 +69,20 @@ Change change(const std::string& base, bool both_sides, bool see_through) {
     return c;
 }
 
+const char* from_both_sides(const std::string& base) {
+    constexpr const char* kPairs[][2] = {
+        {"mi_env_p_base", "MI_Env_2sided_P_Base"},
+        {"mi_env_base", "MI_Env_2sided_Base"},
+        {"mi_env_detail_p_base", "MI_Env_Detail_2sided_P_Base"},
+        {"mi_env_detail_base", "MI_Env_Detail_2sided_Base"},
+        {"mi_emissive_p_base", "MI_Emissive_2Sided_P_Base"},
+        {"mi_emissive_base", "MI_Emissive_2Sided_Base"},
+    };
+    for (const auto& pair : kPairs)
+        if (base == pair[0]) return pair[1];
+    return nullptr;
+}
+
 float turned_down(float r, float g, float b, float most) {
     const float now = std::max({r, g, b});
     return most > 0 && now > most ? most / now : 1.0f;

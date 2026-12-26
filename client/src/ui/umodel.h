@@ -72,6 +72,7 @@ public:
     explicit Library(ReadFile read) : read_(std::move(read)) {}
     std::string open();  // the game's tables; empty: open, else what is wrong
     bool knows(int id) const;  // there is a mesh, or a skin close to it, for this model
+    bool lists(int id) const;  // the game has such a number, with a mesh or without
     // The sphere around the collision SA has for this model: its middle and radius. SA-MP goes by it.
     bool bounds(int id, float out[4]) const;
     // The model with its textures, none larger than `most` pixels. False, with the reason, when it cannot be had.

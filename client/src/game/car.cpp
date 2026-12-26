@@ -254,6 +254,10 @@ void set_damage(uintptr_t car, const Damage& d, bool arrives) {
     g_shown = 0;
 }
 
+void mend_front_lamps(uintptr_t car) {
+    if (has_parts(car)) field<uint32_t>(car, off::kDamageLights) &= ~3u;
+}
+
 void set_door(uintptr_t car, int door, bool open) {
     if (kind(car) != Kind::Automobile || door < 0 || door > 5) return;
     const uintptr_t vtable = field<uintptr_t>(car, 0);

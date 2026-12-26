@@ -17,6 +17,7 @@
 #include "ui/letterart.h"
 #include "ui/letters.h"
 #include "ui/overlay.h"
+#include "ui/sprites.h"
 
 namespace sampde::safont {
 namespace {
@@ -36,6 +37,7 @@ bool g_have_assets = false;          // under g_mutex
 uint8_t g_metrics[2][0xd2] = {};
 overlay::Texture g_font_tex[2];  // [0] font2: gothic and menu, [1] font1: subtitles and pricedown
 std::map<std::string, overlay::Texture> g_hud;
+std::map<std::string, std::shared_ptr<const txd::Image>> g_hud_small;  // see sprites::small_picture
 bool g_ready = false;
 bool g_russified = false;  // the widths are of fonts with Cyrillic letters (see russified)
 
@@ -669,9 +671,12 @@ bool ready() {
         }
         for (auto& [name, t] : g_hud) overlay::free_texture(t);
         g_hud.clear();
+        g_hud_small.clear();
         for (const txd::Image& image : p->hud) {
             overlay::Texture t = overlay::create_texture(image, true);
-            if (t.view) g_hud[lower(image.name)] = t;
+            if (!t.view) continue;
+            g_hud[lower(image.name)] = t;
+            g_hud_small[lower(image.name)] = sprites::small_picture(image);
         }
         g_ready = g_font_tex[0].view && g_font_tex[1].view;
         g_russified = russified(g_metrics);
@@ -755,9 +760,11 @@ void Queue::text(ImDrawList* dl, float x, float y, const std::string& raw, const
     }
 }
 
-void* hud_sprite(const std::string& name) {
-    auto it = g_hud.find(lower(name));
-    return it != g_hud.end() ? it->second.view : nullptr;
+void* hud_sprite(const std::string& name, std::shared_ptr<const txd::Image>& picture) {
+    const auto it = g_hud.find(lower(name));
+    if (it == g_hud.end()) return nullptr;
+    picture = g_hud_small[it->first];
+    return it->second.view;
 }
 
 }  // namespace sampde::safont

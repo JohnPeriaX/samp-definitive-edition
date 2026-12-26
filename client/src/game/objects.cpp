@@ -15,9 +15,11 @@
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/offsets.h"
+#include "game/pictures.h"
 #include "game/placement.h"
 #include "game/pool.h"
 #include "game/sampmodels.h"
+#include "game/sight.h"
 #include "game/vehicles.h"
 #include "game/world.h"
 #include "log.h"
@@ -45,6 +47,7 @@ constexpr int kMadeUnseen = 250, kDressedUnseen = 250, kTriedUnseen = 400;
 constexpr long long kUnseenMs = 25;
 constexpr ULONGLONG kUnseenAtMostMs = 3000;  // then it is seen as it is, if it is of a model of this game's
 constexpr float kFrames = 50.0f;           // the game counts speeds per 1/50 s
+constexpr int kLimitedPerFrame = 20;       // objects told how far they are seen
 
 struct Object {
     int model = 0;
@@ -73,6 +76,7 @@ struct Object {
     bool no_camera = false;  // the server's: the camera goes through it
     int carrier = -1;     // what it was made with, see sampmodels
     float distance = 0;   // the server's, 0 = the model's
+    ue::Ref limited;      // the actor that knows how far it is seen
     materials::Own mesh;
 };
 
@@ -101,6 +105,13 @@ void hide_undressed(Object& o, uintptr_t actor) {
 void show(Object& o) {
     if (ue::there(o.unseen)) mapactors::keep_unseen(o.unseen.object, false);
     o.unseen = {};
+}
+
+// samp.dll puts its yellow and black question mark where a server asks for a model that neither the game nor SA-MP has.
+constexpr int kNoSuchModel = 18631, kModels = 20000;
+bool nobody_has(int model) {
+    if (model < 0 || model >= kModels) return true;
+    return model != kNoSuchModel && !mem::at<uintptr_t>(off::kModelInfos + static_cast<uintptr_t>(model) * 8) && !pictures::known_model(model);
 }
 
 void forget_handle(Object& o) {
@@ -145,6 +156,7 @@ void dress(int id, Object& o, uintptr_t object, uintptr_t actor, int& dressed) {
     if (!original && o.materials.empty()) {  // this game's mesh as it is
         if (o.original) materials::take_off(o.mesh);
         o.original = false;
+        materials::from_both_sides(actor, o.model);
         o.dressed = ue::ref_to(actor);
         o.redress = false;
         o.dress_tries = 0;
@@ -178,6 +190,7 @@ void dress(int id, Object& o, uintptr_t object, uintptr_t actor, int& dressed) {
             o.missing = result != materials::Result::not_ready || !sampmodels::next_carrier(o.carrier);
         }
     }
+    if (!o.own && !o.original) materials::from_both_sides(actor, o.model);
     o.dressed = ue::ref_to(actor);
     o.redress = false;
     o.dress_tries = 0;
@@ -253,6 +266,23 @@ bool attach(Object& o) {
             .f(o.offset_rot.x).f(o.offset_rot.y).f(o.offset_rot.z).run();  // attach_object_to_char
         return true;
     }
+    return true;
+}
+
+// An object further away than it is seen from in SA goes out of sight, and from then on by itself. What a server's
+// streaming makes near the player never comes to that.
+bool limit_sight(Object& o, uintptr_t actor, const Vec3& eye) {
+    if (o.own || o.original) return false;  // SA-MP's mesh on it has its limit
+    float distance = o.distance;
+    if (!(distance > 0) && o.model > 0 && o.model < 20000) {
+        const uintptr_t info = mem::at<uintptr_t>(off::kModelInfos + static_cast<uintptr_t>(o.model) * 8);
+        distance = info ? mem::field<float>(info, off::kModelDistance) : 0;
+    }
+    const float reach = sight::object(distance, o.pos.z);
+    const float dx = o.pos.x - eye.x, dy = o.pos.y - eye.y, dz = o.pos.z - eye.z;
+    if (!(reach > 0) || dx * dx + dy * dy + dz * dz < reach * reach || ue::same(o.limited, actor)) return false;
+    materials::seen_up_to(actor, reach * 100);
+    o.limited = ue::ref_to(actor);
     return true;
 }
 
@@ -422,7 +452,7 @@ void update(bool) {
     g_dropped.clear();
 
     const ULONGLONG now = GetTickCount64();
-    int made = 0;
+    int made = 0, limited = 0;
     struct Undressed {
         float away;  // squared
         int id;
@@ -450,6 +480,10 @@ void update(bool) {
         }
         if (o.handle < 0) {
             if (made >= (g_hurry ? kMadeUnseen : kMadePerFrame) || (made && busy(g_hurry ? kUnseenMs : kBusyMs))) continue;
+            if (nobody_has(o.model)) {
+                SLOG("objects: there is no model %d: a question mark", o.model);
+                o.model = kNoSuchModel;
+            }
             o.own = sampmodels::is_one(o.model);
             if (o.own) {
                 const sampmodels::State state = sampmodels::prepare(o.model, o.distance);
@@ -520,6 +554,7 @@ void update(bool) {
             haste |= o.unseen.object && away < kNearCamera * kNearCamera;
         }
         if (o.unseen.object && !o.own && now - o.unseen_at > kUnseenAtMostMs) show(o);
+        if (actor && !on_something && limited < kLimitedPerFrame) limited += limit_sight(o, actor, eye);
         if (on_something && !o.attached) o.attached = attach(o);
     }
 

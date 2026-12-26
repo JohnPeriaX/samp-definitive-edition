@@ -38,7 +38,6 @@
 #include "game/online.h"
 #include "game/pillion.h"
 #include "game/acting.h"
-#include "game/ahead.h"
 #include "game/remote.h"
 #include "game/shots.h"
 #include "game/sacamera.h"
@@ -489,7 +488,6 @@ void install(HMODULE exe, HMODULE self) {
     firstsight::install();
     sky::install();
     mapactors::install();
-    ahead::install();
     grass::install();
     sacamera::install();
 }

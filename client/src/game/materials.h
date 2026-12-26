@@ -28,6 +28,14 @@ enum class Result { done, waiting, not_ready, failed };
 // The server's materials and texts of an object, by index, on the actor that draws it.
 Result apply(uintptr_t actor, int model, const std::map<int, net::msg::ObjectMaterial>& materials);
 
+// SA draws some of its models from both sides: one stands in a shed and sees its walls. This game's materials of most of
+// them are seen from the front only, and the shed was not there from within. An object of such a model gets their
+// two-sided kind, in every slot the server has no material of its own in. After apply().
+void from_both_sides(uintptr_t actor, int model);
+
+// How far what the actor draws is seen, centimetres.
+void seen_up_to(uintptr_t actor, float centimetres);
+
 // An object of SA-MP's own (a model this game has not): its mesh is hung on the actor of an object of the game,
 // whose own mesh is hidden, with this game's materials where it has the textures. Called again when the actor or
 // the server's materials change.

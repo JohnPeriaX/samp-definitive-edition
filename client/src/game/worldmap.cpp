@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "game/buildings.h"
+#include "game/gaps.h"
 #include "game/limits.h"
 #include "game/memory.h"
 #include "game/offsets.h"
@@ -283,7 +284,10 @@ void __fastcall hk_update(uintptr_t world) {
     std::vector<uintptr_t> levels;
     levels.swap(g_shown);
     if (!online::in_session()) return;
-    for (const uintptr_t level : levels) roomlight::shown(level);
+    for (const uintptr_t level : levels) {
+        roomlight::shown(level);
+        gaps::shown(level);
+    }
     buildings::look_now();
 }
 
@@ -292,6 +296,7 @@ void __fastcall hk_update(uintptr_t world) {
 void update() {
     roomlight::update(g_visits.now ? g_visits.count : 0, g_visits.lit, g_visits.map);
     roomsky::update();
+    gaps::update();
 }
 
 Interior interior() {

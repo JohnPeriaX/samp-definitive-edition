@@ -122,7 +122,6 @@ add_library(samp_client SHARED
   client/src/game/streamer.cpp
   client/src/game/footing.cpp
   client/src/game/acting.cpp
-  client/src/game/ahead.cpp
   client/src/game/pillion.cpp
   client/src/game/poses.cpp
   client/src/game/shots.cpp
@@ -176,6 +175,7 @@ add_library(samp_client SHARED
   client/src/game/radar.cpp
   client/src/game/radarmap.cpp
   client/src/game/gangzones.cpp
+  client/src/game/gaps.cpp
   client/src/game/gravity.cpp
   client/src/game/aboard.cpp
   client/src/game/edit.cpp
@@ -206,6 +206,7 @@ add_library(samp_client SHARED
   client/src/ui/kills.cpp
   client/src/ui/dialog.cpp
   client/src/ui/editor.cpp
+  client/src/ui/enlarge.cpp
   client/src/ui/keyboard.cpp
   client/src/ui/labels.cpp
   client/src/ui/txd.cpp

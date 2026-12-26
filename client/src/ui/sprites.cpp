@@ -10,12 +10,17 @@
 #include <cmath>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
+#include <thread>
+#include <tuple>
+#include <vector>
 
 #include "config.h"
 #include "log.h"
 #include "ui/classic.h"
+#include "ui/enlarge.h"
 #include "ui/overlay.h"
 #include "ui/safont.h"
 #include "ui/txd.h"
@@ -257,10 +262,159 @@ std::atomic<bool> g_any_wanted{false}, g_any_read{false};
 // Game thread: the original game's dictionaries read for sprites this game lacks.
 std::map<std::string, std::vector<txd::Image>> g_original;
 
+// --- small pictures shown large --------------------------------------------------------------------------
+
+// The same picture made anew for the pixels it covers (see enlarge.h). That takes a moment, so another thread does it, once
+// the sprite has stood still; until then the picture itself is stretched.
+constexpr int kLargestSource = 256;  // larger ones are sharp enough
+constexpr float kLargestSide = 2048;
+constexpr size_t kMostBytes = 64 << 20;
+constexpr double kStandsStill = 0.05, kForgotten = 20;  // seconds
+
+using Source = std::shared_ptr<const txd::Image>;
+using Size = std::tuple<const txd::Image*, int, int, int>;  // width and height in quarters of a pixel, how it is mirrored
+
+struct Large {  // one of a size, for the part of a pixel it begins at
+    overlay::Texture texture;
+    bool asked = false;
+    double since = 0, last = -1;  // seen without a break, seen last
+};
+constexpr int kParts = 4;  // of a pixel, each way
+struct Sized {
+    Source source;  // keeps its address its own
+    Large at[kParts * kParts];
+};
+struct Order {
+    Size size;
+    int part = 0;
+    Source source;
+    enlarge::Place place;
+};
+struct Made {
+    Size size;
+    int part = 0;
+    txd::Image image;
+};
+
+std::mutex g_large_mutex;
+std::vector<Order> g_orders;  // under g_large_mutex
+std::vector<Made> g_made;     // under g_large_mutex
+bool g_making = false;        // under g_large_mutex: the thread runs
+
+std::map<Size, Sized> g_large;  // render thread
+size_t g_large_bytes = 0;
+
+void make() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    for (;;) {
+        Order order;
+        {
+            std::lock_guard<std::mutex> lock(g_large_mutex);
+            if (g_orders.empty()) {
+                g_making = false;
+                return;
+            }
+            order = std::move(g_orders.back());  // the newest is the one on the screen
+            g_orders.pop_back();
+        }
+        Made made{order.size, order.part, enlarge::at_size(*order.source, order.place)};
+        std::lock_guard<std::mutex> lock(g_large_mutex);
+        g_made.push_back(std::move(made));
+    }
+}
+
+size_t bytes_of(const overlay::Texture& t) { return static_cast<size_t>(t.width) * t.height * 4; }
+
+void let_go(Large& large) {
+    if (!large.texture.view) return;
+    g_large_bytes -= bytes_of(large.texture);
+    overlay::free_texture(large.texture);
+}
+
+void take_made(double now) {
+    std::vector<Made> made;
+    {
+        std::lock_guard<std::mutex> lock(g_large_mutex);
+        made.swap(g_made);
+    }
+    for (Made& m : made) {
+        const auto it = g_large.find(m.size);
+        if (it == g_large.end()) continue;
+        Large& large = it->second.at[m.part];
+        let_go(large);
+        large.texture = overlay::create_texture(m.image);
+        if (large.texture.view) g_large_bytes += bytes_of(large.texture);
+    }
+    static double looked = 0;  // now and then: those nobody has seen for a while
+    if (now - looked < 1 && g_large_bytes <= kMostBytes) return;
+    looked = now;
+    const double keep = g_large_bytes > kMostBytes ? 2 : kForgotten;
+    for (auto it = g_large.begin(); it != g_large.end();) {
+        bool any = false;
+        for (Large& large : it->second.at) {
+            if (large.last >= 0 && now - large.last > keep) {
+                let_go(large);
+                large = Large();
+            }
+            any |= large.last >= 0;
+        }
+        it = any ? std::next(it) : g_large.erase(it);
+    }
+}
+
+// The picture for a..b, and which part of it lies there. False: there is none yet, or it would gain nothing.
+bool large_one(const Source& source, const ImVec2& a, const ImVec2& b, bool flip_x, bool flip_y, void*& view, ImVec2& uv0, ImVec2& uv1) {
+    const float width = b.x - a.x, height = b.y - a.y;
+    if (!source || !enlarge::worth_it(*source, width, height) || width > kLargestSide || height > kLargestSide) return false;
+    const double now = ImGui::GetTime();
+    static double taken = -1;
+    if (now != taken) take_made(taken = now);
+    const auto quarters = [](float v) { return static_cast<int>(std::lround(v * kParts)); };
+    const int left = quarters(a.x), top = quarters(a.y);
+    const Size size{source.get(), quarters(width), quarters(height), (flip_x ? 1 : 0) | (flip_y ? 2 : 0)};
+    Sized& sized = g_large[size];
+    sized.source = source;
+    const int part_x = left & (kParts - 1), part_y = top & (kParts - 1), part = part_y * kParts + part_x;
+    Large& own = sized.at[part];
+    if (own.last < 0 || now - own.last > 0.25) own.since = now;
+    own.last = now;
+    if (!own.texture.view && !own.asked && now - own.since >= kStandsStill) {
+        own.asked = true;
+        const float x0 = static_cast<float>(part_x) / kParts, y0 = static_cast<float>(part_y) / kParts;
+        std::lock_guard<std::mutex> lock(g_large_mutex);
+        g_orders.push_back({size, part, source, {x0, y0, x0 + static_cast<float>(std::get<1>(size)) / kParts,
+                                                 y0 + static_cast<float>(std::get<2>(size)) / kParts, flip_x, flip_y}});
+        if (!g_making) {
+            g_making = true;
+            std::thread(make).detach();
+        }
+    }
+    int best = -1;
+    for (int i = 0; i < kParts * kParts && !own.texture.view; ++i) {  // on the move: one that begins elsewhere in a pixel
+        if (sized.at[i].texture.view) best = i;
+    }
+    if (own.texture.view) best = part;
+    if (best < 0) return false;
+    Large& used = sized.at[best];
+    used.last = now;
+    // Where in the picture a and b are: a pixel of it on every pixel of the screen.
+    const float w = static_cast<float>(used.texture.width), h = static_cast<float>(used.texture.height);
+    const float x = best == part ? a.x - std::floor(static_cast<float>(left) / kParts) : static_cast<float>(best % kParts) / kParts;
+    const float y = best == part ? a.y - std::floor(static_cast<float>(top) / kParts) : static_cast<float>(best / kParts) / kParts;
+    uv0 = ImVec2(x / w, y / h);
+    uv1 = ImVec2((x + width) / w, (y + height) / h);
+    view = used.texture.view;
+    return true;
+}
+
 // Render thread.
+struct Sprite {
+    overlay::Texture texture;
+    Source source;  // null: large already, or of one colour
+};
 std::set<std::string> g_asked;  // "dictionary:sprite", or a dictionary of this game's own files
-std::map<std::string, std::map<std::string, overlay::Texture>> g_dictionaries;
-std::map<Shape, overlay::Texture> g_shapes;
+std::map<std::string, std::map<std::string, Sprite>> g_dictionaries;
+std::map<Shape, Sprite> g_shapes;
 
 void take_read() {
     if (!g_any_read.exchange(false)) return;
@@ -270,15 +424,16 @@ void take_read() {
         read.swap(g_read);
     }
     for (auto& [dictionary, images] : read) {
-        std::map<std::string, overlay::Texture>& to = g_dictionaries[dictionary];
-        for (const txd::Image& image : images) {
+        std::map<std::string, Sprite>& to = g_dictionaries[dictionary];
+        for (txd::Image& image : images) {
             const overlay::Texture t = overlay::create_texture(image, true);
-            if (t.view) to[lower(image.name)] = t;
+            const std::string name = lower(image.name);
+            if (t.view) to[name] = Sprite{t, small_picture(std::move(image))};
         }
     }
 }
 
-const overlay::Texture* find(const std::string& dictionary, const std::string& name) {
+const Sprite* find(const std::string& dictionary, const std::string& name) {
     take_read();
     const auto d = g_dictionaries.find(dictionary);
     if (d != g_dictionaries.end()) {
@@ -297,12 +452,29 @@ const overlay::Texture* find(const std::string& dictionary, const std::string& n
     auto it = g_shapes.find(shape);
     if (it == g_shapes.end()) {
         const bool large = shape == Shape::Chit || shape == Shape::Ring || shape == Shape::Ball || shape == Shape::TvCorner;
-        it = g_shapes.emplace(shape, overlay::create_texture(picture(shape, large ? 256 : 128), true)).first;
+        txd::Image image = picture(shape, large ? 256 : 128);
+        const overlay::Texture t = overlay::create_texture(image, true);
+        it = g_shapes.emplace(shape, Sprite{t, small_picture(std::move(image))}).first;
     }
-    return it->second.view ? &it->second : nullptr;
+    return it->second.texture.view ? &it->second : nullptr;
+}
+
+void put(ImDrawList* dl, void* view, const Source& source, const ImVec2& a, const ImVec2& b, const ImVec2& uv0, const ImVec2& uv1,
+         uint32_t colour) {
+    void* large = nullptr;
+    ImVec2 from, to;
+    if (large_one(source, a, b, uv0.x > uv1.x, uv0.y > uv1.y, large, from, to))
+        dl->AddImage(reinterpret_cast<ImTextureID>(large), a, b, from, to, colour);
+    else
+        dl->AddImage(reinterpret_cast<ImTextureID>(view), a, b, uv0, uv1, colour);
 }
 
 }  // namespace
+
+std::shared_ptr<const txd::Image> small_picture(txd::Image image) {
+    if (image.width > kLargestSource || image.height > kLargestSource || !txd::to_bgra(image) || enlarge::plain(image)) return nullptr;
+    return std::make_shared<const txd::Image>(std::move(image));
+}
 
 // The folder of the original GTA San Andreas: the setting, or where SA-MP's own client has been told it is.
 std::wstring original_game() {
@@ -331,12 +503,13 @@ bool draw(ImDrawList* dl, const std::string& dictionary_any_case, const std::str
           const ImVec2& uv0, const ImVec2& uv1, uint32_t colour) {
     const std::string dictionary = lower(dictionary_any_case), name = lower(name_any_case);
     if (dictionary == "hud") {
-        void* view = safont::hud_sprite(name);
-        if (view) dl->AddImage(reinterpret_cast<ImTextureID>(view), a, b, uv0, uv1, colour);
+        std::shared_ptr<const txd::Image> source;
+        void* view = safont::hud_sprite(name, source);
+        if (view) put(dl, view, source, a, b, uv0, uv1, colour);
         return view != nullptr;
     }
-    if (const overlay::Texture* t = find(dictionary, name)) {
-        dl->AddImage(reinterpret_cast<ImTextureID>(t->view), a, b, uv0, uv1, colour);
+    if (const Sprite* s = find(dictionary, name)) {
+        put(dl, s->texture.view, s->source, a, b, uv0, uv1, colour);
         return true;
     }
     // White and blkdot are plain white squares, which servers stretch into bars and backgrounds.

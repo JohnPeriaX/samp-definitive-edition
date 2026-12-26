@@ -82,7 +82,14 @@ constexpr uint8_t lights_told(uint32_t kept) {
         if (broken >> k & 1) told = static_cast<uint8_t>(told | 1 << 2 * k);
     return told;
 }
+// Has a strobe script left the car with one front lamp broken? The game breaks a lamp only together with the wing or the
+// bumper beside it; a script breaks and mends them several times a second, and stops in the middle of that when its driver
+// gets out. The server then keeps that one lamp broken for everybody, in a front that is whole.
+constexpr bool left_by_strobe(const Damage& d) {
+    return ((d.lights & 0x03) != 0) != ((d.lights & 0x0c) != 0) && (d.panels & 0x00F000FF) == 0;
+}
 Damage damage(uintptr_t car);
+void mend_front_lamps(uintptr_t car);  // to be seen here only: damage() still says what the server did
 void set_damage(uintptr_t car, const Damage& d, bool arrives);  // (script) arrives: it was like that before we saw it
 // As SA-MP does it: doors 0 bonnet, 1 boot, then driver, passenger, back left, back right. Only the angle of it changes:
 // one that is broken stays so.

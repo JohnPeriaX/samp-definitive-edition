@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,10 @@ namespace sampde::sprites {
 // not known, or not read yet.
 bool draw(ImDrawList* dl, const std::string& dictionary, const std::string& name, const ImVec2& a, const ImVec2& b,
           const ImVec2& uv0, const ImVec2& uv1, uint32_t colour);
+
+// What a picture is kept as to be shown sharp when it is stretched; null when it would gain nothing: large already, or one
+// colour all over.
+std::shared_ptr<const txd::Image> small_picture(txd::Image image);
 
 // This game's own picture of a sprite (it keeps SA's sprites as Unreal textures T_<name>_BC): 1 found, 0 it has
 // none, -1 not known yet (ask again later).

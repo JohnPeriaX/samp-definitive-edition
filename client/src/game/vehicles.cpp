@@ -61,6 +61,7 @@ constexpr float kDeep = 100.0f;              // ...and so far when what is aroun
 constexpr ULONGLONG kSettledMs = 5000;
 constexpr float kObjectsAround = 100.0f;
 constexpr ULONGLONG kSlowModelMs = 10000;
+constexpr ULONGLONG kStrobeOverMs = 1500;   // a strobe light changes several times a second
 constexpr ULONGLONG kFlyingMs = 2000;        // a helicopter whose pilot's first packet comes this soon was in the air
 constexpr float kMostTurn = 0.02f;           // of a followed vehicle, per tick and axis
 constexpr float kUnderWheels = 0.5f;         // metres: the ground its driver is on
@@ -97,6 +98,8 @@ struct Vehicle {
     ULONGLONG component_at = 0;  // when the last model of one was asked for
     int trailer = -1;
     ULONGLONG hitched_at = 0;
+    bool strobed = false;        // one front lamp is broken in a whole front,
+    ULONGLONG lamps_at = 0;      // and when the server last changed its lamps
 
     net::CarSync sync;          // of its driver
     uint64_t sync_us = 0;
@@ -388,7 +391,12 @@ void apply_changes(Vehicle& v, uintptr_t c) {
     }
     if (changes & (kColour | kPaintjob)) paint(v);
     if (changes & kInterior) car::set_area(c, v.info.interior);
-    if (changes & kDamage) car::set_damage(c, {v.info.panels, v.info.doors, v.info.lights, v.info.tyres}, v.arrives);
+    if (changes & kDamage) {
+        const car::Damage d = {v.info.panels, v.info.doors, v.info.lights, v.info.tyres};
+        car::set_damage(c, d, v.arrives);
+        v.strobed = car::left_by_strobe(d);
+        if (v.arrives) v.lamps_at = 0;
+    }
     v.arrives = false;
     if (changes & kParams) apply_params(v, c);
     else if (changes & kLock) apply_lock(v);
@@ -408,6 +416,14 @@ void apply_changes(Vehicle& v, uintptr_t c) {
         }
         if (t && !wanted && !t->impossible) v.changes |= kTrailer;  // it is still on its way
     }
+}
+
+// Once the blinking has stopped both lamps shine.
+void after_strobe(int id, Vehicle& v, uintptr_t c) {
+    if (!v.strobed || GetTickCount64() - v.lamps_at < kStrobeOverMs) return;
+    v.strobed = false;
+    car::mend_front_lamps(c);
+    DLOG("vehicles: a strobe light has left vehicle %d with lights %02X: both lamps shine", id, v.info.lights);
 }
 
 // --- into the world ----------------------------------------------------------------------------
@@ -820,6 +836,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
             if (Vehicle* v = change(m.id, kDamage)) {
                 v->info.panels = m.panels;
                 v->info.doors = m.doors;
+                if (v->info.lights != m.lights) v->lamps_at = GetTickCount64();
                 v->info.lights = m.lights;
                 v->info.tyres = m.tyres;
             }
@@ -980,6 +997,7 @@ void update(bool in_world) {
             if (!(c = car_of(v))) continue;
         }
         if (v.changes) apply_changes(v, c);
+        after_strobe(id, v, c);
         work_on_components(v, c, id);
         keep_engine(v, c, id);
         const bool ours = me && car::sitting(c, 0) == me;
