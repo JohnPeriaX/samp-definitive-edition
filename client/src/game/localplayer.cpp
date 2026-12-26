@@ -627,6 +627,17 @@ void fill_aim(uintptr_t me, net::LocalState& s) {
 void fill(net::LocalState& s) {
     const uintptr_t me = ped::local();
     if (!me) return;
+    // Record the actual task and controls while diagnosing local jetpack behaviour.
+    static ULONGLONG jetpack_log_at = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (ped::task_running(me, off::kTaskJetpack) && now - jetpack_log_at >= 1000) {
+        jetpack_log_at = now;
+        const ped::Vec3 speed = ped::speed(me);
+        const remote::LocalInput keys = remote::local_input();
+        DLOG("localplayer: jetpack space %d shift %d keys %04X axes %d %d off %d standing %d speed %.3f %.3f %.3f",
+             input::down(VK_SPACE), input::down(VK_SHIFT), keys.keys, keys.left_right, keys.up_down, keys.off,
+             ped::standing(me), speed.x, speed.y, speed.z);
+    }
     uintptr_t c = ped::vehicle(me);
     if (refused(me, c)) c = 0;  // on foot until it is out again
     const int seat = car::seat_of(c, me);
@@ -667,7 +678,12 @@ void fill(net::LocalState& s) {
     // On a bicycle that key is the hop, which the others then see: it is told when this game's own key makes it hop.
     const bool bicycle = c && car::kind(c) == car::Kind::Bmx;
     s.keys |= static_cast<uint16_t>(input::extra_keys(c != 0) & (bicycle ? ~kActionKey : ~0));
-    s.extra_key = input::extra_key();
+    const int weapon_slot = mem::field<int8_t>(me, off::kPedWeaponSlot);
+    if (weapon_slot >= 0 && weapon_slot < 13) {
+        const ped::Weapon held = ped::weapon_in_slot(me, weapon_slot);
+        if (held.type > 15 && held.type != 46 && held.ammo == 0) s.keys &= static_cast<uint16_t>(~0x4);
+    }
+    s.extra_key = input::extra_key(c != 0);
 
     const int id = vehicles::id_of(c);
     if (id < 0 || seat < 0) return;

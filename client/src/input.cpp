@@ -45,10 +45,10 @@ Arrows arrows() {
     return {axis(VK_LEFT, VK_RIGHT), axis(VK_UP, VK_DOWN)};
 }
 
-uint8_t extra_key() {
+uint8_t extra_key(bool in_vehicle) {
     if (down('Y')) return 1;
     if (down('N')) return 2;
-    return down('H') ? 3 : 0;
+    return down(in_vehicle ? 'R' : 'H') ? 3 : 0;
 }
 
 }  // namespace sampde::input

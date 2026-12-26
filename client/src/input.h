@@ -16,6 +16,6 @@ struct Arrows {
     int16_t left_right = 0, up_down = 0;
 };
 Arrows arrows();
-uint8_t extra_key();  // SA-MP's additional key: 1 = Y, 2 = N, 3 = H, 0 = none of them
+uint8_t extra_key(bool in_vehicle);  // 1 = Y, 2 = N, 3 = H on foot or R in a vehicle
 
 }  // namespace sampde::input

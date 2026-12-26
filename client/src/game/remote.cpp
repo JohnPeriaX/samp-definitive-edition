@@ -548,7 +548,8 @@ void read_local_input(uintptr_t ped) {
     g_local.ducking = ped::ducking(ped);
     const ControlsOn on;
     g_local.off = on.were_off();
-    if (action_held(kActionEnterExit)) g_local.keys |= kKeyEnterExit;
+    if (action_held(kActionEnterExit) &&
+        (ped::in_vehicle(ped) || !ped::task_running(ped, off::kTaskJetpack))) g_local.keys |= kKeyEnterExit;
     if (ped::in_vehicle(ped)) {
         read_local_driving(pad);
         const uintptr_t vehicle = ped::vehicle(ped);
