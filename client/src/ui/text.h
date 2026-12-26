@@ -14,6 +14,7 @@ struct ImVec2;
 namespace sampde::text {
 
 enum class Coding { Server, Utf8 };
+bool uses_thai_cec(const std::string& text, Coding coding);
 
 struct Segment {
     uint32_t rgb;      // 0xRRGGBB

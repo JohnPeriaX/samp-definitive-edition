@@ -51,6 +51,8 @@ const char kDefaultIni[] =
     "pause_on_focus_loss=0\r\n"
     "; 1 = keyboard helicopter controls, 0 = game's own controls\r\n"
     "classic_heli_controls=1\r\n"
+    "; 1 = compensate Thai color tags, 0 = use their literal positions\r\n"
+    "thai_cec_colors=1\r\n"
     "; chat text size in pixels at 1080p\r\n"
     "chat_font_size=18\r\n"
     "; 1 = other players move with the game's own player controls, 0 = the older simple way\r\n"
@@ -212,6 +214,7 @@ void load_config(const std::wstring& dir, int instance) {
     c.loading_screen = read_int(p, L"boot", L"loading_screen", c.loading_screen) != 0;
     c.pause_on_focus_loss = read_int(p, L"game", L"pause_on_focus_loss", c.pause_on_focus_loss) != 0;
     c.classic_heli_controls = read_int(p, L"game", L"classic_heli_controls", c.classic_heli_controls) != 0;
+    c.thai_cec_colors = read_int(p, L"game", L"thai_cec_colors", c.thai_cec_colors) != 0;
     c.chat_font_size = std::clamp(read_int(p, L"game", L"chat_font_size", c.chat_font_size), 8, 60);
     c.native_players = read_int(p, L"game", L"native_players", c.native_players) != 0;
     c.remove_buildings = read_int(p, L"game", L"remove_buildings", c.remove_buildings) != 0;

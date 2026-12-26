@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "config.h"
 #include "ui/theme.h"
 
 namespace sampde::text {
@@ -30,28 +31,89 @@ ImU32 rgba(uint32_t rgb) { return IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF
 
 }  // namespace
 
+bool uses_thai_cec(const std::string& text, Coding coding) {
+    if (coding != Coding::Server || !servers_are_thai() || !config().thai_cec_colors) return false;
+    return std::any_of(text.begin(), text.end(), [](unsigned char c) {
+        return (c >= 0xA1 && c <= 0xDA) || (c >= 0xDF && c <= 0xFB);
+    });
+}
+
 std::vector<Rich> parse_lines(const std::string& text, uint32_t base_rgb, Coding coding) {
+    std::string stripped;
+    struct Tag { size_t at; uint32_t rgb; };
+    std::vector<Tag> tags;
+    stripped.reserve(text.size());
+    for (size_t i = 0; i < text.size();) {
+        uint32_t rgb = 0;
+        if (colour_code(text.data() + i, text.data() + text.size(), rgb)) {
+            tags.push_back({stripped.size(), rgb});
+            i += 8;
+            continue;
+        }
+        stripped.push_back(text[i]);
+        ++i;
+    }
+    if (uses_thai_cec(text, coding)) {
+        const auto is_mark = [](unsigned char c) {
+            return c == 0xD1 || c == 0xD3 || (c >= 0xD4 && c <= 0xDA) || (c >= 0xE7 && c <= 0xEE);
+        };
+        const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
+        std::vector<Rich> lines(1);
+        std::string run;
+        uint32_t colour = base_rgb & 0xFFFFFF;
+        bool coded = false;
+        size_t cursor = 0;
+        const auto flush = [&] {
+            if (!run.empty()) lines.back().push_back({colour, utf8_from_server(run), coded});
+            run.clear();
+        };
+        for (size_t i = 0; i < stripped.size();) {
+            const char ch = stripped[i];
+            if (space(ch)) {
+                if (ch == '\n') { flush(); lines.emplace_back(); }
+                else if (ch != '\r') run += ch == '\t' ? ' ' : ch;
+                ++i;
+                continue;
+            }
+            while (cursor < text.size() && space(text[cursor])) ++cursor;
+            while (cursor < text.size()) {
+                uint32_t next = 0;
+                if (!colour_code(text.data() + cursor, text.data() + text.size(), next)) break;
+                flush();
+                colour = next;
+                coded = true;
+                cursor += 8;
+                while (cursor < text.size() && space(text[cursor])) ++cursor;
+            }
+            if (cursor < text.size()) ++cursor;
+            run += stripped[i++];
+            while (i < stripped.size() && is_mark(static_cast<unsigned char>(stripped[i]))) run += stripped[i++];
+        }
+        flush();
+        return lines;
+    }
     std::vector<Rich> out(1);
     std::string run;
     uint32_t colour = base_rgb & 0xFFFFFF;
     bool coded = false;
+    size_t next_tag = 0;
     auto flush = [&] {
         if (!run.empty()) out.back().push_back({colour, coding == Coding::Utf8 ? run : utf8_from_server(run), coded});
         run.clear();
     };
-    const char* const end = text.c_str() + text.size();
-    for (const char* p = text.c_str(); p < end && *p; ++p) {
-        uint32_t next = 0;
-        if (colour_code(p, end, next)) {
+    for (size_t i = 0; i <= stripped.size(); ++i) {
+        while (next_tag < tags.size() && tags[next_tag].at <= i) {
             flush();
-            colour = next;
+            colour = tags[next_tag++].rgb;
             coded = true;
-            p += 7;
-        } else if (*p == '\n') {
+        }
+        if (i == stripped.size()) break;
+        const char ch = stripped[i];
+        if (ch == '\n') {
             flush();
             out.emplace_back();
-        } else if (*p != '\r') {
-            run += static_cast<unsigned char>(*p) < 32 ? ' ' : *p;
+        } else if (ch != '\r') {
+            run += static_cast<unsigned char>(ch) < 32 ? ' ' : ch;
         }
     }
     flush();
