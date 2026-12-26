@@ -229,6 +229,7 @@ add_library(samp_client SHARED
   client/src/ui/curtain.cpp
   client/src/ui/pointer.cpp
   client/src/ui/overlay.cpp
+  client/src/ui/dx12bridge.cpp
   client/src/ui/menu.cpp
   client/src/ui/netstats.cpp
   client/src/ui/nowplaying.cpp
