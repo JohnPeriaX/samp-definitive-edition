@@ -120,6 +120,8 @@ bool VehicleDamage::read(BitStream& in) {
     return in.read_u16(id) && in.read_u32(panels) && in.read_u32(doors) && in.read_u8(lights) && in.read_u8(tyres);
 }
 
+bool VehicleTires::read(BitStream& in) { return in.read_u16(id) && in.read_u8(tyres); }
+
 bool VehicleSpeed::read(BitStream& in) { return in.read_u8(turn) && msg::read(in, speed); }
 
 bool VehicleTuning::read(BitStream& in) {
@@ -390,7 +392,8 @@ bool is_world_rpc(uint8_t id) {
     case TextDrawShow::kId: case TextDrawHide::kId: case TextDrawText::kId:
     case VehicleAdd::kId: case VehicleRemove::kId: case PutInVehicle::kId: case PlayerEntersVehicle::kId:
     case PlayerLeavesVehicle::kId: case VehiclePos::kId: case VehicleAngle::kId: case VehicleHealth::kId:
-    case VehicleParams::kId: case VehicleInterior::kId: case VehicleDamage::kId: case VehicleSpeed::kId:
+    case VehicleParams::kId: case VehicleInterior::kId: case VehicleDamage::kId: case VehicleTires::kId:
+    case VehicleSpeed::kId:
     case VehicleForPlayer::kId:
     case VehicleTuning::kId: case VehicleComponentGone::kId: case TrailerAttach::kId: case TrailerDetach::kId:
     case VehicleCollisions::kId: case VehiclePlate::kId:
@@ -545,6 +548,11 @@ std::string describe(uint8_t id, BitStream& in) {
         if (parse(in, m, out))
             out = format("vehicle %u damage panels %08X doors %08X lights %02X tyres %02X", m.id, m.panels, m.doors,
                          m.lights, m.tyres);
+        break;
+    }
+    case VehicleTires::kId: {
+        VehicleTires m;
+        if (parse(in, m, out)) out = format("vehicle %u tyres %02X", m.id, m.tyres);
         break;
     }
     case VehicleSpeed::kId: {
