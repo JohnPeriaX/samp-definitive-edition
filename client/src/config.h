@@ -10,6 +10,7 @@ struct Config {
     int port = 7777;
     std::string name = "Player";
     std::string password;
+    int text_code_page = 0;  // 0 = automatic; otherwise the server's Windows code page
 
     // [boot]
     bool skip_intro = true;       // stop the Rockstar intro movie as soon as it starts
