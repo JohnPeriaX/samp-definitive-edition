@@ -538,7 +538,8 @@ void update_panels() {
             shown_at = now;
             std::vector<scoreboard::Row> rows;
             for (const net::PlayerRow& p : g_session->players())
-                rows.push_back({p.id, p.name, p.colour >> 8, static_cast<int>(p.score), p.ping, p.me});
+                if (!p.npc)  // neither listed nor counted by SA-MP (samp.dll R5 0x6ed30)
+                    rows.push_back({p.id, p.name, p.colour >> 8, static_cast<int>(p.score), p.ping, p.me});
             scoreboard::publish(g_server_name, std::move(rows));
         }
     } else {

@@ -22,6 +22,7 @@ void spawn();                                // the player spawns: the camera is
 void run(bool spawning);
 
 bool spectating();
+bool flies();          // from one place to another, by the server's order
 ped::Vec3 position();  // of the camera itself
 
 }  // namespace sampde::camera

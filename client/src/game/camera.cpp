@@ -40,6 +40,7 @@ struct Target {
 std::deque<std::function<void()>> g_orders;
 bool g_spectating = false;
 Target g_target;
+ULONGLONG g_flies_until = 0;
 
 void order(std::function<void()> f) { g_orders.push_back(std::move(f)); }
 
@@ -47,7 +48,10 @@ int32_t local_handle() { return ped::handle_of(ped::local()); }
 
 // What SA-MP does for a server's orders, command for command (CCamera, samp.dll 0.3.7-R1 0x98f30 to 0x991d0). A camera
 // that flies does so whatever the camera's mode is, and stays where it ends until something takes it back.
-void stop_flight() { native::Command(0x0925).run(); }  // camera_reset_new_scriptables
+void stop_flight() {
+    g_flies_until = 0;
+    native::Command(0x0925).run();  // camera_reset_new_scriptables
+}
 
 void fly(const msg::Vec& from, const msg::Vec& to, int ms) {
     stop_flight();
@@ -136,6 +140,7 @@ void follow_target() {
 void reset() {
     g_orders.clear();
     g_target = Target();
+    g_flies_until = 0;
     if (g_spectating) order([] { hide_player(false); });
     g_spectating = false;
 }
@@ -182,8 +187,12 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         if (time <= 0) return true;
         order([m, time] {
             if (g_target.kind == Target::Kind::Object) g_target = Target();
-            if (m.position) fly(m.from, m.to, time);
-            else turn(m.from, m.to, time);
+            if (m.position) {
+                fly(m.from, m.to, time);
+                g_flies_until = GetTickCount64() + static_cast<ULONGLONG>(time);
+            } else {
+                turn(m.from, m.to, time);
+            }
         });
         return true;
     }
@@ -256,6 +265,7 @@ void run(bool spawning) {
 }
 
 bool spectating() { return g_spectating; }
+bool flies() { return GetTickCount64() < g_flies_until; }
 
 ped::Vec3 position() {
     const uintptr_t m = mem::at<uintptr_t>(off::kCamera + off::kEntityMatrix);
