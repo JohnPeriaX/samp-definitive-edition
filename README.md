@@ -117,6 +117,26 @@ The game starts through Steam and joins the server by itself. The first time tak
   do. It also tells how to install by hand.
 - **To remove it:** *Windows Settings → Apps → samp-de*, and *Open Multiplayer Launcher* in the same list.
 
+
+<details>
+<summary>Local server settings</summary>
+
+   ```ini
+   [server]
+   host=127.0.0.1
+   port=7777
+   name=Your_Name
+   password=
+   client_version=R5
+   ```
+
+Set client_version under [server] to R5, R2, or R3 to choose the 0.3.7 version reported to the server. The default is R5: it reports `0.3.7-R5`, handles several client check types, and writes the challenge after the version string as the R5 client does. R2 and R3 change only the version string, and compatibility with individual servers may vary.
+
+Server text normally follows the existing automatic encoding choice. If a server uses a different encoding, set `text_code_page` under `[server]` in `samp-de.ini` (for example `874` for Thai, `1251` for Cyrillic, or `65001` for UTF-8); `0` keeps automatic detection. Text can only be rendered when the selected font contains the required glyphs.
+
+
+</details>
+
 ## What is done
 
 **Fork changes:**
@@ -165,7 +185,7 @@ is not done yet.
 - [x] Network statistics (F5): ping, losses and FPS with the curve of the last minute
 - [x] Debug log of the network and the game (`samp-de.debug.log`)
 - [x] Server browser with favourites and the internet list: the open.mp launcher
-- [ ] `SendClientCheck`
+- [ ] `SendClientCheck` (partial; additional check types need in-game testing)
 
 </details>
 
