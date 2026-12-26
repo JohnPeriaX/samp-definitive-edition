@@ -1,4 +1,5 @@
 #include "ui/signtext.h"
+#include "ui/text.h"
 
 #include <windows.h>
 
@@ -15,12 +16,6 @@ struct Run {
     std::wstring text;
     uint32_t rgb;
 };
-
-std::wstring wide(const std::string& s) {
-    std::wstring out(s.size(), L'\0');
-    if (!s.empty()) out.resize(static_cast<size_t>(MultiByteToWideChar(1251, 0, s.data(), static_cast<int>(s.size()), out.data(), static_cast<int>(out.size()))));
-    return out;
-}
 
 bool code_at(const std::string& s, size_t i, uint32_t& rgb) {  // {RRGGBB}
     if (i + 8 > s.size() || s[i] != '{' || s[i + 7] != '}') return false;
@@ -40,7 +35,7 @@ std::vector<std::vector<Run>> lines_of(const Text& t) {
     uint32_t rgb = t.colour & 0xFFFFFF;
     std::string run;
     const auto flush = [&] {
-        if (!run.empty()) lines.back().push_back({wide(run), rgb});
+        if (!run.empty()) lines.back().push_back({text::widen_server(run), rgb});
         run.clear();
     };
     for (size_t i = 0; i < t.text.size(); ++i) {
@@ -93,7 +88,7 @@ bool draw(const Text& t, txd::Image& out) {
     // D3DXCreateFont(height, 0, bold ? 700 : 400, 1 mip, not italic, any charset, defaults, face)
     const HFONT font = CreateFontW(std::clamp(t.font_size, 1, 255) * kFiner, 0, 0, 0, t.bold ? FW_BOLD : FW_NORMAL, FALSE, FALSE,
                                    FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-                                   DEFAULT_PITCH | FF_DONTCARE, wide(t.font).c_str());
+                                   DEFAULT_PITCH | FF_DONTCARE, text::widen_server(t.font).c_str());
     const bool ok = dc && bitmap && font;
     if (ok) {
         const HGDIOBJ old_bitmap = SelectObject(dc, bitmap), old_font = SelectObject(dc, font);
