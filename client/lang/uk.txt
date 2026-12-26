@@ -83,12 +83,15 @@ setting_timestamp = Час у чаті
 setting_name_tags = Ніки над головою
 setting_paused_sign = Пісочний годинник у тих, хто згорнув гру
 setting_fps_limit = Обмеження FPS
+setting_heli_keys = Клавіші вертольота
 setting_reset = Повернути як було
 value_as_the_game = як у грі ({language})
 value_solid = непрозорі
 value_normal = звичайний
 value_hidden = прихований
 value_no_limit = немає
+value_keys_game = як у цій грі
+value_keys_original = як у San Andreas (W, S, Q, E, стрілки)
 
 ; --- Кольори кнопок
 

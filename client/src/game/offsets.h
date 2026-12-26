@@ -1193,6 +1193,10 @@ constexpr uintptr_t kFnPadFireDown = 0x115c2d0;     // bool CPad::WeaponJustDown
 constexpr char kSigPadFire[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24";
 constexpr uintptr_t kFnPadCarFire = 0x1158ee0;      // int16 CPad::GetCarGunFired(this)
 constexpr char kSigPadCarFire[] = "40 53 48 83 EC 20 66 83 79 30 00 48 8B D9 74 08 33 C0 48 83 C4 20";
+constexpr uintptr_t kFnPadGun = 0x1158a60;          // int16 CPad::...(this, bool, bool aircraft, bool): 2 = the gun of an aircraft fires
+constexpr char kSigPadGun[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 20 0F B6 05";
+constexpr uintptr_t kFnPadRocket = 0x1159070;       // bool CPad::...(this): the rockets of an aircraft
+constexpr char kSigPadRocket[] = "48 83 EC 28 66 83 79 30 00 75 66";
 constexpr uintptr_t kFnPadSprint = 0x115a610;       // bool CPad::GetSprint(this, int, bool)
 constexpr char kSigPadSprint[] = "48 89 6C 24 10 48 89 74 24 18 48 89 7C 24";
 // float CPlayerPed::ControlButtonSprint(ped, int what, bool no_key): see legs::pace. On a bicycle the key is the gas.

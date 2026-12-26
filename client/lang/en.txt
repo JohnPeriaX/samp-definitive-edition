@@ -84,12 +84,15 @@ setting_timestamp = Time in chat
 setting_name_tags = Names above heads
 setting_paused_sign = Hourglass over minimised players
 setting_fps_limit = FPS limit
+setting_heli_keys = Helicopter keys
 setting_reset = Reset to defaults
 value_as_the_game = same as the game ({language})
 value_solid = solid
 value_normal = normal
 value_hidden = hidden
 value_no_limit = none
+value_keys_game = this game's
+value_keys_original = as in San Andreas (W, S, Q, E, arrows)
 
 ; --- The colours of the buttons
 

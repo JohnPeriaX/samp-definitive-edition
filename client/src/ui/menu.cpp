@@ -99,6 +99,7 @@ constexpr SettingRow kSettings[] = {
     {Id::setting_name_tags, Key::NameTags},
     {Id::setting_paused_sign, Key::PausedSign},
     {Id::setting_fps_limit, Key::FpsLimit},
+    {Id::setting_heli_keys, Key::HeliKeys},
     {Id::setting_reset, Key::Count},
 };
 
@@ -116,6 +117,7 @@ std::vector<int> choices(Key key) {
     case Key::ChatLines: return {10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
     case Key::ChatOpacity: return {std::begin(kChatSteps), std::end(kChatSteps)};
     case Key::FpsLimit: return {0, 30, 60, 75, 90, 120, 144, 165, 240};
+    case Key::HeliKeys: return {0, 1};
     default: return {};
     }
 }
@@ -137,6 +139,7 @@ std::string value_name(Key key, int value) {
     case Key::FontStep: return value == 0 ? tr(Id::value_normal) : (value > 0 ? "+" : "") + std::to_string(value);
     case Key::FpsLimit: return value == 0 ? tr(Id::value_no_limit) : std::to_string(value);
     case Key::ChatLines: return std::to_string(value);
+    case Key::HeliKeys: return tr(value ? Id::value_keys_original : Id::value_keys_game);
     default: return tr(value ? Id::word_on : Id::word_off);
     }
 }

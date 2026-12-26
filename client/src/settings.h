@@ -20,6 +20,7 @@ enum class Key {
     HeadMove,       // /headmove
     CameraTarget,   // /ctd; off again in the next game
     MusicMessages,  // /audiomsg
+    HeliKeys,       // of a helicopter: 0 = this game's, 1 = San Andreas's
     Count
 };
 
