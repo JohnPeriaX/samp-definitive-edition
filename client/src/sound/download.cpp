@@ -83,6 +83,28 @@ bool parse(std::string_view url, Address& out) {
     return !out.host.empty() && std::all_of(out.host.begin(), out.host.end(), host_letter);
 }
 
+std::string resolve(std::string_view base, std::string_view named) {
+    Address a;
+    if (const size_t colon = named.find(':'); colon != std::string_view::npos && colon < named.find_first_of("/?#"))
+        return parse(named, a) ? std::string(named) : std::string();  // whole, or of another kind (mms:, C:)
+    if (named.empty() || !parse(base, a)) return {};
+    const std::string scheme = a.secure ? "https:" : "http:";
+    if (named.substr(0, 2) == "//") return scheme + std::string(named);
+    std::string root = scheme + "//" + a.host;
+    if (a.port != (a.secure ? 443 : 80)) root += ":" + std::to_string(a.port);
+    if (named[0] == '/') return root + std::string(named);
+    const std::string path = a.path.substr(0, a.path.find('?'));
+    if (named[0] == '?') return root + path + std::string(named);
+    // Beside it; "./" and "../" as they are meant.
+    std::string folder = path.substr(0, path.rfind('/') + 1);
+    while (named.substr(0, 2) == "./" || named.substr(0, 3) == "../") {
+        const bool up = named[1] == '.';
+        named.remove_prefix(up ? 3 : 2);
+        if (up && folder.size() > 1) folder.erase(folder.rfind('/', folder.size() - 2) + 1);
+    }
+    return root + folder + std::string(named);
+}
+
 std::string_view Answer::line(std::string_view name) const {
     for (const auto& [key, value] : lines)
         if (key == name) return value;
@@ -237,20 +259,14 @@ bool Download::open(const std::string& url) {
     for (int turn = 0; turn < kMostTurns && !stop_; ++turn) {
         close();
         if (!open_http(at)) return false;
+        address_ = at;
         const std::string on(answer_.line("location"));
         if (answer_.state < 300 || answer_.state >= 400 || on.empty()) {
             if (answer_.state >= 200 && answer_.state < 300) return true;
             error_ = "the answer " + std::to_string(answer_.state);
             return false;
         }
-        Address from;
-        if (on.find("://") != std::string::npos) at = on;
-        else if (parse(at, from)) {
-            const std::string root = std::string(from.secure ? "https://" : "http://") + from.host + ":" + std::to_string(from.port);
-            at = on.compare(0, 2, "//") == 0 ? (from.secure ? "https:" : "http:") + on
-                 : on[0] == '/'              ? root + on
-                                             : root + from.path.substr(0, from.path.substr(0, from.path.find('?')).rfind('/') + 1) + on;
-        }
+        at = resolve(at, on);
     }
     error_ = "sent on too often";
     return false;

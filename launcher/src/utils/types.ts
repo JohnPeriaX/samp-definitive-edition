@@ -33,10 +33,18 @@ export const SAMP_DLL_VERSIONS = [
   "037R5_samp.dll",
   "03DL_samp.dll",
   "custom",
-  "definitive", // GTA San Andreas - The Definitive Edition with the samp-de client
+  "definitive", // GTA San Andreas - The Definitive Edition with the samp-de client, as the client itself is set
+  "definitive-r1", // the same as another release of SA-MP: servers may ask for one
+  "definitive-r3",
+  "definitive-r4",
+  "definitive-r5",
 ] as const;
 
 export type SAMPDLLVersions = (typeof SAMP_DLL_VERSIONS)[number];
+export type DefinitiveVersions = Extract<
+  SAMPDLLVersions,
+  `definitive${string}`
+>;
 
 // Server-related interfaces with improved type safety
 export interface Player {
@@ -136,6 +144,10 @@ export const isValidSortType = (value: string): value is SortType => {
 export const isValidListType = (value: string): value is ListType => {
   return LIST_TYPES.includes(value as ListType);
 };
+
+export const isDefinitive = (
+  version: SAMPDLLVersions
+): version is DefinitiveVersions => version.startsWith("definitive");
 
 export const isValidSAMPVersion = (value: string): value is SAMPDLLVersions => {
   return SAMP_DLL_VERSIONS.includes(value as SAMPDLLVersions);

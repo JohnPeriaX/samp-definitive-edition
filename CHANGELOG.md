@@ -3,6 +3,61 @@
 What changed in each release. The launcher installs new releases by itself; the newest one is on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [1.2.1](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.2.1) - 2026-12-26
+
+**Players**
+
+- Fixed the character punching without end while unarmed, until you reconnected. ([#1]), ([#4])
+- Fixed aiming: the character now faces the crosshair at once instead of turning to it first. ([d4ad1cd])
+- Fixed the crouch key, which works when it is pressed and not when it is released. Sprint and the enter key make you stand up, and you no longer crouch while running. ([5e01e2b])
+- Fixed others seeing you slide on for up to a quarter of a second after you had stopped. ([#3]), ([d4ad1cd])
+- Fixed jumps and falls of other players, which began and ended in the wrong place. ([fb89277])
+
+**Vehicles**
+
+- Fixed helicopters not tilting forward and back with the arrow keys ↑ ↓ and Num 8 / 2. W and S still do it too. ([#4]), ([d4ad1cd])
+- Fixed the sync of helicopters and planes: others see yours flown as you fly it, without rockets when you only climb, and theirs no longer react to your keys. ([d4ad1cd])
+- Fixed jerks of vehicles driven by others when their speed changes. ([50f60ce])
+- Fixed one headlight staying dark after a strobe light had been switched off, if the front of the car is undamaged. ([fc10daf])
+
+**World and screen**
+
+- Fixed a crash when a server sets a weather that the game does not have. ([50f60ce])
+- Fixed a hole in the ground at Easter Basin, and sheds and containers that could be seen through from the inside. ([fc10daf])
+- Fixed interiors that servers keep in the sky being visible from the ground. ([fc10daf])
+- Fixed blurry pictures in text draws that a server stretches. Their places, sizes and colours are the same. ([fc10daf])
+- Fixed unknown models being invisible: they show SA-MP's question mark. ([fc10daf])
+- Changed the look of the kill list, in SA-MP's place and order: dark plates, the game's own weapon pictures, smooth movement, signs for joining and leaving. F9 hides it. ([#3]), ([67f5a80])
+
+**Sound**
+
+- Added the rest of `PlayerPlaySound`: long ambient tracks, recorded voices, and the sound that stops them. ([#3]), ([d4ad1cd])
+- Fixed the music of the server being silent until you spawned, and playlists with relative addresses. ([#3]), ([d4ad1cd])
+
+**Servers**
+
+- Added a choice of the SA-MP version for servers that ask for one: *Definitive Edition R1*, *R3*, *R4* or *R5* in the launcher's list of versions, or `client_version=R5` in `samp-de.ini`. The default is still 0.3.7-R2. ([#2]), ([#3]), ([d4ad1cd])
+- Added Thai text, and `text_code_page` in `samp-de.ini` for servers that write in another alphabet than your Windows. ([#1]), ([#3]), ([d4ad1cd])
+- Added F6 to open the chat over a dialog of the server, as in SA-MP. ([#3]), ([d4ad1cd])
+- Fixed old SA-MP bugs that servers have worked around for years, among them world bounds that also held in interiors, frozen players walking on the spot, skin changes of dead players, and falling through the ground after `SetPlayerPosFindZ`. ([087d967])
+- Removed `/fpsboost`. ([fc10daf])
+
+**New contributors**
+
+- [@JohnPeriaX](https://github.com/JohnPeriaX) made their first contribution in [#1]: Support Thai legacy text and correct melee input return type.
+
+[#1]: https://github.com/PainFrenemy2/samp-definitive-edition/pull/1
+[#2]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/2
+[#3]: https://github.com/PainFrenemy2/samp-definitive-edition/pull/3
+[#4]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/4
+[087d967]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/087d967
+[50f60ce]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/50f60ce
+[5e01e2b]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/5e01e2b
+[67f5a80]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/67f5a80
+[d4ad1cd]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/d4ad1cd
+[fb89277]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/fb89277
+[fc10daf]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/fc10daf
+
 ## [1.2.0](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.2.0) - 2026-12-25
 
 **Players**
@@ -102,7 +157,7 @@ Everything the client can do so far, in one list. The numbers start anew here: t
 - **Crashes found so far are gone:** skins and models the game cannot show, a tuning shop's wheel, materials the engine had thrown out, the way back into a server's mapping.
 - **A start two to three seconds shorter,** a client of 3 MB, and a crash report that says what happened.
 
-**Not there yet:** the kill list on the screen, music streams, the object editor, number plates, changes made in mod shops, SA-MP's old menus and a few settings of servers. [The full list with ticks](README.md#features) is in the README.
+**Not there yet:** the kill list on the screen, music streams, the object editor, number plates, changes made in mod shops, SA-MP's old menus and a few settings of servers. [The full list with ticks](README.md#what-is-done) is in the README.
 
 The builds below, 0.39 to 0.93, led here. Their files are no longer offered; the links show their source.
 

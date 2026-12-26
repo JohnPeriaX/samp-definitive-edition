@@ -138,6 +138,7 @@ add_library(samp_client SHARED
   client/src/game/native.cpp
   client/src/game/online.cpp
   client/src/game/orders.cpp
+  client/src/game/outdoors.cpp
   client/src/game/ped.cpp
   client/src/game/remote.cpp
   client/src/game/riders.cpp

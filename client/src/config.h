@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "net/sampversion.h"
+
 namespace sampde {
 
 struct Config {
@@ -10,8 +12,8 @@ struct Config {
     int port = 7777;
     std::string name = "Player";
     std::string password;
-    std::string client_version = "R5";  // SA-MP 0.3.7 version reported to the server: R5, R2 or R3
-    int text_code_page = 0;  // 0 = automatic; otherwise a Windows code page used by the server
+    int samp_release = 5;  // of SA-MP 0.3.7, what the server is told: 1..5
+    int text_code_page = 0;                 // of the server's texts; 0 = by itself, see servertext.h
 
     // [boot]
     bool skip_intro = true;       // stop the Rockstar intro movie as soon as it starts
@@ -40,9 +42,9 @@ struct Config {
 };
 
 // Reads <dir>\samp-de.ini, writing a default file first if there is none. The command line may override the
-// server settings: -samp-name=, -samp-host=, -samp-port=, -samp-password=. Without -samp-name= the second copy
+// server settings: -samp-name=, -samp-host=, -samp-port=, -samp-password=, -samp-version=. Without -samp-name= the second copy
 // of the game on this PC (instance 2) plays as <name>_2, and so on.
-// A launcher's ticket (%LOCALAPPDATA%\samp-de\launch.ini, [launch] time= host= port= name= password=, at most
+// A launcher's ticket (%LOCALAPPDATA%\samp-de\launch.ini, [launch] time= host= port= name= password= version=, at most
 // kTicketSeconds old) puts the game online with its server. It stays until the game joins (forget_launch_ticket):
 // the Steam copy started by its exe first starts itself again through Steam, and that second process needs it too.
 // Then it is deleted, so the next start of the game by itself is the plain game again. [boot] online=always in the

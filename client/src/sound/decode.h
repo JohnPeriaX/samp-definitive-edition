@@ -43,7 +43,8 @@ private:
 // The title in "StreamTitle='…';StreamUrl='…';"; false: there is none in it.
 bool icy_title(std::string_view text, std::string& out);
 
-// A list of addresses (.pls, .m3u) instead of sound: the first of them, or empty.
+// A list of addresses (.pls, .m3u) instead of sound: the first of them, or empty. It may stand there as seen from the
+// list itself ("songs/1.mp3"), see resolve() in download.h.
 bool is_playlist(std::string_view url, std::string_view content_type);
 std::string first_of_playlist(std::string_view text);
 

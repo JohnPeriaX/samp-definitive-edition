@@ -53,6 +53,7 @@ struct Line {
 std::mutex g_mutex;  // guards everything below: game thread writes, render thread draws
 std::deque<Line> g_lines;
 bool g_typing = false;
+bool g_over_dialog = false;  // the input was opened over a dialog, which waits for it
 ui::TextField g_input(kMaxInput);
 float g_input_alpha = 0;
 float g_lines_alpha = 255;
@@ -88,9 +89,12 @@ void open_input() {
 }
 
 void close_input() {
-    g_typing = false;
+    g_typing = g_over_dialog = false;
     g_back = 0;
 }
+
+// A dialog is there and takes the keys: one that came while the input was open closes it.
+bool dialog_has_keys() { return dialog::is_open() && !(g_over_dialog && !dialog::is_local()); }
 
 // Line 0 to 9 of the newest ten, null when there are not so many yet.
 const Line* newest(size_t index) {
@@ -175,6 +179,20 @@ void put(uint32_t rgb, const std::string& message, text::Coding coding) {
     if (g_back > 0) g_back = std::min(g_back + 1, static_cast<int>(g_lines.size()) - 1);  // the view stays
 }
 
+// Every key while the input is open; g_mutex held.
+bool while_typing(const MSG& msg) {
+    if (msg.message == WM_CHAR) {
+        type(static_cast<wchar_t>(msg.wParam));
+        return true;
+    }
+    const size_t key = msg.wParam & 0xFF;
+    const bool repeat = (msg.lParam & 0x40000000) != 0;
+    // The key that opened the input is still down: it neither types nor closes it.
+    if (!(repeat && (key == g_opening || key == VK_F6))) edit_key(msg);
+    g_swallowed.set(key);
+    return true;
+}
+
 }  // namespace
 
 void add(uint32_t rgb, const char* message) { put(rgb, message, text::Coding::Server); }
@@ -225,19 +243,10 @@ bool handle_message(const MSG& msg) {
     if (msg.message != WM_KEYDOWN && msg.message != WM_CHAR) return false;
 
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_typing && !overlay::hud_visible()) close_input();
-    if (msg.message == WM_CHAR) {
-        if (!g_typing) return false;
-        type(static_cast<wchar_t>(msg.wParam));
-        return true;
-    }
+    if (g_typing && (!overlay::hud_visible() || dialog_has_keys())) g_typing = g_over_dialog = false;
+    if (g_typing) return while_typing(msg);
+    if (msg.message == WM_CHAR) return false;
     const bool repeat = (msg.lParam & 0x40000000) != 0;
-    if (g_typing) {
-        // The key that opened the input is still down: it neither types nor closes it.
-        if (!(repeat && (key == g_opening || key == VK_F6))) edit_key(msg);
-        g_swallowed.set(key);
-        return true;
-    }
     if (overlay::active() && overlay::hud_visible() && loading::finished() && page_key(key)) {
         g_swallowed.set(key);
         return true;
@@ -252,6 +261,26 @@ bool handle_message(const MSG& msg) {
     }
     g_swallowed.reset(key);  // the game sees this press, so it must see the release
     return false;
+}
+
+bool handle_over_dialog(const MSG& msg) {
+    const size_t key = msg.wParam & 0xFF;
+    // Only the keys whose press it took: the dialog has its own.
+    if (msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP) return g_swallowed.test(key) && handle_message(msg);
+    if (msg.message != WM_KEYDOWN && msg.message != WM_CHAR) return false;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_typing && g_over_dialog && overlay::hud_visible()) return while_typing(msg);
+    if (msg.message == WM_CHAR) return false;
+    if ((msg.lParam & 0x40000000) != 0) return g_swallowed.test(key);  // Enter held after sending does not answer the dialog
+    if (key != VK_F6 || !overlay::hud_visible() || !overlay::active() || !loading::finished()) {
+        g_swallowed.reset(key);
+        return false;
+    }
+    open_input();
+    g_over_dialog = true;
+    g_opening = key;
+    g_swallowed.set(key);
+    return true;
 }
 
 namespace {
@@ -412,8 +441,9 @@ bool draw_input(const overlay::Frame& f, float top, bool live) {
 }  // namespace
 
 void draw(const overlay::Frame& f) {
-    const bool covered = scoreboard::is_open() || palette::is_open();
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (!dialog::is_open()) g_over_dialog = false;
+    const bool asked = dialog_has_keys(), covered = asked || scoreboard::is_open() || palette::is_open();
     g_has_mouse = false;
     if (netstats::visible() && !g_typing) return;  // F5 held: the figures of the network in its place, as in SA-MP
     const ImGuiIO& io = ImGui::GetIO();

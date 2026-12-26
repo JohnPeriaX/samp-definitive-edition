@@ -288,20 +288,30 @@ bool is_playlist(std::string_view url, std::string_view content_type) {
 }
 
 std::string first_of_playlist(std::string_view text) {
+    const auto lower = [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); };
+    const auto trim = [](std::string_view s) {
+        while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+        while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
+        return s;
+    };
+    if (text.substr(0, 3) == "\xEF\xBB\xBF") text.remove_prefix(3);
+    bool pls = false;  // "[playlist]": there only File1=, File2= … are addresses
     while (!text.empty()) {
         const size_t end = text.find_first_of("\r\n");
-        std::string_view line = text.substr(0, end);
+        std::string_view line = trim(text.substr(0, end));
         text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
-        while (!line.empty() && (line.front() == ' ' || line.front() == '\t' || line.front() == '\xEF' || line.front() == '\xBB' || line.front() == '\xBF')) line.remove_prefix(1);
-        while (!line.empty() && (line.back() == ' ' || line.back() == '\t')) line.remove_suffix(1);
-        if (line.empty() || line.front() == '#' || line.front() == '[') continue;
-        const size_t equals = line.find('=');
-        if (equals != std::string_view::npos && line.find("://") == std::string_view::npos &&
-            line.substr(0, equals).find_first_of("/?") == std::string_view::npos) {
-            if (line.size() <= 4 || (line[0] != 'F' && line[0] != 'f') || equals >= 8) continue;
-            line.remove_prefix(equals + 1);
+        if (line.empty() || line[0] == '#' || line[0] == ';' || line[0] == '<') continue;  // '<': a page of a site
+        if (line[0] == '[') {
+            pls = true;
+            continue;
         }
-        if (!line.empty()) return std::string(line);
+        const size_t equals = line.find('=');
+        const bool file = equals != std::string_view::npos && equals >= 5 && equals < 10 && lower(line[0]) == 'f' && lower(line[1]) == 'i' &&
+                          lower(line[2]) == 'l' && lower(line[3]) == 'e' &&
+                          std::all_of(line.begin() + 4, line.begin() + static_cast<std::ptrdiff_t>(equals), [](char c) { return c == ' ' || (c >= '0' && c <= '9'); });
+        if (file) line = trim(line.substr(equals + 1));
+        else if (pls) continue;
+        if (line.find_first_of("./") != std::string_view::npos) return std::string(line);
     }
     return {};
 }

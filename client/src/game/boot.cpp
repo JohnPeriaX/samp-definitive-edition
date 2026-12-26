@@ -22,6 +22,7 @@
 #include "game/damage.h"
 #include "game/films.h"
 #include "game/farsounds.h"
+#include "game/outdoors.h"
 #include "game/firstsight.h"
 #include "game/footing.h"
 #include "game/goggles.h"
@@ -482,6 +483,7 @@ void install(HMODULE exe, HMODULE self) {
     contact::install();
     surfing::install();
     farsounds::install();
+    outdoors::install();
     seats::install();
     footing::install();
     damage::install();

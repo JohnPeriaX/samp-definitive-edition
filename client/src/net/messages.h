@@ -30,6 +30,8 @@ struct PlayerName {
     std::string name;
     uint8_t success = 0;
     bool read(BitStream& in);
+    // As samp.dll takes it: at most 24 letters, and for the others only a change that came about.
+    bool counts(bool own) const { return name.size() <= 24 && (own || success == 1); }
 };
 struct ShowNameTag {
     static constexpr uint8_t kId = 80;

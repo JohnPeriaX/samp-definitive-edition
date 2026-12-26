@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <cwchar>
 
 #include "config.h"
@@ -11,8 +12,10 @@ namespace {
 
 constexpr UINT kCyrillic = 1251, kThai = 874;  // Windows-874 and TIS-620 share the byte mapping for Thai letters
 
+std::atomic<UINT> g_chosen{0};
+
 UINT server_code_page() {
-    if (config().text_code_page > 0) return static_cast<UINT>(config().text_code_page);
+    if (const UINT chosen = g_chosen) return chosen;
     static const UINT code_page = []() -> UINT {
         if (GetACP() == kThai) return kThai;
         // The system locale is still Thai when Windows uses UTF-8 as its ACP.
@@ -41,7 +44,26 @@ std::string narrow(const std::wstring& text, UINT code_page) {
 
 }  // namespace
 
+void use_code_page(unsigned code_page) { g_chosen = code_page; }
+
 bool servers_are_thai() { return server_code_page() == kThai; }
+
+std::u16string letters_of_servers() {
+    const UINT code_page = server_code_page();
+    std::u16string letters;
+    if (code_page == CP_UTF8) {  // any: those of Europe
+        for (char16_t c = 0x00A0; c <= 0x017F; ++c) letters += c;
+        for (char16_t c = 0x0370; c <= 0x045F; ++c) letters += c;
+        return letters;
+    }
+    for (int byte = 0x80; byte < 0x100; ++byte) {
+        const char one = static_cast<char>(byte);
+        wchar_t c = 0;
+        if (MultiByteToWideChar(code_page, MB_ERR_INVALID_CHARS, &one, 1, &c, 1) == 1 && c >= 0xA0 && (c < 0xE000 || c > 0xF8FF))
+            letters += static_cast<char16_t>(c);
+    }
+    return letters;
+}
 
 std::string utf8_from_server(const std::string& server_text) { return narrow(widen(server_text, server_code_page()), CP_UTF8); }
 std::string to_server(const std::string& utf8_text) { return narrow(widen(utf8_text, CP_UTF8), server_code_page()); }

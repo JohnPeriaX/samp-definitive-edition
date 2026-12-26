@@ -118,7 +118,7 @@ export const fetchServers = async (cached: boolean = true): Promise<void> => {
 // This build adds GTA: San Andreas - The Definitive Edition to the open.mp launcher. It lives in the samp-de
 // repository (launcher/) and updates itself from its releases, which carry it as omp-launcher-<version>-setup.exe
 // (the official releases would leave the Definitive Edition out); the omp plugin's updates stay open.mp's.
-export const DEFINITIVE_BUILD = "1.7.0-de.5";
+export const DEFINITIVE_BUILD = "1.7.0-de.7";
 
 const definitiveBuildUpdate = async (): Promise<OwnUpdate | undefined> => {
   const release = await latestRelease();
@@ -423,6 +423,9 @@ export const getSampVersions = (): readonly SAMPDLLVersions[] => {
   return [...SAMP_DLL_VERSIONS];
 };
 
+const definitiveAs = (release: string) => () =>
+  `${t("samp_version_definitive")} ${release}`;
+
 const VERSION_NAME_MAP: Record<SAMPDLLVersions, string | (() => string)> = {
   "037R1_samp.dll": "0.3.7-R1",
   "037R2_samp.dll": "0.3.7-R2",
@@ -433,6 +436,10 @@ const VERSION_NAME_MAP: Record<SAMPDLLVersions, string | (() => string)> = {
   "03DL_samp.dll": "0.3.DL",
   custom: () => t("from_gtasa_folder"),
   definitive: () => t("samp_version_definitive"),
+  "definitive-r1": definitiveAs("R1"),
+  "definitive-r3": definitiveAs("R3"),
+  "definitive-r4": definitiveAs("R4"),
+  "definitive-r5": definitiveAs("R5"),
 };
 
 export const getSampVersionName = (version: SAMPDLLVersions): string => {

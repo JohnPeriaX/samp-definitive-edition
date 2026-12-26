@@ -33,6 +33,9 @@ void set_names(std::vector<std::string> names);  // the players on the server
 
 // Game thread, for every message the game takes from its queue. True: the game must not see it.
 bool handle_message(const MSG& msg);
+// The same while a dialog of the server is there, before the dialog gets it: F6 opens the input over it, as in SA-MP
+// (samp.dll 0x5d891), and until that is closed the dialog gets nothing. Never T: that is a letter of what is typed there.
+bool handle_over_dialog(const MSG& msg);
 
 // Render thread.
 void draw(const overlay::Frame& f);

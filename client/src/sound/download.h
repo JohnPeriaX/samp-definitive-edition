@@ -19,6 +19,10 @@ struct Address {
 };
 bool parse(std::string_view url, Address& out);
 
+// The address an answer or a list names, `base` being where that came from: a whole one, "//host/x", "/x", or "x" beside it.
+// Empty when it is none of http.
+std::string resolve(std::string_view base, std::string_view named);
+
 // The words of an answer: the state (200, 302 …; "ICY 200 OK" too) and the lines behind it.
 struct Answer {
     int state = 0;
@@ -37,6 +41,7 @@ public:
     bool open(const std::string& url);  // follows where it is sent on
     size_t read(uint8_t* to, size_t most);  // 0: the end, or stopped
     const Answer& answer() const { return answer_; }
+    const std::string& address() const { return address_; }  // where it lies after all
     const std::string& error() const { return error_; }
 
 private:
@@ -50,7 +55,7 @@ private:
     uintptr_t socket_ = ~uintptr_t{0};
     std::string early_;  // of the body, come along with the head
     Answer answer_;
-    std::string error_;
+    std::string error_, address_;
 };
 
 }  // namespace sampde::sound
