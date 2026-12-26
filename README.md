@@ -122,6 +122,8 @@ To remove it, delete `version.dll`.
 
 **Fork changes:**
 
+> CEC compatibility for affected Thai servers is incomplete and still needs further work and testing.
+
 - Thai and other server text encodings can be selected with `text_code_page` in `samp-de.ini`.
 - Server audio streams and sounds receive improved handling; chat can be opened while a dialog is visible.
 - Player sync, name and colour updates, vehicle-entry cancellation, and join/quit computer icons include compatibility fixes.
