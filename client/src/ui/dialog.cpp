@@ -533,14 +533,26 @@ void draw_open(const overlay::Frame& f, float alpha, float lift, bool live) {
 
 // table: a tab list, where a run of tabs is one gap and tabs at the ends are none, as in SA-MP.
 Row split(const std::string& line, bool table, uint32_t& colour, bool keep_colour, text::Coding coding) {
+    using text::Coding;
     Row row;
-    size_t start = 0;
+    // The cells of a table are texts of their own for SA-MP, a line with tabs is one.
+    const auto seen_of = [coding](const std::string& part) { return coding == Coding::Utf8 ? part : text::as_seen(part); };
+    const std::string seen = table ? std::string() : seen_of(line);
+    size_t start = 0, seen_start = 0;
     while (true) {
         if (table) start = std::min(line.find_first_not_of('\t', start), line.size());
         const size_t tab = line.find('\t', start);
         const std::string part = line.substr(start, tab == std::string::npos ? std::string::npos : tab - start);
-        if (!table || !part.empty()) row.push_back({text::parse(part, colour, coding), text::strip_codes(part)});
-        if (keep_colour) colour = text::parse(part + ".", colour).back().rgb;  // it goes on in the next line
+        std::string shown;
+        if (table) {
+            shown = seen_of(part);
+        } else {
+            const size_t seen_tab = std::min(seen.find('\t', seen_start), seen.size());
+            shown = seen.substr(seen_start, seen_tab - seen_start);
+            seen_start = std::min(seen_tab + 1, seen.size());
+        }
+        if (!table || !part.empty()) row.push_back({text::parse(shown, colour, Coding::Utf8), text::strip_codes(part)});
+        if (keep_colour) colour = text::parse(shown + ".", colour, Coding::Utf8).back().rgb;  // it goes on in the next line
         if (tab == std::string::npos || (table && line.find_first_not_of('\t', tab) == std::string::npos)) return row;
         start = tab + 1;
     }
@@ -549,7 +561,7 @@ Row split(const std::string& line, bool table, uint32_t& colour, bool keep_colou
 }  // namespace
 
 void show(int id, int style, const std::string& title, const std::string& button1, const std::string& button2,
-          const std::string& body, int selected) {
+          const std::string& message, int selected) {
     if (id < 0) {  // a server closes its own dialogs, not the menus of the client
         if (!is_local()) hide();
         return;
@@ -558,11 +570,16 @@ void show(int id, int style, const std::string& title, const std::string& button
     d.id = id;
     d.style = std::clamp(style, 0, 5);
     d.selected = selected;
-    const text::Coding coding = id >= kLocal ? text::Coding::Utf8 : text::Coding::Server;
+    text::Coding coding = id >= kLocal ? text::Coding::Utf8 : text::Coding::Server;
     d.title = text::parse(title, kTitleColour, coding);
     d.button1 = text::plain(text::parse(button1, 0, coding));
     d.button2 = text::plain(text::parse(button2, 0, coding));
     const bool list = is_list(d.style), table = d.style == kTabList || d.style == kTabListHeaders;
+    std::string body = message;
+    if (!list && coding == text::Coding::Server) {  // a message is one text, whatever lines it has
+        body = text::as_seen(message);
+        coding = text::Coding::Utf8;
+    }
     size_t columns = 0;            // of a tab list: as many as its first line has, 4 at most
     uint32_t carry = kTextColour;  // a colour of a message goes on in its next lines
     for (size_t start = 0; start <= body.size();) {

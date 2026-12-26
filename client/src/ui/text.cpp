@@ -31,15 +31,16 @@ ImU32 rgba(uint32_t rgb) { return IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF
 }  // namespace
 
 std::vector<Rich> parse_lines(const std::string& text, uint32_t base_rgb, Coding coding) {
+    const std::string seen = coding == Coding::Utf8 ? text : as_seen(text);
     std::vector<Rich> out(1);
     std::string run;
     uint32_t colour = base_rgb & 0xFFFFFF;
     bool coded = false;
     auto flush = [&] {
-        if (!run.empty()) out.back().push_back({colour, coding == Coding::Utf8 ? run : utf8_from_server(run), coded});
+        if (!run.empty()) out.back().push_back({colour, run, coded});
         run.clear();
     };
-    for (const char* p = text.c_str(); *p; ++p) {
+    for (const char* p = seen.c_str(); *p; ++p) {
         uint32_t next = 0;
         if (colour_code(p, next)) {
             flush();
@@ -148,8 +149,8 @@ std::vector<Rich> wrap(ImFont* font, float size, const Rich& text, float width) 
     // The word in work: it may go over several colours.
     Rich word;
     float word_width = 0;
-    auto put = [](Rich& to, uint32_t rgb, const char* begin, const char* end) {
-        if (to.empty() || to.back().rgb != rgb) to.push_back({rgb, std::string()});
+    auto put = [](Rich& to, const Segment& of, const char* begin, const char* end) {
+        if (to.empty() || to.back().rgb != of.rgb || to.back().coded != of.coded) to.push_back({of.rgb, std::string(), of.coded});
         to.back().text.append(begin, end);
     };
     auto finish_word = [&] {
@@ -158,7 +159,7 @@ std::vector<Rich> wrap(ImFont* font, float size, const Rich& text, float width) 
             out.emplace_back();
             used = 0;
         }
-        for (const Segment& s : word) put(out.back(), s.rgb, s.text.data(), s.text.data() + s.text.size());
+        for (const Segment& s : word) put(out.back(), s, s.text.data(), s.text.data() + s.text.size());
         used += word_width;
         word.clear();
         word_width = 0;
@@ -173,14 +174,14 @@ std::vector<Rich> wrap(ImFont* font, float size, const Rich& text, float width) 
             if (c == ' ') {
                 finish_word();
                 if (used > 0 || out.size() == 1) {  // a new line does not start with a space
-                    put(out.back(), s.rgb, p, next);
+                    put(out.back(), s, p, next);
                     used += advance;
                 }
             } else {
                 if (word_width + advance > width) {  // longer than a whole line: cut anywhere
                     finish_word();
                 }
-                put(word, s.rgb, p, next);
+                put(word, s, p, next);
                 word_width += advance;
             }
             p = next;
