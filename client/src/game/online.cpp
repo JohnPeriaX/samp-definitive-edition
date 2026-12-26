@@ -537,8 +537,10 @@ void update_panels() {
         if (now - shown_at >= 250) {
             shown_at = now;
             std::vector<scoreboard::Row> rows;
-            for (const net::PlayerRow& p : g_session->players())
+            for (const net::PlayerRow& p : g_session->players()) {
+                if (p.npc && !p.me) continue;
                 rows.push_back({p.id, p.name, p.colour >> 8, static_cast<int>(p.score), p.ping, p.me});
+            }
             scoreboard::publish(g_server_name, std::move(rows));
         }
     } else {
