@@ -238,6 +238,9 @@ struct LocalState {
     bool has_aim = false;
     bool turret = false;         // it drives one with a gun of its own: its aim goes out with every packet
 
+    uint16_t ped_model = 0, car_model = 0;  // game model ids, for the server's client check type 2
+    bool has_ped = false;
+
     int vehicle = -1;            // the server vehicle it sits in
     uint8_t seat = 0;            // 0 = it drives
     bool drive_by = false;
@@ -271,7 +274,7 @@ struct SessionConfig {
     uint16_t port = 7777;
     std::string name = "Player";
     std::string password;
-    std::string client_version = "R2";
+    std::string client_version = "R5";
     bool auto_spawn = false;  // nobody is there to choose a class (tools): take the first one
 };
 

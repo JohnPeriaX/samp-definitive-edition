@@ -22,6 +22,7 @@
 #include "net/netlog.h"
 #include "net/rak.h"
 #include "net/sane.h"
+#include "net/sha1.h"
 #include "net/strcomp.h"
 #include "servertext.h"
 
@@ -33,6 +34,7 @@ using lang::tr;
 
 constexpr uint8_t kServerTimeRpc = 60;  // open.mp SendGameTimeUpdate: int32 ms
 constexpr uint8_t kClientCheckRpc = 103;
+constexpr uint8_t kStuntBonusRpc = 104;  // EnableStuntBonusForPlayer: one bit, as samp.dll 0.3.7-R5 reads it
 
 constexpr uint32_t kVersion037 = 4057;  // LegacyClientVersion_037
 constexpr uint32_t kStatusColour = 0xA9C4E4;  // SA-MP client messages
@@ -113,6 +115,49 @@ constexpr uint8_t kStatsSync = 205;
 constexpr uint8_t kSpectatorSync = 212;
 
 uint64_t now_ms() { return GetTickCount64(); }
+
+// The bytes this client itself is made of, for the server's client check of the client module (type 0x45).
+struct ModuleRange {
+    uintptr_t base = 0;
+    size_t size = 0;
+};
+ModuleRange own_module() {
+    static const ModuleRange range = [] {
+        ModuleRange out;
+        HMODULE mod = nullptr;
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<LPCWSTR>(&own_module), &mod) &&
+            mod) {
+            const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(mod);
+            if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
+                const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(reinterpret_cast<const uint8_t*>(mod) +
+                                                                            dos->e_lfanew);
+                if (nt->Signature == IMAGE_NT_SIGNATURE) {
+                    out.base = reinterpret_cast<uintptr_t>(mod);
+                    out.size = nt->OptionalHeader.SizeOfImage;
+                }
+            }
+        }
+        return out;
+    }();
+    return range;
+}
+
+bool readable(const void* p, size_t bytes) {
+    MEMORY_BASIC_INFORMATION mbi;
+    if (!VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) return false;
+    if ((mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0) return false;
+    const uintptr_t end = reinterpret_cast<uintptr_t>(p) + bytes;
+    return end <= reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+}
+
+// samp.dll 0.3.7-R5 ClientCheckChecksum: every byte keeps only its bits 2 and 3, all XORed together.
+uint8_t client_checksum(const void* data, size_t bytes) {
+    uint8_t result = 0;
+    const auto* p = static_cast<const uint8_t*>(data);
+    for (size_t i = 0; i < bytes; ++i) result ^= p[i] & 0xCC;
+    return result;
+}
 
 bool read_spawn(BitStream& in, SpawnInfo& s) {
     uint8_t unused = 0;
@@ -530,21 +575,42 @@ void AimSync::set_view(float fov, float ratio) {
 }
 
 std::string make_client_key() {
-    char name[MAX_COMPUTERNAME_LENGTH + 1] = {};
-    DWORD len = sizeof(name);
-    GetComputerNameA(name, &len);
-    uint64_t h = 1469598103934665603ull;  // FNV-1a
-    for (const char* p = "samp-de"; *p; ++p) h = (h ^ static_cast<uint8_t>(*p)) * 1099511628211ull;
-    for (DWORD i = 0; i < len; ++i) h = (h ^ static_cast<uint8_t>(name[i])) * 1099511628211ull;
-    uint64_t hi = 0;
-    const uint64_t lo = _umul128(h, 1001, &hi);  // the server checks key % 1001 == 0
-    char buf[48];
-    if (hi)
-        snprintf(buf, sizeof(buf), "%llX%016llX", static_cast<unsigned long long>(hi),
-                 static_cast<unsigned long long>(lo));
-    else
-        snprintf(buf, sizeof(buf), "%llX", static_cast<unsigned long long>(lo));
-    return buf;
+    // SA-MP 0.3.7-R5's NetGenerateGpci: the SHA-1 of the game's serial seed, each byte's pairs of bits put in
+    // order, taken as a big number and multiplied by 1001, in lower-case hex. The seed is a string inside the
+    // original GTA San Andreas (0xc9236c); the Definitive Edition has no such string, so this client hashes its own.
+    static constexpr char kSeed[] = "samp-de";
+    const std::array<uint32_t, 5> h = sha1(reinterpret_cast<const uint8_t*>(kSeed), sizeof(kSeed) - 1);
+    uint8_t num[20];
+    for (int i = 0; i < 20; ++i) {
+        const uint8_t v = static_cast<uint8_t>(h[i / 4] >> (8 * (i % 4)));
+        const uint8_t a = v & 3, b = (v >> 2) & 3, c = (v >> 4) & 3, d = v >> 6;
+        const uint8_t low = a > b ? static_cast<uint8_t>((a << 2) | b) : static_cast<uint8_t>((b << 2) | a);
+        const uint8_t high = c > d ? static_cast<uint8_t>((c << 2) | d) : static_cast<uint8_t>((d << 2) | c);
+        num[i] = static_cast<uint8_t>((high << 4) | low);
+    }
+    // High byte first, times 1001: the server checks key % 1001 == 0 (open.mp divides it the same way).
+    uint8_t product[22] = {};
+    uint32_t carry = 0;
+    for (int i = 19; i >= 0; --i) {
+        const uint32_t v = static_cast<uint32_t>(num[i]) * 1001u + carry;
+        product[i + 2] = static_cast<uint8_t>(v & 0xFF);
+        carry = v >> 8;
+    }
+    product[0] = static_cast<uint8_t>(carry >> 8);
+    product[1] = static_cast<uint8_t>(carry & 0xFF);
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string out;
+    bool started = false;
+    for (const uint8_t byte : product) {
+        for (int shift = 4; shift >= 0; shift -= 4) {
+            const uint8_t nibble = (byte >> shift) & 0xF;
+            if (nibble || started) {
+                out.push_back(kHex[nibble]);
+                started = true;
+            }
+        }
+    }
+    return out.empty() ? "0" : out;
 }
 
 Session::~Session() { stop(); }
@@ -933,17 +999,64 @@ void Session::run() {
     auto on_rpc = [&](uint8_t rpc_id, BitStream& in) {
         switch (rpc_id) {
         case kClientCheckRpc: {
+            // samp.dll 0.3.7-R5 ClientCheck: the same kinds of check, the same limits, and an answer to each.
             uint8_t type = 0;
             uint32_t address = 0;
             uint16_t offset = 0, count = 0;
             if (!in.read_u8(type) || !in.read_u32(address) || !in.read_u16(offset) || !in.read_u16(count)) break;
-            if (type != 0x48 || offset > 256 || count < 2 || count > 256) break;
+            if (offset > 256 || count < 2 || count > 256) break;
+            uint32_t argument = address;
+            uint8_t result = 0;
+            bool answer = true;
+            switch (type) {
+            case 0x48:  // the client's clock, with the mark the server looks for
+                argument = (static_cast<uint32_t>(now_ms()) & 0x0FFFFFFFu) | 0x30000000u;
+                break;
+            case 2:  // the model the player is: its vehicle's while it drives, else its ped's
+                if (have_local_ && local_.has_ped) {
+                    if (local_.vehicle >= 0 && local_.seat == 0) {
+                        argument = local_.car_model;
+                        result = 2;
+                    } else {
+                        argument = local_.ped_model;
+                        result = 1;
+                    }
+                }
+                break;
+            case 0x45: {  // bytes of this client's module, as the server's scripts read them
+                const ModuleRange mod = own_module();
+                const uint64_t at = static_cast<uint64_t>(address) + offset;
+                if (address <= 800000 && mod.base && at + count <= mod.size) {
+                    const auto* p = reinterpret_cast<const uint8_t*>(mod.base + at);
+                    if (readable(p, count)) result = client_checksum(p, count);
+                }
+                break;
+            }
+            case 0x46:  // model info of the original game: this game has none of it, as R5 has for no such model
+            case 0x47:  // and its collisions, the same
+                break;
+            case 5:  // an address of the original game's memory: this is not that game
+                if (address < 0x400000 || address > 0x856E00) answer = false;
+                break;
+            default:
+                answer = false;
+                break;
+            }
+            if (!answer) break;
             BitStream response;
             response.write_u8(type);
-            response.write_u32(static_cast<uint32_t>(now_ms()));
-            response.write_u8(0);
+            response.write_u32(argument);
+            response.write_u8(result);
             rak.send_rpc(kClientCheckRpc, response, Reliability::ReliableOrdered, 0);
-            DLOG("rpc out %u: client check type %u", kClientCheckRpc, type);
+            DLOG("rpc out %u: client check type %u argument %u result %u", kClientCheckRpc, type, argument, result);
+            break;
+        }
+        case kStuntBonusRpc: {
+            bool on = false;
+            if (in.read_bit(on)) {
+                server.stunt_bonus = on;
+                NLOG("samp: stunt bonus %s", on ? "on" : "off");
+            }
             break;
         }
         case rpc::kInitGame: {
@@ -1401,14 +1514,18 @@ void Session::run() {
                 phase = Phase::Joining;
                 accepted_ = true;
                 BitStream bs;
+                const uint32_t challenge = rak.token() ^ kVersion037;
                 bs.write_u32(kVersion037);
                 bs.write_u8(1);
                 bs.write_str8(cfg_.name);
-                bs.write_u32(rak.token() ^ kVersion037);
+                bs.write_u32(challenge);
                 bs.write_str8(key);
                 const std::string version = cfg_.client_version == "R3" || cfg_.client_version == "R5"
                                                 ? cfg_.client_version : "R2";
                 bs.write_str8("0.3.7-" + version);
+                // The R5 client writes the challenge once more after the version string (samp.dll 0.3.7-R5
+                // CNetGame::Packet_ConnectionSucceeded); open.mp reads it as the official client mark.
+                if (version == "R5") bs.write_u32(challenge);
                 NLOG("samp: reporting client version 0.3.7-%s", version.c_str());
                 send_rpc(rpc::kPlayerConnect, bs);
                 break;

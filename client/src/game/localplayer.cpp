@@ -646,6 +646,8 @@ void fill_aim(uintptr_t me, net::LocalState& s) {
 void fill(net::LocalState& s) {
     const uintptr_t me = ped::local();
     if (!me) return;
+    s.has_ped = true;
+    s.ped_model = static_cast<uint16_t>(mem::field<int16_t>(me, off::kEntityModel));  // for the client check type 2
     // Record the actual task and controls while diagnosing local jetpack behaviour.
     static ULONGLONG jetpack_log_at = 0;
     const ULONGLONG now = GetTickCount64();
@@ -659,6 +661,7 @@ void fill(net::LocalState& s) {
     }
     uintptr_t c = ped::vehicle(me);
     if (refused(me, c)) c = 0;  // on foot until it is out again
+    if (c) s.car_model = static_cast<uint16_t>(mem::field<int16_t>(c, off::kEntityModel));
     const int seat = car::seat_of(c, me);
     const ped::Vec3 p = seats::told(me), v = c ? car::speed(c) : ped::speed(me);
     s.x = p.x;

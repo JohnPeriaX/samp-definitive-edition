@@ -10,8 +10,8 @@ struct Config {
     int port = 7777;
     std::string name = "Player";
     std::string password;
-    std::string client_version = "R2";  // SA-MP 0.3.7 version reported to the server
-    int text_code_page = 0;  // 0 = automatic; otherwise the server's Windows code page
+    std::string client_version = "R5";  // SA-MP 0.3.7 version reported to the server: R5, R2 or R3
+    int text_code_page = 0;  // 0 = automatic; otherwise a Windows code page used by the server
 
     // [boot]
     bool skip_intro = true;       // stop the Rockstar intro movie as soon as it starts
