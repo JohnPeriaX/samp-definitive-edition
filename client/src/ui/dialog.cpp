@@ -563,6 +563,11 @@ void show(int id, int style, const std::string& title, const std::string& button
     d.button1 = text::plain(text::parse(button1, 0, coding));
     d.button2 = text::plain(text::parse(button2, 0, coding));
     const bool list = is_list(d.style), table = d.style == kTabList || d.style == kTabListHeaders;
+    if (!list && text::uses_thai_cec(body, coding)) {
+        auto lines = text::parse_lines(body, kTextColour, coding);
+        if (!body.empty() && body.back() == '\n' && !lines.empty()) lines.pop_back();
+        for (auto& line : lines) d.rows.push_back({Cell{std::move(line), {}}});
+    } else {
     size_t columns = 0;            // of a tab list: as many as its first line has, 4 at most
     uint32_t carry = kTextColour;  // a colour of a message goes on in its next lines
     for (size_t start = 0; start <= body.size();) {
@@ -582,6 +587,7 @@ void show(int id, int style, const std::string& title, const std::string& button
             if (row.size() > columns) row.resize(columns);
         }
         d.rows.push_back(std::move(row));
+    }
     }
     SLOG("dialog: show %d, style %d, %zu lines", id, d.style, d.rows.size());
     std::lock_guard<std::mutex> lock(g_mutex);
