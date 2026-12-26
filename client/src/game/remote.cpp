@@ -144,7 +144,7 @@ using FireFn = int32_t(__fastcall*)(uintptr_t pad, uintptr_t ped, uint8_t flag);
 using SprintFn = uint8_t(__fastcall*)(uintptr_t pad, int32_t layer, uint8_t flag);
 using SprintButtonFn = float(__fastcall*)(uintptr_t ped, int32_t what, uint8_t no_key);
 using PadBoolFn = uint8_t(__fastcall*)(uintptr_t pad);
-using MeleeFn = int32_t(__fastcall*)(uintptr_t pad, uint8_t flag);
+using MeleeFn = uint8_t(__fastcall*)(uintptr_t pad, uint8_t flag);
 using EnterDownFn = uint8_t(__fastcall*)(uintptr_t pad, uint8_t on_foot, uintptr_t vehicle, uint8_t arg, const void* place);
 using DuckFn = uint8_t(__fastcall*)(uintptr_t pad, uintptr_t ped);
 using TaskControlFn = void(__fastcall*)(uintptr_t task, uintptr_t ped);
@@ -925,7 +925,7 @@ fists::Keys fist_keys(const Input& in) {
     return k;
 }
 
-int32_t __fastcall hk_melee(uintptr_t pad, uint8_t flag) {
+uint8_t __fastcall hk_melee(uintptr_t pad, uint8_t flag) {
     fists::Keys k;
     uintptr_t ped = 0;
     if (g_active) {
@@ -933,7 +933,7 @@ int32_t __fastcall hk_melee(uintptr_t pad, uint8_t flag) {
         k = fist_keys(g_active->walk);
     } else {
         // The game has more to say than its keys: no blows while one gets into a vehicle or has the hands full.
-        const int32_t held = o_melee(pad, flag);
+        const uint8_t held = o_melee(pad, flag);
         ped = ped::local();
         if (!ped || first_pad_off()) return held;
         k.aim = o_target(pad) & 1;
@@ -943,7 +943,7 @@ int32_t __fastcall hk_melee(uintptr_t pad, uint8_t flag) {
         k.enter = action_held(kActionEnterExit) && !(g_local.keys & kKeyEnterExit) && !gets_in(ped);
     }
     const int weapon = ped::weapon(ped);
-    return fists::blow(k, weapon, (weapon_info<uint32_t>(weapon, off::kWeaponInfoFlags) & off::kWeaponIsHeavy) != 0);
+    return static_cast<uint8_t>(fists::blow(k, weapon, (weapon_info<uint32_t>(weapon, off::kWeaponInfoFlags) & off::kWeaponIsHeavy) != 0));
 }
 
 uint8_t __fastcall hk_block(uintptr_t pad) {
