@@ -629,7 +629,9 @@ void stop_animation(int32_t handle) {
         const uintptr_t ped = ped::from_handle(handle);
         if (!ped) return true;
         if (!ped::vehicle(ped)) {
-            native::Command(0x0687).i(handle).run();  // clear_char_tasks
+            // Entry tasks can ignore a normal clear. Other on-foot animations retain the
+            // gentler clear so unrelated server requests do not reset movement abruptly.
+            native::Command(gets_in(ped) ? 0x0792 : 0x0687).i(handle).run();
             return true;
         }
         // It throws SA-MP's player out of the vehicle, on the spot. Servers make use of that (RemovePlayerFromVehicle with
