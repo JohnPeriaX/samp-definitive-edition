@@ -3,6 +3,41 @@
 What changed in each release. The launcher installs new releases by itself; the newest one is on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [1.2.1](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.2.1) - 2026-12-26
+
+**Repaired**
+
+- **No more endless punching.** Without a weapon the character could go on hitting by itself until you joined again. Found and repaired by JohnPeriaX.
+- **Helicopters lean with the arrow keys** ↑ ↓ and with 8 and 2 of the number pad, as planes do; W and S work as before. Other players see your helicopter and plane flown as you fly them, and no rockets when you only climb.
+- **Aiming turns you at once.** The character faces the crosshair in the same moment, as in San Andreas, and does not turn there slowly first.
+- **The crouch key works when it is pressed,** not when it is let go. Sprint and the enter key get you up, and nobody crouches while running.
+- **Others see you stop at once.** You used to slide on for up to a quarter of a second on their screens.
+- **Jumps of other players** go up and come down where they really do, and vehicles of others move more smoothly.
+- **Strange weather no longer crashes the game.** Servers may set weathers the game does not have.
+- **A dialog of the server stays usable with the chat open:** F6 opens the chat line over it.
+
+**World and screen**
+
+- **A new kill list** in SA-MP's place and order: dark plates, the game's own weapon pictures, smooth movement. F9 hides it.
+- **Text draws with pictures are sharp** when a server stretches them; their places, sizes and colours are the same.
+- **Rooms that servers keep in the sky** are not seen from the ground any more.
+- **A hole in the ground at Easter Basin is closed,** and sheds and containers are solid from the inside too.
+- **Models the game does not know** show SA-MP's question mark instead of nothing.
+- **Both headlights shine** after a strobe light has been switched off on a car whose front is whole.
+
+**Sound**
+
+- **All sounds of the server** (`PlayerPlaySound`), its long tracks and recorded voices too, and the stop sound ends them.
+- **Music of the server is heard before you spawn,** and play lists with short addresses work.
+
+**Servers**
+
+- **Choice of the SA-MP release** for servers that ask for one: *Definitive Edition R1, R3, R4* or *R5* in the launcher's list of versions, or `client_version=R5` in `samp-de.ini`. Without it the client is 0.3.7-R2 as before.
+- **Thai text,** by JohnPeriaX, and `text_code_page` in `samp-de.ini` for servers that write in another alphabet than your Windows.
+- **Old faults of SA-MP** that servers have worked around for years are gone, among them: world bounds that hold inside interiors, a player who walks on the spot while frozen, a dead player who changes the skin, falling through the ground after `SetPlayerPosFindZ`.
+
+`/fpsboost` is gone: nobody had asked for it.
+
 ## [1.2.0](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.2.0) - 2026-12-25
 
 **Players**
