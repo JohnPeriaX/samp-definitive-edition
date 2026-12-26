@@ -1,4 +1,5 @@
 #include "game/music.h"
+#include "audio.h"
 
 #include <windows.h>
 
@@ -86,6 +87,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     if (!m.read(in)) return true;
     stop();
     g_wanted = m;
+    if (!m.url.empty()) audio::server_audio();
     return true;
 }
 

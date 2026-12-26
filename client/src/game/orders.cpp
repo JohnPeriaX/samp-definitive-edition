@@ -1,4 +1,5 @@
 #include "game/orders.h"
+#include "audio.h"
 
 #include <windows.h>
 
@@ -520,6 +521,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     case msg::PlaySound::kId: {
         msg::PlaySound m;
         if (!m.read(in) || m.sound <= 1) return true;  // 0 and 1 stop sounds in SA-MP: no such thing here
+        audio::server_audio();
         sound_at(static_cast<int32_t>(m.sound), m.pos);
         return true;
     }
