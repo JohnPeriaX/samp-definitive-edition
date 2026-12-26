@@ -31,4 +31,8 @@ private:
     float volume_ = 0;
 };
 
+// Whether the buffer handed to Windows on this thread now is the music's: asked once for each, by whoever keeps the rest
+// of the game silent.
+bool is_music();
+
 }  // namespace sampde::sound

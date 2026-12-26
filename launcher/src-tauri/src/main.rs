@@ -159,6 +159,7 @@ async fn handle_cli_args() -> Result<()> {
                         args.port.unwrap(),
                         password,
                         gamepath.clone(),
+                        String::new(),
                     )
                     .map_err(LauncherError::InternalError)?;
                     info!("Successfully launched the Definitive Edition from command line");

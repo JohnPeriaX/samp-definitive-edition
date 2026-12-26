@@ -163,7 +163,8 @@ export const definitiveErrorText = (code: string) => {
 export const startDefinitive = async (
   server: Server,
   nickname: string,
-  password: string
+  password: string,
+  release = "" // of SA-MP that the server is told: "R5"; none leaves it to the client
 ) => {
   const { addToRecentlyJoined } = usePersistentServers.getState();
   const { showMessageBox, hideMessageBox } = useMessageBox.getState();
@@ -215,6 +216,7 @@ export const startDefinitive = async (
       port: server.port,
       password,
       path: dePath,
+      release,
     });
     addToRecentlyJoined(server);
     setSelected(undefined);

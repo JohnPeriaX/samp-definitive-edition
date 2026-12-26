@@ -32,6 +32,7 @@
 #include "game/offsets.h"
 #include "game/ped.h"
 #include "game/pillion.h"
+#include "game/pilot.h"
 #include "game/skins.h"
 #include "game/surfing.h"
 #include "game/vehicles.h"
@@ -58,7 +59,7 @@ constexpr uint16_t kKeyWalk = 0x400;
 constexpr uint8_t kActionDuck = 1;  // SPECIAL_ACTION_DUCK
 constexpr uint8_t kActionJetpack = 2;
 // The same in a vehicle.
-constexpr uint16_t kCarAction = 0x1;  // of a bicycle: it hops
+constexpr uint16_t kCarAction = 0x1;  // a bicycle hops, an aircraft fires its gun
 constexpr uint16_t kCarHorn = 0x2;
 constexpr uint16_t kCarFire = 0x4;
 constexpr uint16_t kCarAccelerate = 0x8;
@@ -185,6 +186,8 @@ constexpr size_t kVehicleClasses = std::size(off::kVehicleControls);
 ControlFn o_vehicle_control[kVehicleClasses] = {};
 PadAxisFn o_steer_lr = nullptr;
 PadAxisFn o_steer_ud = nullptr;
+using HeliInputsFn = void(__fastcall*)(uintptr_t heli, uint8_t pad);
+HeliInputsFn o_heli_inputs = nullptr;
 PadAxisFn o_accelerate = nullptr;
 PadAxisFn o_brake = nullptr;
 PadAxisFn o_handbrake = nullptr;
@@ -540,19 +543,56 @@ constexpr int32_t kActionCrouch = 0x4;
 constexpr int32_t kActionEnterExit = 0x5;
 constexpr int32_t kActionBlow = 0x68;  // without a gun; the same key as to fire, but on a gamepad
 constexpr int32_t kActionWalk = 0x6d;
+// Of an aircraft: its gun and rockets, and what tips it, the arrow keys unless the player has set others.
+constexpr int32_t kActionGun = 0x4e, kActionRocket = 0x4f, kActionNoseUp = 0x52, kActionNoseDown = 0x53;
 
-void read_local_driving(uintptr_t pad) {
+// The helicopter the player flies, as the game has it from the keys.
+struct Flight {
+    uintptr_t heli = 0;
+    uint64_t at = 0;  // us
+    pilot::Stick stick;
+};
+Flight g_flight;
+
+pilot::Stick stick_of(uintptr_t heli) {
+    return {field<float>(heli, off::kHeliYaw), field<float>(heli, off::kHeliPitch), field<float>(heli, off::kHeliRoll),
+            field<float>(heli, off::kHeliLift)};
+}
+
+void read_local_driving(uintptr_t pad, uintptr_t vehicle) {
     auto axis = [pad](PadAxisFn fn) { return static_cast<int16_t>(fn(pad)); };
     auto held = [pad](uintptr_t rva) { return mem::fn<PadBoolFn>(rva)(pad) != 0; };
     g_local.left_right = std::clamp<int16_t>(axis(o_steer_lr), -128, 128);
     g_local.up_down = std::clamp<int16_t>(axis(o_steer_ud), -128, 128);
-    if (axis(o_accelerate) > 0) g_local.keys |= kCarAccelerate;
-    if (axis(o_brake) > 0) g_local.keys |= kCarBrake;
-    if (axis(o_handbrake) > 0) g_local.keys |= kCarHandbrake;
-    if (o_horn(pad)) g_local.keys |= kCarHorn;
-    if (action_held(kActionFire)) g_local.keys |= kCarFire;
-    if (held(off::kFnPadLookLeft)) g_local.keys |= kCarLookLeft;
-    if (held(off::kFnPadLookRight)) g_local.keys |= kCarLookRight;
+    const auto add = [](bool is, uint16_t key) {
+        if (is) g_local.keys |= key;
+    };
+    add(axis(o_handbrake) > 0, kCarHandbrake);
+    add(o_horn(pad), kCarHorn);
+    const car::Kind kind = vehicle && car::sitting(vehicle, 0) == ped::local() ? car::kind(vehicle) : car::Kind::Automobile;
+    const bool flies = kind == car::Kind::Heli || kind == car::Kind::Plane;
+    if (flies) {  // a mouse button takes it up, or holds its stick: the weapons have keys of their own here
+        add(action_held(kActionRocket), kCarFire);
+        add(action_held(kActionGun), kCarAction);
+        const pilot::Stick tips = pilot::tipped({}, action_held(kActionNoseDown), action_held(kActionNoseUp));
+        if (!g_local.up_down) g_local.up_down = pilot::told(tips).up_down;
+    } else {
+        add(action_held(kActionFire), kCarFire);
+    }
+    if (g_flight.heli == vehicle && kind == car::Kind::Heli && g_local_at - g_flight.at < kInputStaleUs) {
+        const pilot::Told t = pilot::told(g_flight.stick);
+        g_local.left_right = t.left_right;
+        g_local.up_down = t.up_down;
+        add(t.up, kCarAccelerate);
+        add(t.down, kCarBrake);
+        add(t.turns_left, kCarLookLeft);
+        add(t.turns_right, kCarLookRight);
+        return;
+    }
+    add(axis(o_accelerate) > 0, kCarAccelerate);
+    add(axis(o_brake) > 0, kCarBrake);
+    add(held(off::kFnPadLookLeft), kCarLookLeft);
+    add(held(off::kFnPadLookRight), kCarLookRight);
 }
 
 // The game's functions answer with nothing while the controls are off. SA-MP reads the pad itself, and a server that
@@ -579,8 +619,8 @@ void read_local_input(uintptr_t ped) {
     g_local.off = on.were_off();
     if (action_held(kActionEnterExit)) g_local.keys |= kKeyEnterExit;
     if (ped::in_vehicle(ped)) {
-        read_local_driving(pad);
         const uintptr_t vehicle = ped::vehicle(ped);
+        read_local_driving(pad, vehicle);
         if (vehicle && car::kind(vehicle) == car::Kind::Bmx && o_pad_hop && o_pad_hop(pad)) g_local.keys |= kCarAction;
         return;
     }
@@ -799,6 +839,34 @@ void __fastcall hk_siren_and_horn(uintptr_t vehicle, uint8_t flag) {
     }
     // Its siren comes with the sync, see vehicles.cpp.
     field<int32_t>(vehicle, off::kVehicleHorn) = (p->drive.keys & kCarHorn) ? 1 : 0;
+}
+
+// With a keyboard the game asks its device here and not the pad, so one's own keys went into the helicopters of other
+// players, and a pilot whom the server holds still flew on. And only planes listen to the keys that tip them.
+void __fastcall hk_heli_inputs(uintptr_t heli, uint8_t pad_index) {
+    o_heli_inputs(heli, pad_index);
+    const uintptr_t pad = reinterpret_cast<uintptr_t>(&at<uint8_t>(off::kPads));
+    const pilot::Stick game = stick_of(heli);
+    pilot::Stick s = game;
+    if (g_active) {
+        const Input& keys = g_active->drive;
+        s = pilot::flown({keys.left_right, keys.up_down, (keys.keys & kCarAccelerate) != 0, (keys.keys & kCarBrake) != 0,
+                          (keys.keys & kCarLookLeft) != 0, (keys.keys & kCarLookRight) != 0});
+        if (keys.keys & kCarHorn) s = {game.yaw, game.pitch, game.roll, s.lift};  // the game levels it out
+    } else if (field<uintptr_t>(heli, off::kVehicleDriver) != ped::local()) {
+        return;
+    } else if (first_pad_off()) {
+        s = pilot::Stick();
+    } else if (!o_horn(pad)) {
+        s = pilot::tipped(s, action_held(kActionNoseDown) || input::down(VK_NUMPAD8),
+                          action_held(kActionNoseUp) || input::down(VK_NUMPAD2));
+    }
+    if (!g_active && !first_pad_off()) g_flight = {heli, net::now_us(), s};
+    field<float>(heli, off::kHeliPitch) = s.pitch;
+    field<float>(heli, off::kHeliRoll) = s.roll;
+    if (car::health(heli) < off::kHeliFalls) return;
+    field<float>(heli, off::kHeliYaw) = s.yaw;
+    field<float>(heli, off::kHeliLift) = s.lift;
 }
 
 int32_t __fastcall hk_steer_lr(uintptr_t pad) { return g_active ? g_active->drive.left_right : o_steer_lr(pad); }
@@ -1331,6 +1399,7 @@ bool install() {
     ok &= hook("PlayerControlZeldaWeapon", off::kFnControlGun, off::kSigControlGun, &hk_control_gun, o_control_gun);
     ok &= hook("CPad::GetSteeringLeftRight", off::kFnPadSteerLR, off::kSigPadSteerLR, &hk_steer_lr, o_steer_lr);
     ok &= hook("CPad::GetSteeringUpDown", off::kFnPadSteerUD, off::kSigPadSteerUD, &hk_steer_ud, o_steer_ud);
+    hook("CHeli::ProcessControlInputs", off::kFnHeliInputs, off::kSigHeliInputs, &hk_heli_inputs, o_heli_inputs);
     ok &= hook("CPad::GetAccelerate", off::kFnPadAccelerate, off::kSigPadPedal, &hk_accelerate, o_accelerate);
     ok &= hook("CPad::GetBrake", off::kFnPadBrake, off::kSigPadPedal, &hk_brake, o_brake);
     ok &= hook("CPad::GetHandBrake", off::kFnPadHandbrake, off::kSigPadHandbrake, &hk_handbrake, o_handbrake);

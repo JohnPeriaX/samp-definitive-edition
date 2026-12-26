@@ -26,8 +26,9 @@ bool passenger_key(const MSG& msg) {
 
 bool handle_message(const MSG& msg) {
     keyboard::note(msg);
-    if (pointer::handle_message(msg) || menu::handle_message(msg) || palette::handle_message(msg) || dialog::handle_message(msg))
-        return true;
+    if (pointer::handle_message(msg) || menu::handle_message(msg) || palette::handle_message(msg)) return true;
+    if (dialog::is_open() && !dialog::is_local() && chat::handle_over_dialog(msg)) return true;
+    if (dialog::handle_message(msg)) return true;
     // The open player list takes what is typed, T too, unless the chat was opened first.
     const bool search = scoreboard::is_open() && !chat::typing();
     return (search ? scoreboard::handle_message(msg) || chat::handle_message(msg)

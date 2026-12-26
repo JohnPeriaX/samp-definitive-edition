@@ -11,6 +11,7 @@
 #include <set>
 #include <string>
 
+#include "audio.h"
 #include "game/acting.h"
 #include "game/bounds.h"
 #include "game/car.h"
@@ -20,6 +21,7 @@
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/offsets.h"
+#include "game/outdoors.h"
 #include "game/ped.h"
 #include "game/pillion.h"
 #include "game/poses.h"
@@ -42,6 +44,9 @@ constexpr ULONGLONG kGiveUpMs = 5000;  // a model or an animation file that does
 constexpr ULONGLONG kSpawnsWithinMs = 30000;
 constexpr int32_t kDrunkVisible = 2000;  // SA-MP: below this the player walks straight
 constexpr int kForever = 100000000;      // ms, for the tasks that take a time
+// The numbers of PlayerPlaySound: below the first one of these pieces of ambience, then sounds, then lines of the story.
+constexpr int32_t kFirstSound = 1000, kFirstRecording = 2000, kLastRecording = 45400;
+constexpr int32_t kRecordingSlot = 1, kAwardTrackStop = 1098;  // the sound that ends every piece of ambience
 
 // The orders are carried out as they came, and one that waits for a model or a file holds up those behind it. But not:
 enum class Turn : uint8_t {
@@ -66,6 +71,7 @@ bounds::Bounds g_bounds;
 acting::Doing g_doing;  // what the server has our player do, without what the game itself knows
 int32_t g_stream = -1;  // the effect of kActionPiss
 bool g_enter_held = false, g_fire_held = false;
+enum class Recording : uint8_t { none, loads, plays } g_recording = Recording::none;
 
 void order(const char* what, std::function<bool(uintptr_t, int32_t)> run, Turn turn = Turn::InOrder) {
     g_orders.push_back({what, std::move(run), 0, turn});
@@ -324,14 +330,30 @@ void change_skin(uintptr_t me, int32_t handle, int skin) {
     if (seat >= 0 && !car::put(me, c, seat)) SLOG("orders: seat %d is not there for the new skin", seat);
 }
 
-void sound_at(int32_t sound, const msg::Vec& place) {
-    order("sound", [sound, place](uintptr_t me, int32_t) {
-        msg::Vec at = place;
-        if (at.x == 0.0f && at.y == 0.0f && at.z == 0.0f) {  // no place: where we are
-            const ped::Vec3 p = ped::position(me);
-            at = {p.x, p.y, p.z};
+void one_off(int32_t sound, float x, float y, float z) { native::Command(0x018C).f(x).f(y).f(z).i(sound).run(); }
+
+// PlayerPlaySound as samp.dll has it from R2 on (R5 0xa22c0). At 0, 0, 0 the game plays a sound without a place: right in
+// the player's ears.
+void sound_at(int32_t sound, const msg::Vec& at) {
+    order("sound", [sound, at](uintptr_t, int32_t) {
+        if (sound > 1) audio::server_plays();
+        if (sound <= 0) {  // the end of whatever goes on
+            if (g_recording != Recording::none) native::Command(0x040D).i(kRecordingSlot).run();  // clear_mission_audio
+            g_recording = Recording::none;
+            one_off(kAwardTrackStop, 0, 0, 0);
+            outdoors::hear(true);
+        } else if (sound == 1) {
+            outdoors::hear(false);
+        } else if (sound < kFirstSound) {
+            mem::at<int32_t>(off::kAmbienceTrack) = sound;
+        } else if (sound < kFirstRecording) {
+            one_off(sound, at.x, at.y, at.z);
+        } else if (sound <= kLastRecording) {
+            native::Command(0x040D).i(kRecordingSlot).run();
+            native::Command(0x03CF).i(kRecordingSlot).i(sound).run();                       // load_mission_audio
+            native::Command(0x03D7).i(kRecordingSlot).f(at.x).f(at.y).f(at.z).run();  // set_mission_audio_position
+            g_recording = Recording::loads;
         }
-        native::Command(0x018C).f(at.x).f(at.y).f(at.z).i(sound).run();  // add_one_off_sound
         return true;
     });
 }
@@ -348,6 +370,8 @@ void reset() {
     g_doing = {};
     g_stream = -1;
     g_acts_aboard = g_holds_pose = false;
+    g_recording = Recording::none;
+    outdoors::hear(true);
 }
 
 bool on_event(const GameEvent& e) {
@@ -525,8 +549,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     }
     case msg::PlaySound::kId: {
         msg::PlaySound m;
-        if (!m.read(in) || m.sound <= 1) return true;  // 0 and 1 stop sounds in SA-MP: no such thing here
-        sound_at(static_cast<int32_t>(m.sound), m.pos);
+        if (m.read(in)) sound_at(static_cast<int32_t>(m.sound), m.pos);
         return true;
     }
     case msg::Explosion::kId: {
@@ -585,6 +608,10 @@ void run(bool in_world, bool spawning) {
     }
     preload_step(now);
     show_drunkenness();
+    if (g_recording == Recording::loads && native::Command(0x03D0).i(kRecordingSlot).run()) {  // has_mission_audio_loaded
+        native::Command(0x03D1).i(kRecordingSlot).run();                                        // play_mission_audio
+        g_recording = Recording::plays;
+    }
     if (in_world && me && bounds::any(g_bounds)) keep_in_bounds(me, handle);
     if (g_acts_aboard && me && !ped::vehicle(me) && !gets_in(me)) g_acts_aboard = false;
 }
@@ -637,7 +664,11 @@ void stop_animation(int32_t handle) {
         const uintptr_t ped = ped::from_handle(handle);
         if (!ped) return true;
         if (!ped::vehicle(ped)) {
-            native::Command(0x0687).i(handle).run();  // clear_char_tasks
+            // samp.dll puts everybody on the place they stand at (R5 0x18580), which ends at once whatever they do: getting
+            // into a vehicle, climbing, the jetpack. For the others their packets say what they do next, so what does not
+            // hold them ends as it would by itself.
+            if (ped == ped::local()) ped::teleport(ped, ped::position(ped));
+            else native::Command(gets_in(ped) ? 0x0792 : 0x0687).i(handle).run();  // clear_char_tasks(_immediately)
             if (ped == ped::local() && g_holds_pose) let_go_of_pose();
             return true;
         }
@@ -681,7 +712,13 @@ void set_skill(int skill, int level) {
     });
 }
 
-void play_sound(int sound) { sound_at(sound, {}); }
+void play_sound(int sound) {
+    order("sound", [sound](uintptr_t me, int32_t) {
+        const ped::Vec3 p = ped::position(me);
+        one_off(sound, p.x, p.y, p.z);
+        return true;
+    });
+}
 
 void menu_sound(int sound) {
     using SoundFn = void(__fastcall*)(uintptr_t audio, int event, float louder, float speed);

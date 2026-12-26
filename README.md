@@ -333,6 +333,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | G | Get in as a passenger |
 | H as a passenger | Lean out of the window and shoot, H again to sit back |
 | Num 8, 2, 4, 6 in a vehicle | Move its ramp, forks, hook or nozzles, tilt it with hydraulics, as in SA |
+| ↑, ↓ or Num 8, 2 in a helicopter | Nose down and up, as W and S; the mouse buttons go up and down |
 
 | Command | What it does |
 | --- | --- |
@@ -353,7 +354,9 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 
 ## FAQ
 
-**Which servers can I join?** Any SA-MP 0.3.7 or open.mp server. The client reports itself as 0.3.7-R2.
+**Which servers can I join?** Any SA-MP 0.3.7 or open.mp server. The client reports itself as 0.3.7-R2. If a server
+asks for another release, choose *Definitive Edition R5* (or R1, R3, R4) in the launcher's list of versions for it, or
+write `client_version=R5` under `[server]` in `samp-de.ini`.
 
 **Why only the Steam version?** The client works with the game's own code, which differs from build to build; it is
 made and checked for the current Steam release. A pirated copy is another, changed build: it is not supported.

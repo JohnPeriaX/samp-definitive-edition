@@ -114,6 +114,9 @@ online=always
 
 For the story again write `online=launcher`: then only the launcher starts the game for a server.
 
+A server that asks for another release of SA-MP than 0.3.7-R2: add `client_version=R5` (or R1, R3, R4) under `[server]`,
+or choose *Definitive Edition R5* for it in the launcher's list of versions.
+
 ## Is it installed right?
 
 - `version.dll` lies next to `SanAndreas.exe` and is several megabytes large (a file of some kilobytes is not the

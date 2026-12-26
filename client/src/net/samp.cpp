@@ -18,6 +18,7 @@
 #include "net/aimrate.h"
 #include "net/bitstream.h"
 #include "net/clock.h"
+#include "net/colours.h"
 #include "net/messages.h"
 #include "net/netlog.h"
 #include "net/rak.h"
@@ -34,7 +35,6 @@ using lang::tr;
 constexpr uint8_t kServerTimeRpc = 60;  // open.mp SendGameTimeUpdate: int32 ms
 
 constexpr uint32_t kVersion037 = 4057;  // LegacyClientVersion_037
-constexpr const char* kVersionString = "0.3.7-R2";
 constexpr uint32_t kStatusColour = 0xA9C4E4;  // SA-MP client messages
 constexpr uint32_t kInfoColour = 0x88AA62;    // and its own remarks
 constexpr uint64_t kReconnectMs = 3000;
@@ -404,15 +404,21 @@ bool busy(const LocalState& s) {
     return std::fabs(x) + std::fabs(y) + std::fabs(z) > 0.001f;
 }
 
-// Nothing new since the last packet. Small tremors do not count.
+// Nothing new since the last packet. Small tremors do not count. The speed does, as for SA-MP (samp.dll 0x4d10 compares the
+// whole packet): one who has stopped and is not told so slides on for the others until the next packet.
 bool same(const LocalState& a, const LocalState& b) {
     auto close = [](float x, float y, float tolerance) { return std::fabs(x - y) <= tolerance; };
+    constexpr float kSpeed = 0.001f;
     const CarSync &c = a.car, &d = b.car;
+    const Surf &s = a.surf, &t = b.surf;
     return a.keys == b.keys && a.left_right == b.left_right && a.up_down == b.up_down && a.weapon == b.weapon &&
            a.special_action == b.special_action && a.extra_key == b.extra_key && a.vehicle == b.vehicle &&
            a.anim_id == b.anim_id && a.anim_flags == b.anim_flags &&
            a.seat == b.seat && a.drive_by == b.drive_by && c.siren == d.siren && c.gear_up == d.gear_up &&
-           c.trailer == d.trailer && close(a.health, b.health, 0.5f) && close(a.armour, b.armour, 0.5f) &&
+           c.trailer == d.trailer && c.special == d.special && s.on == t.on && close(s.x, t.x, 0.01f) &&
+           close(s.y, t.y, 0.01f) && close(s.z, t.z, 0.01f) && close(a.vx, b.vx, kSpeed) && close(a.vy, b.vy, kSpeed) &&
+           close(a.vz, b.vz, kSpeed) && close(c.vx, d.vx, kSpeed) && close(c.vy, d.vy, kSpeed) &&
+           close(c.vz, d.vz, kSpeed) && close(a.health, b.health, 0.5f) && close(a.armour, b.armour, 0.5f) &&
            close(a.x, b.x, 0.01f) && close(a.y, b.y, 0.01f) && close(a.z, b.z, 0.01f) &&
            close(a.heading, b.heading, 0.5f) && close(c.x, d.x, 0.01f) && close(c.y, d.y, 0.01f) &&
            close(c.z, d.z, 0.01f) && close(c.qw, d.qw, 0.002f) && close(c.qx, d.qx, 0.002f) &&
@@ -1038,7 +1044,7 @@ void Session::run() {
                 PlayerRow& row = players[pid];
                 row.id = pid;
                 row.name = name;
-                row.colour = colour;
+                row.colour = colour ? colour : usual_colour(pid);
                 row.npc = npc != 0;
                 publish_players();
                 NLOG("samp: player %u '%s' is here", pid, name.c_str());
@@ -1289,7 +1295,7 @@ void Session::run() {
                 if (rpc_id == msg::PlayerName::kId) {
                     BitStream copy = in;
                     msg::PlayerName m;
-                    if (m.read(copy)) {
+                    if (m.read(copy) && m.counts(m.player == my_id)) {
                         (players.count(m.player) ? players : told_early)[m.player].name = m.name;
                         publish_players();
                     }
@@ -1388,7 +1394,8 @@ void Session::run() {
                 bs.write_str8(cfg_.name);
                 bs.write_u32(rak.token() ^ kVersion037);
                 bs.write_str8(key);
-                bs.write_str8(kVersionString);
+                bs.write_str8(version_name(cfg_.release));
+                NLOG("samp: joining as SA-MP %s", version_name(cfg_.release).c_str());
                 send_rpc(rpc::kPlayerConnect, bs);
                 break;
             }

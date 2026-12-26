@@ -68,8 +68,6 @@ std::string picture_of(int reason) {
     case kRunOver: return "SanAndreas/UI/Textures/Buttons/VGD/T_icon_vehicle_enter_BC";
     case kRotor: return "SanAndreas/UI/Textures/Buttons/VGD/T_hud_chopper_BC";
     case kDrowned: return "SanAndreas/UI/Textures/Buttons/VGD/T_icon_core_swimming_BC";
-    case kConnect:
-    case kDisconnect: return "SanAndreas/UI/Textures/Buttons/VGD/T_hud_exit_BC";
     default: break;
     }
     const char* weapon = weapon_picture(reason);
@@ -227,6 +225,17 @@ void paint_fall(Canvas& canvas) {  // somebody falls backwards, one arm up, the 
     canvas.paint(1, body);
 }
 
+void paint_computers(Canvas& canvas) {  // two of them with a line between: who comes and who goes, as SA-MP has it
+    const auto both = [](float x, float y) {
+        const P p{x, y};
+        return std::min({box(p, {0.085f, 0.35f}, {0.427f, 0.66f}, 0.03f), box(p, {0.018f, 0.7f}, {0.494f, 0.8f}, 0.045f),
+                         box(p, {0.573f, 0.2f}, {0.915f, 0.51f}, 0.03f), box(p, {0.506f, 0.55f}, {0.982f, 0.65f}, 0.045f),
+                         stroke(p, {0.44f, 0.74f}, {0.56f, 0.61f}, 0.045f)});
+    };
+    canvas.paint(0, [&](float x, float y) { return both(x, y) - kEdge; });
+    canvas.paint(1, both);
+}
+
 void paint_skull(Canvas& canvas) {
     const auto bones = [](float x, float y) {
         const P p{x, y};
@@ -287,6 +296,7 @@ void make_signs() {
             if (!path.empty()) SLOG("kills: no picture %s", path.c_str());
             if (order.reason == kExplosion) paint_blast(canvas);
             else if (order.reason == kFall) paint_fall(canvas);
+            else if (order.reason == kConnect || order.reason == kDisconnect) paint_computers(canvas);
             else paint_skull(canvas);
         }
         Made made{std::move(order.name), order.side, canvas.image()};
@@ -318,7 +328,9 @@ void take_signs() {
 
 // Without a view for the first moments.
 ID3D11ShaderResourceView* sign_of(int reason, int side) {
-    const std::string path = picture_of(reason), name = !path.empty() ? path : reason == kExplosion ? "blast" : reason == kFall ? "fall" : "skull";
+    std::string name = picture_of(reason);
+    if (name.empty())
+        name = reason == kExplosion ? "blast" : reason == kFall ? "fall" : reason == kConnect || reason == kDisconnect ? "computers" : "skull";
     Sign& sign = g_signs[name];
     if (sign.side != side) {
         sign.side = side;
@@ -427,14 +439,14 @@ void draw_row(const Look& look, const Kill& k, float sign_x, float y, float age,
     // SA-MP's blue and red of those who come and go, lighter: they have to be seen on the dark.
     const ImU32 colour = k.reason == kConnect ? IM_COL32(120, 160, 255, 255) : k.reason == kDisconnect ? IM_COL32(255, 100, 100, 255) : theme::kWhite;
     // The long and flat ones would look small beside the weapons.
-    const bool flat = k.reason == kRunOver || k.reason == kRotor || k.reason == kDrowned;
+    const bool comes_or_goes = k.reason == kConnect || k.reason == kDisconnect;
+    const bool flat = k.reason == kRunOver || k.reason == kRotor || k.reason == kDrowned || comes_or_goes;
     const float side = std::round(look.sign * (flat ? kFlat : 1));
     if (ID3D11ShaderResourceView* view = sign_of(k.reason, static_cast<int>(side))) {
         const float half = side / 2 * (1 + 0.45f * (1 - open));  // whole pixels once it stands
         const float x = std::round(middle - side / 2) + side / 2, sign_y = std::round(y - side / 2) + side / 2;
-        const bool mirrored = k.reason == kConnect;  // the man comes in
         look.list->AddImage(reinterpret_cast<ImTextureID>(view), ImVec2(x - half, sign_y - half), ImVec2(x + half, sign_y + half),
-                            ImVec2(mirrored ? 1.0f : 0.0f, 0), ImVec2(mirrored ? 0.0f : 1.0f, 1), theme::fade(colour, alpha));
+                            ImVec2(0, 0), ImVec2(1, 1), theme::fade(colour, alpha));
     }
 }
 
