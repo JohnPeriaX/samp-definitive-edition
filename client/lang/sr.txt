@@ -1,0 +1,280 @@
+; The texts of the samp-de client: Srpski
+;
+; To translate the client, or to change its words:
+;   1. Copy this file beside itself and name the copy after your language: de.txt, pl.txt, pt-BR.txt ...
+;   2. Translate what stands after each "=". What stands before it stays as it is.
+;   3. Save it as UTF-8 and choose the language in the game: F3, Language. A file you save while you play is read again
+;      at once.
+; {words in braces} are filled in by the client: put them where your language needs them, but do not translate them.
+; {FF8000} is a colour for the words after it, \n starts a new line. A line that starts with ";" is a remark.
+; A file you have changed stays as it is when the client is updated. Lines it lacks are taken from the client itself.
+;
+; Send a translation to github.com/PainFrenemy2/samp-definitive-edition (folder client/lang) and everybody gets it.
+
+language_name = Srpski
+
+; --- Buttons and words of several windows
+
+button_choose = Izaberi
+button_back = Nazad
+button_close = Zatvori
+word_on = uključeno
+word_off = isključeno
+percent = {number}%
+
+; --- F1, the keys
+
+help_title = Tasteri
+help_key = Taster
+help_what = Šta radi
+help_press = Pritisni
+key_chat = T ili F6
+help_chat = pisanje u čet ili unos komande, ponovo F6 ga zatvara
+help_players = lista igrača (pritisni, ne drži)
+help_help = ova pomoć
+help_commands = komande klijenta
+help_settings = podešavanja klijenta
+help_class = ponovni izbor lika posle sledeće smrti
+key_network = F5 (drži)
+help_network = ping, gubitak paketa i FPS umesto četa
+help_fade = izbledi ili sakrij čet
+help_screenshot = snimak ekrana
+help_kills = prikaži ili sakrij listu ubistava
+help_scroll = pomeranje četa
+key_history = Gore i Dole u četu
+help_history = ranije poruke i komande
+help_passenger = ulazak kao putnik
+key_lean = H kao putnik
+help_lean = naginjanje kroz prozor i pucanje, ponovo H za sedenje
+help_server_keys = tasteri koje koristi server
+
+; --- F2, the commands
+
+commands_title = Komande klijenta
+commands_name = Komanda
+commands_now = Sada
+commands_run = Pokreni
+command_timestamp = vreme ispred poruka u četu
+command_fontsize = veličina teksta, od -3 do 5
+command_pagesize = vidljivi redovi četa, od 10 do 20
+command_fpslimit = ograničenje FPS-a, 0 za bez ograničenja
+command_nametagstatus = peščani sat iznad igrača koji su smanjili igru
+command_dl = podaci o vozilima u blizini
+command_headmove = igrači okreću glavu tamo gde gledaju
+command_ctd = u šta gleda kamera
+command_save = sačuvaj ovu poziciju u savedpositions.txt
+command_rs = sačuvaj koordinate u rawpositions.txt
+command_interior = broj enterijera
+command_mem = koliko memorije koristi igra
+command_rcon = administratorska komanda za server
+command_q = izlaz iz igre
+
+; --- F3, the settings
+
+settings_title = Podešavanja klijenta
+settings_name = Podešavanje
+settings_change = Promeni
+setting_language = Jezik (Language)
+setting_accent = Boja dugmadi
+setting_window_opacity = Neprozirnost prozora
+setting_font_size = Veličina teksta
+setting_chat_lines = Redovi četa
+setting_chat_opacity = Neprozirnost četa (F7)
+setting_timestamp = Vreme u četu
+setting_name_tags = Imena iznad glava
+setting_paused_sign = Peščani sat iznad smanjenih igrača
+setting_fps_limit = Ograničenje FPS-a
+setting_heli_keys = Tasteri helikoptera
+setting_reset = Vrati na početno
+value_as_the_game = kao u igri ({language})
+value_solid = neprozirno
+value_normal = normalno
+value_hidden = skriveno
+value_no_limit = nema
+value_keys_game = kao u ovoj igri
+value_keys_original = kao u San Andreasu (W, S, Q, E, strelice)
+
+; --- The colours of the buttons
+
+colour_blue = Plava
+colour_sky = Nebeskoplava
+colour_teal = Tirkizna
+colour_violet = Ljubičasta
+colour_pink = Roze
+colour_red = Crvena
+colour_orange = Narandžasta
+colour_gold = Zlatna
+colour_green = Zelena
+colour_grey = Siva
+colour_white = Bela
+colour_own = sopstvena boja
+colour_before = pre
+
+; --- /rcon and /q in the list of commands
+
+rcon_text = Komanda za server, na primer: login lozinka
+rcon_send = Pošalji
+quit_title = Izlaz
+quit_text = Izaći iz igre?
+quit_leave = Izađi
+quit_stay = Ostani
+
+; --- TAB, the players
+
+players_count = Igrači: {count}
+players_found = Pronađeno: {count}
+players_search = Ime ili ID
+players_name = Ime
+players_score = Poeni
+players_ping = Ping
+
+; --- Choosing a character
+
+class_spawn = U igru
+
+; --- F5, the connection and the game
+
+network_ping = Ping
+network_ms = ms
+network_loss = Gubitak
+network_lost_count = paketi: {count}
+network_minute = poslednji minut
+network_no_connection = nema veze
+network_received = Primljeno
+network_sent = Poslato
+network_speed = {number} KB/s
+network_not_arrived = Izgubljeno sa servera
+network_sent_again = Ponovo poslato
+network_part = {part} od {all}
+network_waiting = Čeka slanje
+network_sync = Sinhronizacija
+network_sync_rate = svakih {number} ms
+network_lag_comp = Kompenzacija laga
+network_lag_comp_on = uključena
+network_lag_comp_place = po poziciji
+network_lag_comp_off = isključena
+network_vehicles = Vozila u blizini
+network_people = Ljudi u blizini
+network_objects = Objekti
+network_longest_frame = Najduži kadar
+network_time = {number} ms
+network_video_memory = Video memorija
+network_memory = Memorija
+network_gb = {number} GB
+network_processor = Procesor
+network_processor_use = igra {game}%, ukupno {all}%
+network_threads = niti: {count}
+
+; How good it is: the ping, the loss, the FPS
+ping_good = dobar
+ping_fair = osrednji
+ping_high = visok
+loss_none = nema
+loss_almost_none = skoro nema
+loss_noticeable = primetan
+loss_heavy = veliki
+fps_good = dobar
+fps_fair = osrednji
+fps_low = nizak
+fps_stutters = secka
+
+; --- The chat
+
+chat_copied = Kopirano
+chat_name_copied = Ime je kopirano
+chat_caps_on = CAPS UKLJUČEN
+chat_caps_off = Caps isključen
+
+; --- What the client says in the chat
+
+say_not_in_world = Prvo moraš da uđeš u igru
+say_saved_on_foot = -> Pozicija peške je sačuvana.
+say_saved_in_vehicle = -> Pozicija u vozilu je sačuvana.
+say_saved_raw = -> Koordinate su sačuvane.
+say_save_failed = Upis u fasciklu SAMP u tvojim dokumentima nije uspeo
+say_interior = Enterijer: {number}
+say_number_now = {setting}: sada {now}. Upotreba: {command} {least}..{most}
+say_limit_now = {setting}: sada {now}. Upotreba: {command} {least}..{most}, 0 za bez ograničenja
+say_number_wrong = {setting}: unesi broj od {least} do {most}
+say_limit_wrong = {setting}: unesi broj od {least} do {most} ili 0
+say_number_set = {setting}: {now}
+say_no_limit = {setting}: bez ograničenja
+say_timestamp_on = Vreme u četu je uključeno
+say_timestamp_off = Vreme u četu je isključeno
+say_paused_sign_on = Peščani sat iznad smanjenih igrača je uključen
+say_paused_sign_off = Peščani sat iznad smanjenih igrača je isključen
+say_vehicle_data_on = Podaci o vozilima su uključeni
+say_vehicle_data_off = Podaci o vozilima su isključeni
+say_heads_on = Pokreti glave su uključeni
+say_heads_off = Pokreti glave su isključeni
+say_camera_target_on = Podaci o meti kamere su uključeni
+say_camera_target_off = Podaci o meti kamere su isključeni
+say_music = Audio strim: {url}
+say_music_on = Audio poruke su uključene
+say_music_off = Audio poruke su isključene
+say_memory = Memorija igre: {all} MB, u upotrebi {now} MB
+say_rcon_usage = Upotreba: /rcon komanda, na primer /rcon login lozinka
+say_nothing_yet = /{command} ovde još ništa ne radi
+say_screenshot = Snimak ekrana je sačuvan: {file}
+say_screenshot_failed = Snimak ekrana nije mogao da se sačuva
+say_crash_report = Klijent je sačuvao izveštaj o padu: {file}
+say_class_after_death = Posle sledeće smrti vraćaš se na izbor lika
+
+; --- The connection, in SA-MP's words
+
+net_started = SA-MP 0.3.7 pokrenut (samp-de {version})
+net_connecting = Povezivanje sa {server}...
+net_cannot_connect = Povezivanje sa {server} nije moguće
+net_joining = Povezano. Ulazak u igru...
+net_joined = Povezano sa {B9C9BF}{server}
+net_no_answer = Server ne odgovara. Novi pokušaj..
+net_full = Server je pun. Novi pokušaj...
+net_closed = Server je zatvorio vezu.
+net_banned = Banovan si na ovom serveru.
+net_wrong_password = Pogrešna lozinka servera.
+net_lost = Veza sa serverom je prekinuta. Ponovno povezivanje..
+net_restarting = Server se ponovo pokreće..
+net_rejected_version = VEZA ODBIJENA: pogrešna verzija.
+net_rejected_name = VEZA ODBIJENA: nedozvoljen nadimak
+net_rejected_name_length = Izaberi drugi nadimak, od 3 do 20 znakova
+net_rejected_name_letters = Koristi samo a-z, A-Z, 0-9
+net_rejected_mod = VEZA ODBIJENA: pogrešna verzija moda.
+net_rejected_slot = VEZA ODBIJENA: nema slobodnog mesta za igrača.
+
+; --- When the world of SA-MP cannot be made from the game's files
+
+world_failed = Svet SA-MP-a nije mogao da se napravi iz datoteka igre:
+world_failed_advice = Bez njega bi umesto servera počela priča, zato se igra sada zatvara.\n\nProveri datoteke igre u Steamu (Properties > Installed Files > Verify integrity of game files) i ponovo se poveži. Detalji su u samp-de.log pored SanAndreas.exe.
+
+; --- The crash report (folder samp-de-crashes)
+
+crash_title = SA-MP DE {version} (napravljen {built}), izveštaj o padu
+crash_time = Vreme: {date} {time}, igra je radila {seconds} s
+crash_caught = Ishod: klijent je uhvatio grešku, igra je nastavila
+crash_not_caught = Ishod: nijedan kod klijenta je ne hvata, igra se najverovatnije zatvorila
+crash_session = Sesija: {session}
+crash_session_text = {server}, ime {name}, {where}, drugi igrači: {count}
+crash_in_world = u svetu
+crash_not_in_world = još nije u svetu
+crash_stamps = Verzije: igra {game}, klijent {client}
+crash_error = Greška: {code}, {name}
+crash_reading = čitanje na adresi {address}
+crash_writing = upis na adresu {address}
+crash_running = izvršavanje na adresi {address}
+crash_where = Gde: {place}
+crash_thread = Nit: {number}
+crash_main_thread = Nit: {number} (glavna nit igre)
+crash_stack = Stek poziva:
+crash_registers = Registri:
+crash_log = Poslednji redovi loga:
+crash_dump = Dump: {file}
+crash_no_dump = Dump nije mogao da se upiše
+crash_function = funkcija {address}
+crash_access = nema pristupa ovoj memoriji
+crash_illegal = nedozvoljena instrukcija
+crash_privileged = privilegovana instrukcija
+crash_divide = deljenje nulom
+crash_page = stranica memorije ne može da se pročita sa diska
+crash_bounds = van granica niza
+crash_heap = hip je oštećen
+crash_exception = izuzetak

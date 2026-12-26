@@ -222,6 +222,7 @@ void open(Page page, int selected = 0) {
         palette::open(static_cast<uint32_t>(settings::get(Key::Accent)), tr(Id::setting_accent));
         break;
     case Page::Language: {
+        overlay::name_every_language();
         const std::string now = langfiles::chosen();
         body = coloured(kKeys, tr(Id::value_as_the_game, {{"language", langfiles::name_as_the_game()}})) + "\n";
         g_languages.clear();

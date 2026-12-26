@@ -77,7 +77,12 @@ BOOL CALLBACK add_built_in(HMODULE module, LPCWSTR type, LPWSTR name, LONG_PTR t
     const void* data = loaded ? LockResource(loaded) : nullptr;
     if (!data) return TRUE;
     std::string tag = lang::utf8(name);
-    std::transform(tag.begin(), tag.end(), tag.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
+    // The names of resources are in capitals: PT-BR is pt-BR again, ZH-HANS zh-Hans.
+    const size_t dash = std::min(tag.find('-'), tag.size());
+    const size_t capitals = tag.size() - dash == 3 ? 3 : 2;  // a country, else a way of writing
+    for (size_t i = 0; i < tag.size(); ++i) {
+        if ((i < dash || i >= dash + capitals) && tag[i] >= 'A' && tag[i] <= 'Z') tag[i] = static_cast<char>(tag[i] + 32);
+    }
     (*reinterpret_cast<std::map<std::string, std::string>*>(to))[tag].assign(static_cast<const char*>(data), SizeofResource(module, found));
     return TRUE;
 }
@@ -265,6 +270,15 @@ std::vector<Language> all() {
         const int order = CompareStringEx(LOCALE_NAME_INVARIANT, NORM_IGNORECASE, x.c_str(), -1, y.c_str(), -1, nullptr, nullptr, 0);
         return order == CSTR_EQUAL ? a.tag < b.tag : order == CSTR_LESS_THAN;
     });
+    return out;
+}
+
+std::u16string letters_of_names() {
+    std::u16string out;
+    for (const Language& l : all()) {
+        const std::wstring name = lang::wide(l.name);
+        out.append(name.begin(), name.end());
+    }
     return out;
 }
 

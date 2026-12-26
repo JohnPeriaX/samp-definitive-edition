@@ -1,0 +1,280 @@
+; The texts of the samp-de client: Türkçe
+;
+; To translate the client, or to change its words:
+;   1. Copy this file beside itself and name the copy after your language: de.txt, pl.txt, pt-BR.txt ...
+;   2. Translate what stands after each "=". What stands before it stays as it is.
+;   3. Save it as UTF-8 and choose the language in the game: F3, Language. A file you save while you play is read again
+;      at once.
+; {words in braces} are filled in by the client: put them where your language needs them, but do not translate them.
+; {FF8000} is a colour for the words after it, \n starts a new line. A line that starts with ";" is a remark.
+; A file you have changed stays as it is when the client is updated. Lines it lacks are taken from the client itself.
+;
+; Send a translation to github.com/PainFrenemy2/samp-definitive-edition (folder client/lang) and everybody gets it.
+
+language_name = Türkçe
+
+; --- Buttons and words of several windows
+
+button_choose = Seç
+button_back = Geri
+button_close = Kapat
+word_on = açık
+word_off = kapalı
+percent = %{number}
+
+; --- F1, the keys
+
+help_title = Tuşlar
+help_key = Tuş
+help_what = Ne yapar
+help_press = Bas
+key_chat = T veya F6
+help_chat = sohbete yaz veya komut gir, F6 tekrar kapatır
+help_players = oyuncu listesi (bir kez bas, basılı tutma)
+help_help = bu yardım
+help_commands = istemci komutları
+help_settings = istemci ayarları
+help_class = bir sonraki ölümden sonra karakteri yeniden seç
+key_network = F5 (basılı tut)
+help_network = sohbet yerine ping, paket kaybı ve FPS
+help_fade = sohbeti soluklaştır veya gizle
+help_screenshot = ekran görüntüsü
+help_kills = öldürme listesini göster veya gizle
+help_scroll = sohbeti kaydır
+key_history = Sohbette Yukarı ve Aşağı
+help_history = önceki mesajlar ve komutlar
+help_passenger = yolcu olarak bin
+key_lean = Yolcuyken H
+help_lean = camdan sarkıp ateş et, oturmak için tekrar H
+help_server_keys = sunucunun kullandığı tuşlar
+
+; --- F2, the commands
+
+commands_title = İstemci komutları
+commands_name = Komut
+commands_now = Şimdi
+commands_run = Çalıştır
+command_timestamp = sohbet mesajlarının önünde saat
+command_fontsize = yazı boyutu, -3 ile 5 arası
+command_pagesize = görünen sohbet satırı, 10 ile 20 arası
+command_fpslimit = FPS sınırı, 0 sınırsız
+command_nametagstatus = oyunu simge durumuna küçülten oyuncuların üstünde kum saati
+command_dl = yakındaki araçların bilgileri
+command_headmove = oyuncular başlarını baktıkları yere çevirir
+command_ctd = kameranın baktığı şey
+command_save = bu konumu savedpositions.txt dosyasına kaydet
+command_rs = koordinatları rawpositions.txt dosyasına kaydet
+command_interior = iç mekân numarası
+command_mem = oyunun kullandığı bellek
+command_rcon = sunucu yönetici komutu
+command_q = oyundan çık
+
+; --- F3, the settings
+
+settings_title = İstemci ayarları
+settings_name = Ayar
+settings_change = Değiştir
+setting_language = Dil (Language)
+setting_accent = Düğme rengi
+setting_window_opacity = Pencere opaklığı
+setting_font_size = Yazı boyutu
+setting_chat_lines = Sohbet satırları
+setting_chat_opacity = Sohbet opaklığı (F7)
+setting_timestamp = Sohbette saat
+setting_name_tags = Başların üstünde isimler
+setting_paused_sign = Oyunu küçültenlerde kum saati
+setting_fps_limit = FPS sınırı
+setting_heli_keys = Helikopter tuşları
+setting_reset = Varsayılana dön
+value_as_the_game = oyunla aynı ({language})
+value_solid = opak
+value_normal = normal
+value_hidden = gizli
+value_no_limit = yok
+value_keys_game = bu oyunun tuşları
+value_keys_original = San Andreas'taki gibi (W, S, Q, E, oklar)
+
+; --- The colours of the buttons
+
+colour_blue = Mavi
+colour_sky = Gök mavisi
+colour_teal = Turkuaz
+colour_violet = Mor
+colour_pink = Pembe
+colour_red = Kırmızı
+colour_orange = Turuncu
+colour_gold = Altın
+colour_green = Yeşil
+colour_grey = Gri
+colour_white = Beyaz
+colour_own = özel renk
+colour_before = önceki
+
+; --- /rcon and /q in the list of commands
+
+rcon_text = Sunucu için bir komut, örneğin: login şifre
+rcon_send = Gönder
+quit_title = Çıkış
+quit_text = Oyundan çıkılsın mı?
+quit_leave = Çık
+quit_stay = Kal
+
+; --- TAB, the players
+
+players_count = Oyuncular: {count}
+players_found = Bulunan: {count}
+players_search = İsim veya ID
+players_name = İsim
+players_score = Skor
+players_ping = Ping
+
+; --- Choosing a character
+
+class_spawn = Oyuna gir
+
+; --- F5, the connection and the game
+
+network_ping = Ping
+network_ms = ms
+network_loss = Kayıp
+network_lost_count = paket: {count}
+network_minute = son dakika
+network_no_connection = bağlantı yok
+network_received = Alınan
+network_sent = Gönderilen
+network_speed = {number} KB/sn
+network_not_arrived = Sunucudan kaybolan
+network_sent_again = Yeniden gönderilen
+network_part = {part} / {all}
+network_waiting = Gönderilmeyi bekleyen
+network_sync = Eşitleme
+network_sync_rate = her {number} ms
+network_lag_comp = Gecikme telafisi
+network_lag_comp_on = açık
+network_lag_comp_place = konuma göre
+network_lag_comp_off = kapalı
+network_vehicles = Yakındaki araçlar
+network_people = Yakındaki insanlar
+network_objects = Nesneler
+network_longest_frame = En uzun kare
+network_time = {number} ms
+network_video_memory = Ekran kartı belleği
+network_memory = Bellek
+network_gb = {number} GB
+network_processor = İşlemci
+network_processor_use = oyun %{game}, toplam %{all}
+network_threads = iş parçacığı: {count}
+
+; How good it is: the ping, the loss, the FPS
+ping_good = iyi
+ping_fair = orta
+ping_high = yüksek
+loss_none = yok
+loss_almost_none = neredeyse yok
+loss_noticeable = hissedilir
+loss_heavy = ağır
+fps_good = iyi
+fps_fair = orta
+fps_low = düşük
+fps_stutters = takılıyor
+
+; --- The chat
+
+chat_copied = Kopyalandı
+chat_name_copied = İsim kopyalandı
+chat_caps_on = CAPS AÇIK
+chat_caps_off = Caps kapalı
+
+; --- What the client says in the chat
+
+say_not_in_world = Önce oyuna girmelisin
+say_saved_on_foot = -> Yaya konumu kaydedildi.
+say_saved_in_vehicle = -> Araçtaki konum kaydedildi.
+say_saved_raw = -> Koordinatlar kaydedildi.
+say_save_failed = Belgelerindeki SAMP klasörüne yazılamadı
+say_interior = İç mekân: {number}
+say_number_now = {setting}: şimdi {now}. Kullanım: {command} {least}..{most}
+say_limit_now = {setting}: şimdi {now}. Kullanım: {command} {least}..{most}, 0 sınırsız
+say_number_wrong = {setting}: {least} ile {most} arasında bir sayı gir
+say_limit_wrong = {setting}: {least} ile {most} arasında bir sayı veya 0 gir
+say_number_set = {setting}: {now}
+say_no_limit = {setting}: sınırsız
+say_timestamp_on = Sohbette saat açık
+say_timestamp_off = Sohbette saat kapalı
+say_paused_sign_on = Oyunu küçültenlerde kum saati açık
+say_paused_sign_off = Oyunu küçültenlerde kum saati kapalı
+say_vehicle_data_on = Araç bilgileri açık
+say_vehicle_data_off = Araç bilgileri kapalı
+say_heads_on = Baş hareketleri açık
+say_heads_off = Baş hareketleri kapalı
+say_camera_target_on = Kamera hedefi bilgisi açık
+say_camera_target_off = Kamera hedefi bilgisi kapalı
+say_music = Ses yayını: {url}
+say_music_on = Ses mesajları açık
+say_music_off = Ses mesajları kapalı
+say_memory = Oyun belleği: {all} MB, kullanılan {now} MB
+say_rcon_usage = Kullanım: /rcon komut, örneğin /rcon login şifre
+say_nothing_yet = /{command} burada henüz çalışmıyor
+say_screenshot = Ekran görüntüsü kaydedildi: {file}
+say_screenshot_failed = Ekran görüntüsü kaydedilemedi
+say_crash_report = İstemci bir çökme raporu kaydetti: {file}
+say_class_after_death = Bir sonraki ölümden sonra karakter seçimine döneceksin
+
+; --- The connection, in SA-MP's words
+
+net_started = SA-MP 0.3.7 başlatıldı (samp-de {version})
+net_connecting = {server} sunucusuna bağlanılıyor...
+net_cannot_connect = {server} sunucusuna bağlanılamıyor
+net_joining = Bağlandı. Oyuna giriliyor...
+net_joined = Bağlanılan sunucu: {B9C9BF}{server}
+net_no_answer = Sunucu yanıt vermiyor. Yeniden deneniyor..
+net_full = Sunucu dolu. Yeniden deneniyor...
+net_closed = Sunucu bağlantıyı kapattı.
+net_banned = Bu sunucudan banlandın.
+net_wrong_password = Sunucu şifresi yanlış.
+net_lost = Sunucu bağlantısı koptu. Yeniden bağlanılıyor..
+net_restarting = Sunucu yeniden başlatılıyor..
+net_rejected_version = BAĞLANTI REDDEDİLDİ: yanlış sürüm.
+net_rejected_name = BAĞLANTI REDDEDİLDİ: uygun olmayan takma ad
+net_rejected_name_length = 3 ile 20 karakter arasında başka bir takma ad seç
+net_rejected_name_letters = Yalnızca a-z, A-Z, 0-9 kullan
+net_rejected_mod = BAĞLANTI REDDEDİLDİ: yanlış mod sürümü.
+net_rejected_slot = BAĞLANTI REDDEDİLDİ: boş oyuncu yeri yok.
+
+; --- When the world of SA-MP cannot be made from the game's files
+
+world_failed = SA-MP dünyası oyun dosyalarından oluşturulamadı:
+world_failed_advice = O olmadan sunucu yerine hikâye başlardı, bu yüzden oyun şimdi kapanıyor.\n\nOyun dosyalarını Steam'de denetle (Properties > Installed Files > Verify integrity of game files) ve yeniden katıl. Ayrıntılar SanAndreas.exe'nin yanındaki samp-de.log dosyasında.
+
+; --- The crash report (folder samp-de-crashes)
+
+crash_title = SA-MP DE {version} (derleme {built}), çökme raporu
+crash_time = Zaman: {date} {time}, oyun {seconds} sn çalışmıştı
+crash_caught = Sonuç: istemci hatayı yakaladı, oyun devam etti
+crash_not_caught = Sonuç: istemcinin hiçbir kodu hatayı yakalamadı, oyun büyük olasılıkla kapandı
+crash_session = Oturum: {session}
+crash_session_text = {server}, isim {name}, {where}, diğer oyuncular: {count}
+crash_in_world = dünyada
+crash_not_in_world = henüz dünyada değil
+crash_stamps = Sürümler: oyun {game}, istemci {client}
+crash_error = Hata: {code}, {name}
+crash_reading = {address} adresinden okurken
+crash_writing = {address} adresine yazarken
+crash_running = {address} adresinde çalışırken
+crash_where = Yer: {place}
+crash_thread = İş parçacığı: {number}
+crash_main_thread = İş parçacığı: {number} (oyunun ana iş parçacığı)
+crash_stack = Çağrı yığını:
+crash_registers = Yazmaçlar:
+crash_log = Günlüğün son satırları:
+crash_dump = Döküm: {file}
+crash_no_dump = Döküm yazılamadı
+crash_function = {address} işlevi
+crash_access = bu belleğe erişim yok
+crash_illegal = geçersiz komut
+crash_privileged = ayrıcalıklı komut
+crash_divide = sıfıra bölme
+crash_page = bir bellek sayfası diskten okunamıyor
+crash_bounds = dizi sınırlarının dışında
+crash_heap = yığın bellek bozuk
+crash_exception = özel durum

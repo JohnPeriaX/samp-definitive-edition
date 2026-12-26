@@ -1,0 +1,280 @@
+; The texts of the samp-de client: 日本語
+;
+; To translate the client, or to change its words:
+;   1. Copy this file beside itself and name the copy after your language: de.txt, pl.txt, pt-BR.txt ...
+;   2. Translate what stands after each "=". What stands before it stays as it is.
+;   3. Save it as UTF-8 and choose the language in the game: F3, Language. A file you save while you play is read again
+;      at once.
+; {words in braces} are filled in by the client: put them where your language needs them, but do not translate them.
+; {FF8000} is a colour for the words after it, \n starts a new line. A line that starts with ";" is a remark.
+; A file you have changed stays as it is when the client is updated. Lines it lacks are taken from the client itself.
+;
+; Send a translation to github.com/PainFrenemy2/samp-definitive-edition (folder client/lang) and everybody gets it.
+
+language_name = 日本語
+
+; --- Buttons and words of several windows
+
+button_choose = 選択
+button_back = 戻る
+button_close = 閉じる
+word_on = オン
+word_off = オフ
+percent = {number}%
+
+; --- F1, the keys
+
+help_title = キー操作
+help_key = キー
+help_what = 内容
+help_press = 押す
+key_chat = T または F6
+help_chat = チャットやコマンドを入力、もう一度 F6 で閉じる
+help_players = プレイヤー一覧（押し続けず、1回押す）
+help_help = このヘルプ
+help_commands = クライアントのコマンド
+help_settings = クライアントの設定
+help_class = 次に死んだ後、キャラクターを選び直す
+key_network = F5（長押し）
+help_network = チャットの代わりに Ping、パケットロス、FPS を表示
+help_fade = チャットを薄くする、または隠す
+help_screenshot = スクリーンショット
+help_kills = キル一覧の表示・非表示
+help_scroll = チャットをスクロール
+key_history = チャット中に ↑ と ↓
+help_history = 以前のメッセージとコマンド
+help_passenger = 同乗者として乗る
+key_lean = 同乗中に H
+help_lean = 窓から身を乗り出して撃つ、もう一度 H で座席に戻る
+help_server_keys = サーバーが使うキー
+
+; --- F2, the commands
+
+commands_title = クライアントのコマンド
+commands_name = コマンド
+commands_now = 現在
+commands_run = 実行
+command_timestamp = チャットのメッセージの前に時刻を表示
+command_fontsize = 文字の大きさ、-3 から 5
+command_pagesize = 表示するチャットの行数、10 から 20
+command_fpslimit = FPS の上限、0 で制限なし
+command_nametagstatus = ゲームを最小化したプレイヤーの上に砂時計
+command_dl = 近くの乗り物の情報
+command_headmove = プレイヤーが見ている方向へ頭を向ける
+command_ctd = カメラが見ているもの
+command_save = この位置を savedpositions.txt に保存
+command_rs = 座標を rawpositions.txt に保存
+command_interior = インテリアの番号
+command_mem = ゲームのメモリ使用量
+command_rcon = サーバーの管理コマンド
+command_q = ゲームを終了
+
+; --- F3, the settings
+
+settings_title = クライアントの設定
+settings_name = 設定
+settings_change = 変更
+setting_language = 言語 (Language)
+setting_accent = ボタンの色
+setting_window_opacity = ウィンドウの不透明度
+setting_font_size = 文字の大きさ
+setting_chat_lines = チャットの行数
+setting_chat_opacity = チャットの不透明度 (F7)
+setting_timestamp = チャットの時刻
+setting_name_tags = 頭上の名前
+setting_paused_sign = 最小化中のプレイヤーに砂時計
+setting_fps_limit = FPS の上限
+setting_heli_keys = ヘリコプターのキー
+setting_reset = 初期設定に戻す
+value_as_the_game = ゲームと同じ ({language})
+value_solid = 不透明
+value_normal = 標準
+value_hidden = 非表示
+value_no_limit = なし
+value_keys_game = このゲームのキー
+value_keys_original = San Andreas と同じ (W, S, Q, E, 矢印)
+
+; --- The colours of the buttons
+
+colour_blue = 青
+colour_sky = 空色
+colour_teal = 青緑
+colour_violet = 紫
+colour_pink = ピンク
+colour_red = 赤
+colour_orange = オレンジ
+colour_gold = 金
+colour_green = 緑
+colour_grey = 灰色
+colour_white = 白
+colour_own = カスタム
+colour_before = 変更前
+
+; --- /rcon and /q in the list of commands
+
+rcon_text = サーバーへのコマンド、例: login パスワード
+rcon_send = 送信
+quit_title = 終了
+quit_text = ゲームを終了しますか？
+quit_leave = 終了
+quit_stay = 続ける
+
+; --- TAB, the players
+
+players_count = プレイヤー: {count}
+players_found = 見つかった数: {count}
+players_search = 名前または ID
+players_name = 名前
+players_score = スコア
+players_ping = Ping
+
+; --- Choosing a character
+
+class_spawn = スポーン
+
+; --- F5, the connection and the game
+
+network_ping = Ping
+network_ms = ms
+network_loss = ロス
+network_lost_count = パケット: {count}
+network_minute = 直近1分
+network_no_connection = 接続なし
+network_received = 受信
+network_sent = 送信
+network_speed = {number} KB/s
+network_not_arrived = サーバーから届かなかった数
+network_sent_again = 再送
+network_part = {part} / {all}
+network_waiting = 送信待ち
+network_sync = 同期
+network_sync_rate = {number} ms ごと
+network_lag_comp = ラグ補正
+network_lag_comp_on = オン
+network_lag_comp_place = 位置で判定
+network_lag_comp_off = オフ
+network_vehicles = 近くの乗り物
+network_people = 近くの人
+network_objects = オブジェクト
+network_longest_frame = 最長フレーム
+network_time = {number} ms
+network_video_memory = ビデオメモリ
+network_memory = メモリ
+network_gb = {number} GB
+network_processor = CPU
+network_processor_use = ゲーム {game}%、全体 {all}%
+network_threads = スレッド: {count}
+
+; How good it is: the ping, the loss, the FPS
+ping_good = 良好
+ping_fair = 普通
+ping_high = 高い
+loss_none = なし
+loss_almost_none = ほぼなし
+loss_noticeable = 目立つ
+loss_heavy = ひどい
+fps_good = 良好
+fps_fair = 普通
+fps_low = 低い
+fps_stutters = カクつき
+
+; --- The chat
+
+chat_copied = コピーしました
+chat_name_copied = 名前をコピーしました
+chat_caps_on = CAPS オン
+chat_caps_off = Caps オフ
+
+; --- What the client says in the chat
+
+say_not_in_world = 先にスポーンしてください
+say_saved_on_foot = -> 徒歩の位置を保存しました。
+say_saved_in_vehicle = -> 乗り物の位置を保存しました。
+say_saved_raw = -> 座標を保存しました。
+say_save_failed = ドキュメントの SAMP フォルダーに書き込めませんでした
+say_interior = インテリア: {number}
+say_number_now = {setting}: 現在 {now}。使い方: {command} {least}..{most}
+say_limit_now = {setting}: 現在 {now}。使い方: {command} {least}..{most}、0 で制限なし
+say_number_wrong = {setting}: {least} から {most} の数を入力してください
+say_limit_wrong = {setting}: {least} から {most} の数、または 0 を入力してください
+say_number_set = {setting}: {now}
+say_no_limit = {setting}: 制限なし
+say_timestamp_on = チャットの時刻: オン
+say_timestamp_off = チャットの時刻: オフ
+say_paused_sign_on = 最小化中のプレイヤーの砂時計: オン
+say_paused_sign_off = 最小化中のプレイヤーの砂時計: オフ
+say_vehicle_data_on = 乗り物の情報: オン
+say_vehicle_data_off = 乗り物の情報: オフ
+say_heads_on = 頭の動き: オン
+say_heads_off = 頭の動き: オフ
+say_camera_target_on = カメラが見ているものの情報: オン
+say_camera_target_off = カメラが見ているものの情報: オフ
+say_music = オーディオストリーム: {url}
+say_music_on = オーディオのメッセージ: オン
+say_music_off = オーディオのメッセージ: オフ
+say_memory = ゲームのメモリ: {all} MB、使用中 {now} MB
+say_rcon_usage = 使い方: /rcon コマンド、例: /rcon login パスワード
+say_nothing_yet = /{command} はここではまだ使えません
+say_screenshot = スクリーンショットを保存しました: {file}
+say_screenshot_failed = スクリーンショットを保存できませんでした
+say_crash_report = クラッシュレポートを保存しました: {file}
+say_class_after_death = 次に死んだ後、キャラクター選択に戻ります
+
+; --- The connection, in SA-MP's words
+
+net_started = SA-MP 0.3.7 を開始しました (samp-de {version})
+net_connecting = {server} に接続中...
+net_cannot_connect = {server} に接続できません
+net_joining = 接続しました。ゲームに参加中...
+net_joined = 接続しました: {B9C9BF}{server}
+net_no_answer = サーバーが応答しません。再試行中..
+net_full = サーバーは満員です。再試行中...
+net_closed = サーバーが接続を閉じました。
+net_banned = このサーバーから BAN されています。
+net_wrong_password = サーバーのパスワードが違います。
+net_lost = サーバーとの接続が切れました。再接続中..
+net_restarting = サーバーを再起動しています..
+net_rejected_version = 接続を拒否されました: バージョンが違います。
+net_rejected_name = 接続を拒否されました: 使用できないニックネームです
+net_rejected_name_length = 3～20文字の別のニックネームを選んでください
+net_rejected_name_letters = a-z、A-Z、0-9 だけを使ってください
+net_rejected_mod = 接続を拒否されました: MOD のバージョンが違います。
+net_rejected_slot = 接続を拒否されました: プレイヤーの空きがありません。
+
+; --- When the world of SA-MP cannot be made from the game's files
+
+world_failed = ゲームのファイルから SA-MP の世界を作れませんでした:
+world_failed_advice = このままではサーバーの代わりにストーリーが始まるため、ゲームを終了します。\n\nSteam でゲームのファイルを確認して（プロパティ > インストール済みファイル > ゲームファイルの整合性を確認）、もう一度参加してください。詳しくは SanAndreas.exe の隣の samp-de.log にあります。
+
+; --- The crash report (folder samp-de-crashes)
+
+crash_title = SA-MP DE {version} (ビルド {built})、クラッシュレポート
+crash_time = 時刻: {date} {time}、ゲームの起動から {seconds} 秒
+crash_caught = 結果: クライアントがエラーを処理し、ゲームは続行しました
+crash_not_caught = 結果: クライアントでは処理できず、ゲームは終了した可能性が高いです
+crash_session = セッション: {session}
+crash_session_text = {server}、名前 {name}、{where}、ほかのプレイヤー: {count}
+crash_in_world = ワールド内
+crash_not_in_world = まだワールドの外
+crash_stamps = ビルド: ゲーム {game}、クライアント {client}
+crash_error = エラー: {code}、{name}
+crash_reading = アドレス {address} の読み取り中
+crash_writing = アドレス {address} への書き込み中
+crash_running = アドレス {address} の実行中
+crash_where = 場所: {place}
+crash_thread = スレッド: {number}
+crash_main_thread = スレッド: {number}（ゲームのメインスレッド）
+crash_stack = コールスタック:
+crash_registers = レジスター:
+crash_log = ログの最後の行:
+crash_dump = ダンプ: {file}
+crash_no_dump = ダンプを書き込めませんでした
+crash_function = 関数 {address}
+crash_access = このメモリにアクセスできません
+crash_illegal = 不正な命令
+crash_privileged = 特権命令
+crash_divide = ゼロ除算
+crash_page = メモリのページをディスクから読み取れません
+crash_bounds = 配列の範囲外
+crash_heap = ヒープが壊れています
+crash_exception = 例外

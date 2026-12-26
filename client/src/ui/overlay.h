@@ -60,6 +60,9 @@ VideoMemory video_memory();
 // Glyph rasterizer flags (ImGuiFreeTypeBuilderFlags); call before the first frame.
 void set_font_flags(unsigned flags);
 
+// From now on the fonts have the letters of every language's own name, for a list of them. Any thread.
+void name_every_language();
+
 // Render thread only: an image embedded as RCDATA (PNG or JPEG).
 Texture load_texture(int resource_id);
 // Render thread only: a texture of the game's own .txd files.

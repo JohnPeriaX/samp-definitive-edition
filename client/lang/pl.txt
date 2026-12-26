@@ -1,0 +1,280 @@
+; The texts of the samp-de client: Polski
+;
+; To translate the client, or to change its words:
+;   1. Copy this file beside itself and name the copy after your language: de.txt, pl.txt, pt-BR.txt ...
+;   2. Translate what stands after each "=". What stands before it stays as it is.
+;   3. Save it as UTF-8 and choose the language in the game: F3, Language. A file you save while you play is read again
+;      at once.
+; {words in braces} are filled in by the client: put them where your language needs them, but do not translate them.
+; {FF8000} is a colour for the words after it, \n starts a new line. A line that starts with ";" is a remark.
+; A file you have changed stays as it is when the client is updated. Lines it lacks are taken from the client itself.
+;
+; Send a translation to github.com/PainFrenemy2/samp-definitive-edition (folder client/lang) and everybody gets it.
+
+language_name = Polski
+
+; --- Buttons and words of several windows
+
+button_choose = Wybierz
+button_back = Wstecz
+button_close = Zamknij
+word_on = wł.
+word_off = wył.
+percent = {number}%
+
+; --- F1, the keys
+
+help_title = Klawisze
+help_key = Klawisz
+help_what = Działanie
+help_press = Naciśnij
+key_chat = T lub F6
+help_chat = pisanie na czacie lub wpisanie komendy, ponownie F6 zamyka czat
+help_players = lista graczy (naciśnij, nie przytrzymuj)
+help_help = ta pomoc
+help_commands = komendy klienta
+help_settings = ustawienia klienta
+help_class = ponowny wybór postaci po następnej śmierci
+key_network = F5 (przytrzymaj)
+help_network = ping, utrata pakietów i FPS zamiast czatu
+help_fade = przyciemnienie lub ukrycie czatu
+help_screenshot = zrzut ekranu
+help_kills = pokazanie lub ukrycie listy zabójstw
+help_scroll = przewijanie czatu
+key_history = Góra i Dół na czacie
+help_history = wcześniejsze wiadomości i komendy
+help_passenger = wejście jako pasażer
+key_lean = H jako pasażer
+help_lean = wychylenie się przez okno i strzelanie, ponownie H, aby usiąść
+help_server_keys = klawisze, na które reaguje serwer
+
+; --- F2, the commands
+
+commands_title = Komendy klienta
+commands_name = Komenda
+commands_now = Teraz
+commands_run = Uruchom
+command_timestamp = godzina przed wiadomościami na czacie
+command_fontsize = rozmiar tekstu, od -3 do 5
+command_pagesize = widoczne linie czatu, od 10 do 20
+command_fpslimit = limit FPS, 0 to brak limitu
+command_nametagstatus = klepsydra nad graczami, którzy zminimalizowali grę
+command_dl = dane pobliskich pojazdów
+command_headmove = gracze odwracają głowę tam, gdzie patrzą
+command_ctd = na co patrzy kamera
+command_save = zapis tej pozycji w savedpositions.txt
+command_rs = zapis współrzędnych w rawpositions.txt
+command_interior = numer wnętrza
+command_mem = ile pamięci używa gra
+command_rcon = komenda administratora serwera
+command_q = wyjście z gry
+
+; --- F3, the settings
+
+settings_title = Ustawienia klienta
+settings_name = Ustawienie
+settings_change = Zmień
+setting_language = Język (Language)
+setting_accent = Kolor przycisków
+setting_window_opacity = Krycie okien
+setting_font_size = Rozmiar tekstu
+setting_chat_lines = Linie czatu
+setting_chat_opacity = Krycie czatu (F7)
+setting_timestamp = Godzina na czacie
+setting_name_tags = Nazwy nad głowami
+setting_paused_sign = Klepsydra nad zminimalizowanymi
+setting_fps_limit = Limit FPS
+setting_heli_keys = Klawisze śmigłowca
+setting_reset = Przywróć domyślne
+value_as_the_game = tak jak gra ({language})
+value_solid = pełne
+value_normal = zwykłe
+value_hidden = ukryty
+value_no_limit = brak
+value_keys_game = takie jak w tej grze
+value_keys_original = jak w San Andreas (W, S, Q, E, strzałki)
+
+; --- The colours of the buttons
+
+colour_blue = Niebieski
+colour_sky = Błękitny
+colour_teal = Turkusowy
+colour_violet = Fioletowy
+colour_pink = Różowy
+colour_red = Czerwony
+colour_orange = Pomarańczowy
+colour_gold = Złoty
+colour_green = Zielony
+colour_grey = Szary
+colour_white = Biały
+colour_own = własny kolor
+colour_before = poprzedni
+
+; --- /rcon and /q in the list of commands
+
+rcon_text = Komenda dla serwera, na przykład: login hasło
+rcon_send = Wyślij
+quit_title = Wyjście
+quit_text = Wyjść z gry?
+quit_leave = Wyjdź
+quit_stay = Zostań
+
+; --- TAB, the players
+
+players_count = Gracze: {count}
+players_found = Znaleziono: {count}
+players_search = Nazwa lub ID
+players_name = Nazwa
+players_score = Punkty
+players_ping = Ping
+
+; --- Choosing a character
+
+class_spawn = Do gry
+
+; --- F5, the connection and the game
+
+network_ping = Ping
+network_ms = ms
+network_loss = Utrata
+network_lost_count = pakiety: {count}
+network_minute = ostatnia minuta
+network_no_connection = brak połączenia
+network_received = Odebrano
+network_sent = Wysłano
+network_speed = {number} KB/s
+network_not_arrived = Zgubione od serwera
+network_sent_again = Wysłane ponownie
+network_part = {part} z {all}
+network_waiting = Czeka na wysłanie
+network_sync = Synchronizacja
+network_sync_rate = co {number} ms
+network_lag_comp = Kompensacja lagów
+network_lag_comp_on = włączona
+network_lag_comp_place = według pozycji
+network_lag_comp_off = wyłączona
+network_vehicles = Pojazdy w pobliżu
+network_people = Osoby w pobliżu
+network_objects = Obiekty
+network_longest_frame = Najdłuższa klatka
+network_time = {number} ms
+network_video_memory = Pamięć grafiki
+network_memory = Pamięć
+network_gb = {number} GB
+network_processor = Procesor
+network_processor_use = gra {game}%, razem {all}%
+network_threads = wątki: {count}
+
+; How good it is: the ping, the loss, the FPS
+ping_good = dobry
+ping_fair = średni
+ping_high = wysoki
+loss_none = brak
+loss_almost_none = prawie brak
+loss_noticeable = zauważalna
+loss_heavy = duża
+fps_good = dobry
+fps_fair = średni
+fps_low = niski
+fps_stutters = przycina
+
+; --- The chat
+
+chat_copied = Skopiowano
+chat_name_copied = Skopiowano nazwę
+chat_caps_on = CAPS WŁĄCZONY
+chat_caps_off = Caps wyłączony
+
+; --- What the client says in the chat
+
+say_not_in_world = Najpierw musisz wejść do gry
+say_saved_on_foot = -> Zapisano pozycję pieszo.
+say_saved_in_vehicle = -> Zapisano pozycję w pojeździe.
+say_saved_raw = -> Zapisano współrzędne.
+say_save_failed = Nie można zapisać w folderze SAMP w twoich dokumentach
+say_interior = Wnętrze: {number}
+say_number_now = {setting}: teraz {now}. Użycie: {command} {least}..{most}
+say_limit_now = {setting}: teraz {now}. Użycie: {command} {least}..{most}, 0 to brak limitu
+say_number_wrong = {setting}: podaj liczbę od {least} do {most}
+say_limit_wrong = {setting}: podaj liczbę od {least} do {most} albo 0
+say_number_set = {setting}: {now}
+say_no_limit = {setting}: bez limitu
+say_timestamp_on = Godzina na czacie jest włączona
+say_timestamp_off = Godzina na czacie jest wyłączona
+say_paused_sign_on = Klepsydra nad zminimalizowanymi jest włączona
+say_paused_sign_off = Klepsydra nad zminimalizowanymi jest wyłączona
+say_vehicle_data_on = Dane pojazdów są włączone
+say_vehicle_data_off = Dane pojazdów są wyłączone
+say_heads_on = Ruchy głowy są włączone
+say_heads_off = Ruchy głowy są wyłączone
+say_camera_target_on = Dane o celu kamery są włączone
+say_camera_target_off = Dane o celu kamery są wyłączone
+say_music = Strumień audio: {url}
+say_music_on = Komunikaty o audio są włączone
+say_music_off = Komunikaty o audio są wyłączone
+say_memory = Pamięć gry: {all} MB, w użyciu {now} MB
+say_rcon_usage = Użycie: /rcon komenda, na przykład /rcon login hasło
+say_nothing_yet = /{command} jeszcze nic tu nie robi
+say_screenshot = Zapisano zrzut ekranu: {file}
+say_screenshot_failed = Nie udało się zapisać zrzutu ekranu
+say_crash_report = Klient zapisał raport o awarii: {file}
+say_class_after_death = Po następnej śmierci wrócisz do wyboru postaci
+
+; --- The connection, in SA-MP's words
+
+net_started = SA-MP 0.3.7 uruchomiony (samp-de {version})
+net_connecting = Łączenie z {server}...
+net_cannot_connect = Nie można połączyć się z {server}
+net_joining = Połączono. Wchodzenie do gry...
+net_joined = Połączono z {B9C9BF}{server}
+net_no_answer = Serwer nie odpowiada. Ponawianie..
+net_full = Serwer jest pełny. Ponawianie...
+net_closed = Serwer zamknął połączenie.
+net_banned = Masz bana na tym serwerze.
+net_wrong_password = Błędne hasło serwera.
+net_lost = Utracono połączenie z serwerem. Ponowne łączenie..
+net_restarting = Serwer uruchamia się ponownie..
+net_rejected_version = POŁĄCZENIE ODRZUCONE: nieprawidłowa wersja.
+net_rejected_name = POŁĄCZENIE ODRZUCONE: niedozwolony nick
+net_rejected_name_length = Wybierz inny nick, od 3 do 20 znaków
+net_rejected_name_letters = Używaj tylko a-z, A-Z, 0-9
+net_rejected_mod = POŁĄCZENIE ODRZUCONE: nieprawidłowa wersja moda.
+net_rejected_slot = POŁĄCZENIE ODRZUCONE: brak wolnego miejsca dla gracza.
+
+; --- When the world of SA-MP cannot be made from the game's files
+
+world_failed = Nie udało się utworzyć świata SA-MP z plików gry:
+world_failed_advice = Bez niego zamiast serwera zaczęłaby się fabuła, dlatego gra zostanie teraz zamknięta.\n\nSprawdź pliki gry w Steam (Właściwości > Zainstalowane pliki > Sprawdź spójność plików gry) i połącz się ponownie. Szczegóły są w samp-de.log obok SanAndreas.exe.
+
+; --- The crash report (folder samp-de-crashes)
+
+crash_title = SA-MP DE {version} (kompilacja {built}), raport o awarii
+crash_time = Czas: {date} {time}, gra działała od {seconds} s
+crash_caught = Wynik: klient przechwycił błąd, gra działała dalej
+crash_not_caught = Wynik: żaden kod klienta go nie przechwytuje, gra najpewniej się zamknęła
+crash_session = Sesja: {session}
+crash_session_text = {server}, nazwa {name}, {where}, inni gracze: {count}
+crash_in_world = w świecie gry
+crash_not_in_world = jeszcze poza światem gry
+crash_stamps = Wersje: gra {game}, klient {client}
+crash_error = Błąd: {code}, {name}
+crash_reading = odczyt pod adresem {address}
+crash_writing = zapis pod adresem {address}
+crash_running = wykonanie pod adresem {address}
+crash_where = Gdzie: {place}
+crash_thread = Wątek: {number}
+crash_main_thread = Wątek: {number} (główny wątek gry)
+crash_stack = Stos wywołań:
+crash_registers = Rejestry:
+crash_log = Ostatnie linie logu:
+crash_dump = Zrzut: {file}
+crash_no_dump = Nie udało się zapisać zrzutu
+crash_function = funkcja {address}
+crash_access = brak dostępu do tej pamięci
+crash_illegal = niedozwolona instrukcja
+crash_privileged = instrukcja uprzywilejowana
+crash_divide = dzielenie przez zero
+crash_page = nie można odczytać strony pamięci z dysku
+crash_bounds = poza granicami tablicy
+crash_heap = sterta jest uszkodzona
+crash_exception = wyjątek

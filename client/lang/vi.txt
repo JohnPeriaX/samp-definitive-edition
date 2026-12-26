@@ -1,0 +1,280 @@
+; The texts of the samp-de client: Tiếng Việt
+;
+; To translate the client, or to change its words:
+;   1. Copy this file beside itself and name the copy after your language: de.txt, pl.txt, pt-BR.txt ...
+;   2. Translate what stands after each "=". What stands before it stays as it is.
+;   3. Save it as UTF-8 and choose the language in the game: F3, Language. A file you save while you play is read again
+;      at once.
+; {words in braces} are filled in by the client: put them where your language needs them, but do not translate them.
+; {FF8000} is a colour for the words after it, \n starts a new line. A line that starts with ";" is a remark.
+; A file you have changed stays as it is when the client is updated. Lines it lacks are taken from the client itself.
+;
+; Send a translation to github.com/PainFrenemy2/samp-definitive-edition (folder client/lang) and everybody gets it.
+
+language_name = Tiếng Việt
+
+; --- Buttons and words of several windows
+
+button_choose = Chọn
+button_back = Quay lại
+button_close = Đóng
+word_on = bật
+word_off = tắt
+percent = {number}%
+
+; --- F1, the keys
+
+help_title = Phím
+help_key = Phím
+help_what = Tác dụng
+help_press = Nhấn
+key_chat = T hoặc F6
+help_chat = viết chat hoặc nhập lệnh, nhấn F6 lần nữa để đóng
+help_players = danh sách người chơi (nhấn một lần, không giữ)
+help_help = trợ giúp này
+help_commands = lệnh của client
+help_settings = cài đặt của client
+help_class = chọn lại nhân vật sau lần chết tới
+key_network = F5 (giữ)
+help_network = ping, mất gói và FPS thay cho chat
+help_fade = làm mờ hoặc ẩn chat
+help_screenshot = chụp màn hình
+help_kills = hiện hoặc ẩn danh sách hạ gục
+help_scroll = cuộn chat
+key_history = Lên và Xuống trong chat
+help_history = tin nhắn và lệnh trước đó
+help_passenger = lên xe làm hành khách
+key_lean = H khi là hành khách
+help_lean = thò ra cửa sổ để bắn, nhấn H lần nữa để ngồi lại
+help_server_keys = phím mà máy chủ sử dụng
+
+; --- F2, the commands
+
+commands_title = Lệnh của client
+commands_name = Lệnh
+commands_now = Hiện tại
+commands_run = Chạy
+command_timestamp = giờ trước tin nhắn chat
+command_fontsize = cỡ chữ, từ -3 đến 5
+command_pagesize = số dòng chat hiển thị, từ 10 đến 20
+command_fpslimit = giới hạn FPS, 0 là không giới hạn
+command_nametagstatus = đồng hồ cát trên người chơi đã thu nhỏ game
+command_dl = thông tin các xe ở gần
+command_headmove = người chơi quay đầu về phía đang nhìn
+command_ctd = thứ mà camera đang nhìn
+command_save = lưu vị trí này vào savedpositions.txt
+command_rs = lưu tọa độ vào rawpositions.txt
+command_interior = số nội thất
+command_mem = bộ nhớ mà game dùng
+command_rcon = lệnh quản trị máy chủ
+command_q = thoát game
+
+; --- F3, the settings
+
+settings_title = Cài đặt của client
+settings_name = Cài đặt
+settings_change = Đổi
+setting_language = Ngôn ngữ (Language)
+setting_accent = Màu nút
+setting_window_opacity = Độ đậm cửa sổ
+setting_font_size = Cỡ chữ
+setting_chat_lines = Số dòng chat
+setting_chat_opacity = Độ đậm chat (F7)
+setting_timestamp = Giờ trong chat
+setting_name_tags = Tên trên đầu
+setting_paused_sign = Đồng hồ cát khi thu nhỏ game
+setting_fps_limit = Giới hạn FPS
+setting_heli_keys = Phím trực thăng
+setting_reset = Về mặc định
+value_as_the_game = như game ({language})
+value_solid = đậm
+value_normal = bình thường
+value_hidden = ẩn
+value_no_limit = không
+value_keys_game = phím của game này
+value_keys_original = như trong San Andreas (W, S, Q, E, mũi tên)
+
+; --- The colours of the buttons
+
+colour_blue = Xanh dương
+colour_sky = Xanh da trời
+colour_teal = Xanh ngọc
+colour_violet = Tím
+colour_pink = Hồng
+colour_red = Đỏ
+colour_orange = Cam
+colour_gold = Vàng
+colour_green = Xanh lá
+colour_grey = Xám
+colour_white = Trắng
+colour_own = màu tự chọn
+colour_before = trước đó
+
+; --- /rcon and /q in the list of commands
+
+rcon_text = Lệnh cho máy chủ, ví dụ: login mật_khẩu
+rcon_send = Gửi
+quit_title = Thoát
+quit_text = Thoát game?
+quit_leave = Thoát
+quit_stay = Ở lại
+
+; --- TAB, the players
+
+players_count = Người chơi: {count}
+players_found = Tìm thấy: {count}
+players_search = Tên hoặc ID
+players_name = Tên
+players_score = Điểm
+players_ping = Ping
+
+; --- Choosing a character
+
+class_spawn = Vào game
+
+; --- F5, the connection and the game
+
+network_ping = Ping
+network_ms = ms
+network_loss = Mất gói
+network_lost_count = gói: {count}
+network_minute = phút vừa qua
+network_no_connection = không có kết nối
+network_received = Đã nhận
+network_sent = Đã gửi
+network_speed = {number} KB/s
+network_not_arrived = Bị mất từ máy chủ
+network_sent_again = Gửi lại
+network_part = {part} trên {all}
+network_waiting = Đang chờ gửi
+network_sync = Đồng bộ
+network_sync_rate = mỗi {number} ms
+network_lag_comp = Bù độ trễ
+network_lag_comp_on = bật
+network_lag_comp_place = theo vị trí
+network_lag_comp_off = tắt
+network_vehicles = Xe ở gần
+network_people = Người ở gần
+network_objects = Vật thể
+network_longest_frame = Khung hình lâu nhất
+network_time = {number} ms
+network_video_memory = Bộ nhớ đồ họa
+network_memory = Bộ nhớ
+network_gb = {number} GB
+network_processor = Bộ xử lý
+network_processor_use = game {game}%, tổng {all}%
+network_threads = luồng: {count}
+
+; How good it is: the ping, the loss, the FPS
+ping_good = tốt
+ping_fair = tạm được
+ping_high = cao
+loss_none = không có
+loss_almost_none = gần như không
+loss_noticeable = thấy rõ
+loss_heavy = nặng
+fps_good = tốt
+fps_fair = tạm được
+fps_low = thấp
+fps_stutters = giật
+
+; --- The chat
+
+chat_copied = Đã sao chép
+chat_name_copied = Đã sao chép tên
+chat_caps_on = CAPS BẬT
+chat_caps_off = Caps tắt
+
+; --- What the client says in the chat
+
+say_not_in_world = Bạn cần vào game trước
+say_saved_on_foot = -> Đã lưu vị trí đi bộ.
+say_saved_in_vehicle = -> Đã lưu vị trí trong xe.
+say_saved_raw = -> Đã lưu tọa độ.
+say_save_failed = Không ghi được vào thư mục SAMP trong Documents
+say_interior = Nội thất: {number}
+say_number_now = {setting}: hiện tại {now}. Cách dùng: {command} {least}..{most}
+say_limit_now = {setting}: hiện tại {now}. Cách dùng: {command} {least}..{most}, 0 là không giới hạn
+say_number_wrong = {setting}: nhập số từ {least} đến {most}
+say_limit_wrong = {setting}: nhập số từ {least} đến {most}, hoặc 0
+say_number_set = {setting}: {now}
+say_no_limit = {setting}: không giới hạn
+say_timestamp_on = Giờ trong chat: bật
+say_timestamp_off = Giờ trong chat: tắt
+say_paused_sign_on = Đồng hồ cát khi thu nhỏ game: bật
+say_paused_sign_off = Đồng hồ cát khi thu nhỏ game: tắt
+say_vehicle_data_on = Thông tin xe: bật
+say_vehicle_data_off = Thông tin xe: tắt
+say_heads_on = Cử động đầu: bật
+say_heads_off = Cử động đầu: tắt
+say_camera_target_on = Thông tin mục tiêu camera: bật
+say_camera_target_off = Thông tin mục tiêu camera: tắt
+say_music = Luồng âm thanh: {url}
+say_music_on = Tin nhắn âm thanh: bật
+say_music_off = Tin nhắn âm thanh: tắt
+say_memory = Bộ nhớ game: {all} MB, đang dùng {now} MB
+say_rcon_usage = Cách dùng: /rcon lệnh, ví dụ /rcon login mật_khẩu
+say_nothing_yet = /{command} chưa có tác dụng ở đây
+say_screenshot = Đã lưu ảnh chụp: {file}
+say_screenshot_failed = Không lưu được ảnh chụp
+say_crash_report = Client đã lưu báo cáo lỗi: {file}
+say_class_after_death = Sau lần chết tới bạn sẽ quay lại phần chọn nhân vật
+
+; --- The connection, in SA-MP's words
+
+net_started = SA-MP 0.3.7 đã khởi động (samp-de {version})
+net_connecting = Đang kết nối tới {server}...
+net_cannot_connect = Không thể kết nối tới {server}
+net_joining = Đã kết nối. Đang vào game...
+net_joined = Đã kết nối tới {B9C9BF}{server}
+net_no_answer = Máy chủ không phản hồi. Đang thử lại..
+net_full = Máy chủ đã đầy. Đang thử lại...
+net_closed = Máy chủ đã đóng kết nối.
+net_banned = Bạn bị cấm khỏi máy chủ này.
+net_wrong_password = Sai mật khẩu máy chủ.
+net_lost = Mất kết nối với máy chủ. Đang kết nối lại..
+net_restarting = Máy chủ đang khởi động lại..
+net_rejected_version = KẾT NỐI BỊ TỪ CHỐI: sai phiên bản.
+net_rejected_name = KẾT NỐI BỊ TỪ CHỐI: nickname không hợp lệ
+net_rejected_name_length = Hãy chọn nickname khác, từ 3 đến 20 ký tự
+net_rejected_name_letters = Chỉ dùng a-z, A-Z, 0-9
+net_rejected_mod = KẾT NỐI BỊ TỪ CHỐI: sai phiên bản mod.
+net_rejected_slot = KẾT NỐI BỊ TỪ CHỐI: không còn chỗ cho người chơi.
+
+; --- When the world of SA-MP cannot be made from the game's files
+
+world_failed = Không tạo được thế giới SA-MP từ các tệp của game:
+world_failed_advice = Nếu thiếu nó, cốt truyện sẽ chạy thay cho máy chủ, nên game sẽ đóng ngay bây giờ.\n\nHãy kiểm tra tệp game trong Steam (Properties > Installed Files > Verify integrity of game files) rồi vào lại. Chi tiết có trong samp-de.log cạnh SanAndreas.exe.
+
+; --- The crash report (folder samp-de-crashes)
+
+crash_title = SA-MP DE {version} (bản dựng {built}), báo cáo lỗi
+crash_time = Thời gian: {date} {time}, game đã chạy {seconds} giây
+crash_caught = Kết quả: client đã bắt được lỗi, game chạy tiếp
+crash_not_caught = Kết quả: không mã nào của client bắt được lỗi, rất có thể game đã đóng
+crash_session = Phiên: {session}
+crash_session_text = {server}, tên {name}, {where}, người chơi khác: {count}
+crash_in_world = đang ở trong thế giới
+crash_not_in_world = chưa vào thế giới
+crash_stamps = Phiên bản: game {game}, client {client}
+crash_error = Lỗi: {code}, {name}
+crash_reading = đang đọc tại địa chỉ {address}
+crash_writing = đang ghi tại địa chỉ {address}
+crash_running = đang chạy tại địa chỉ {address}
+crash_where = Vị trí: {place}
+crash_thread = Luồng: {number}
+crash_main_thread = Luồng: {number} (luồng chính của game)
+crash_stack = Ngăn xếp lời gọi:
+crash_registers = Thanh ghi:
+crash_log = Các dòng cuối của nhật ký:
+crash_dump = Dump: {file}
+crash_no_dump = Không ghi được dump
+crash_function = hàm {address}
+crash_access = không có quyền truy cập bộ nhớ này
+crash_illegal = lệnh không hợp lệ
+crash_privileged = lệnh đặc quyền
+crash_divide = chia cho 0
+crash_page = không đọc được một trang bộ nhớ từ đĩa
+crash_bounds = ngoài phạm vi của mảng
+crash_heap = heap bị hỏng
+crash_exception = ngoại lệ
