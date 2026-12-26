@@ -1282,7 +1282,7 @@ void Session::run() {
                 if (rpc_id == msg::PlayerName::kId) {
                     BitStream copy = in;
                     msg::PlayerName m;
-                    if (m.read(copy) && players.count(m.player)) {
+                    if (m.read(copy) && m.success == 1 && players.count(m.player)) {
                         players[m.player].name = m.name;
                         publish_players();
                     }
