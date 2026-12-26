@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/PainFrenemy2/samp-definitive-edition/releases/latest"><img src="https://img.shields.io/github/v/release/PainFrenemy2/samp-definitive-edition?label=download&color=f0a830" alt="Download"></a>
   <a href="https://github.com/PainFrenemy2/samp-definitive-edition/releases"><img src="https://img.shields.io/github/downloads/PainFrenemy2/samp-definitive-edition/total?color=4d5f75" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/SA--MP-0.3.7--R2-a9c4e4" alt="SA-MP 0.3.7-R2">
+  <img src="https://img.shields.io/badge/SA--MP-0.3.7%20R1%E2%80%93R5-a9c4e4" alt="SA-MP 0.3.7 R1 to R5">
   <img src="https://img.shields.io/badge/open.mp-compatible-2f5a26" alt="open.mp compatible">
   <img src="https://img.shields.io/badge/game-Steam%20only-1b2838" alt="Steam only">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-non--commercial-c0392b" alt="License: non-commercial"></a>
@@ -18,14 +18,13 @@
 </p>
 
 <p align="center">
-  <a href="#requirements">Requirements</a> ·
-  <a href="#install">Install</a> ·
-  <a href="#features">Features</a> ·
+  <a href="#install"><b>Install</b></a> ·
+  <a href="#what-is-done">What is done</a> ·
   <a href="#keys-and-commands">Keys and commands</a> ·
   <a href="#faq">FAQ</a> ·
+  <a href="docs/INSTALL.md">Mods and problems</a> ·
   <a href="#building">Building</a> ·
-  <a href="#license">License</a> ·
-  <a href="README.ru.md">Русский</a>
+  <a href="#license">License</a>
 </p>
 
 ---
@@ -50,109 +49,117 @@ game with its story.
   <img src="docs/screens/faces.jpg" alt="Two players with things a server has attached to them" width="49%">
 </p>
 
-> [!NOTE]
-> Work in progress. [Features](#features) shows what is done and what is not yet.
-
-## Requirements
-
-- **GTA San Andreas: The Definitive Edition, bought on [Steam](https://store.steampowered.com/app/1547000/)** and up
-  to date. The client is made for the Steam release only: it checks the game it is in. **Pirated copies are not
-  supported and do not work**, and there is no help for them. Copies from other stores are not tested.
-- Windows 10 or 11, 64-bit.
-- An internet connection (servers, and the launcher's updates).
-
 ## Install
 
-**Step by step, into a game with mods, and what to do when something does not work:
-[the install guide](docs/INSTALL.md).** In short:
+**You need** GTA San Andreas: The Definitive Edition **bought on [Steam](https://store.steampowered.com/app/1547000/)** and up to
+date, Windows 10 or 11 (64-bit) and an internet connection. Pirated copies do not work, copies from other stores are not tested,
+and the original San Andreas of 2004 is another game.
 
-1. **Get the game.** Install the Definitive Edition from Steam. Start it once from Steam, sign in to the Rockstar
-   Games Launcher it opens, and quit the game.
-2. **Download** `samp-de-<version>-setup.exe` from the
-   [latest release](https://github.com/PainFrenemy2/samp-definitive-edition/releases/latest).
-3. **Run the setup.** If Windows shows *"Windows protected your PC"*, choose *More info → Run anyway*: the setup is not
-   code-signed yet. The setup finds the game by itself, checks that it is the Steam release, puts the client next to
-   `SanAndreas.exe` and installs the open.mp launcher with the Definitive Edition in it.
-4. **Open the open.mp launcher**, pick a server and press it. In the join window choose
-   **SA-MP Version → Definitive Edition**, type your nickname and join. To play every server this way, choose
-   *Settings → Default game → GTA: San Andreas - The Definitive Edition*.
-5. **The game starts through Steam and connects** to the server. The first time, the client makes SA-MP's world (its
-   script instead of the story, empty streets) from your own game's files; it takes a moment.
+### 1. Start the game once
 
-To play the story, start the game from Steam as usual: without the launcher it is the plain game.
+Install the game in Steam and start it from there. Sign in to the Rockstar Games Launcher it opens, wait for the main menu and
+quit the game. Without this first start it cannot be started for a server.
 
-**A game with mods?** Graphics mods in `~mods` can stay. If you have an ASI loader called `version.dll`, rename it to
-`winmm.dll` before you run the setup: the client needs that name ([more about modpacks](docs/INSTALL.md#into-a-game-with-mods-a-modpack)).
+### 2. Download the setup
 
-**Updates are automatic.** The launcher installs a new client when one comes out (at its start, and again before
-you join), and updates itself the same way.
+Open the **[latest release](https://github.com/PainFrenemy2/samp-definitive-edition/releases/latest)** and take `samp-de-<version>-setup.exe` from **Assets** at the
+bottom. This one file has everything in it: the client and the open.mp launcher.
 
-**Language.** The client speaks the language your game is in: English, Russian or Ukrainian so far, English for all
-others. F3 → *Language* chooses another one. All of its texts lie in the folder `samp-de-lang` next to `SanAndreas.exe`,
-one text file for each language: change them as you like, or add your own language
-([how to translate](CONTRIBUTING.md#translating)).
+### 3. Run the setup
 
-**To remove it:** *Settings → Apps → samp-de* removes the client (a `version.dll` of another mod that the setup
-found in its place comes back); the open.mp launcher is removed on its own the same way.
+If Windows says *"Windows protected your PC"*, press *More info → Run anyway*: the setup is not code-signed yet. Then:
 
-<details>
-<summary>By hand, without the setup</summary>
+- press **Next** and leave both parts ticked;
+- the folder of the game is found by itself, so press **Install** and then **Finish**.
 
-1. Put `version.dll` from the release in `GTA San Andreas - The Definitive Edition\Gameface\Binaries\Win64\`, next to
-   `SanAndreas.exe`.
-2. Join a server with the launcher (`omp-launcher.exe -h 127.0.0.1 -p 7777 -n Your_Name -g "<the game's folder>"`
-   works too), or write the server in `samp-de.ini` (made on the first start) and go online at every start:
+<p align="center">
+  <img src="docs/install/setup-parts.png" alt="The setup: both parts are ticked" width="49%">
+  <img src="docs/install/setup-folder.png" alt="The setup: the folder of the game" width="49%">
+</p>
 
-   ```ini
-   [server]
-   host=127.0.0.1
-   port=7777
-   name=Your_Name
-   password=
+### 4. Choose the game in the launcher
 
-   [boot]
-   online=always
-   ```
+The open.mp launcher starts when the setup is finished. Look at its settings once:
 
-To remove it, delete `version.dll`.
+1. open them with the **gear**;
+2. choose **GTA: San Andreas - The Definitive Edition**;
+3. the folder of the game stands below. If it is empty, press **Find automatically**.
 
-</details>
+<p align="center">
+  <img src="docs/install/launcher-game.png" alt="The settings of the launcher with the Definitive Edition chosen" width="88%">
+</p>
 
-## Features
+### 5. Join a server
 
-Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting functions a server uses.
+1. Find a server under **Internet**, or add its address with the green **+**;
+2. **double-click** it;
+3. type your **nickname**;
+4. **SA-MP Version** has to say **Definitive Edition**;
+5. press **Connect**.
 
-| Part | Done |
+<p align="center">
+  <img src="docs/install/launcher-join.png" alt="The window for joining a server" width="88%">
+</p>
+
+The game starts through Steam and joins the server by itself. The first time takes a moment longer: the client makes SA-MP's world
+(no story, empty streets) from the files of your own game.
+
+### Good to know
+
+- **The story is still there.** Start the game from Steam as always: without the launcher it is the plain game.
+- **Updates come by themselves.** The launcher installs new versions of the client and of itself.
+- **Mods.** Graphics mods in `~mods` can stay. An ASI loader called `version.dll` has to be renamed to `winmm.dll` first:
+  [more about mods](docs/INSTALL.md#into-a-game-with-mods-a-modpack).
+- **A server lets only R5 in?** Choose *Definitive Edition R5* as the SA-MP version for it (R1, R3 and R4 are there too).
+- **Language.** The client speaks the language of your game: English, Russian or Ukrainian so far, English for all others. F3 →
+  *Language* chooses another one, and [a text file](CONTRIBUTING.md#translating) adds yours.
+- **Something does not work?** The [install guide](docs/INSTALL.md#when-something-does-not-work) lists what you may see and what to
+  do. It also tells how to install by hand.
+- **To remove it:** *Windows Settings → Apps → samp-de*, and *Open Multiplayer Launcher* in the same list.
+
+## What is done
+
+A SA-MP 0.3.7 server can send 133 different instructions to the games of its players. This client follows 129 of them.
+
+| Part | What works |
 | --- | --- |
-| Connection | `██████████` 7 / 7 |
-| Sync | `██████████` 13 / 13 |
-| Players | `████████░░` 21 / 25 |
-| Vehicles | `████████░░` 10 / 12 |
-| Objects and the world | `████████░░` 16 / 20 |
-| Camera | `████████░░` 4 / 5 |
-| Interface | `█████████░` 11 / 12 |
-| Server settings | `█████░░░░░` 5 / 10 |
-| Keys and client commands | `███████░░░` 4 / 6 |
-| The game | `███████░░░` 5 / 7 |
-| **All** | **96 / 117** |
+| **Servers** | SA-MP 0.3.7 and open.mp, passwords, RCON, reconnect. The client says it is 0.3.7-R2, or R1, R3, R4, R5 for a server that asks for one |
+| **Players** | All skins with this game's own models, animations, special actions, attached objects, name tags, chat bubbles, fighting styles, weapon skills |
+| **Shooting** | Damage, bullets and lag compensation in both directions, free aim, shooting out of a vehicle as a passenger |
+| **Vehicles** | Engine, lights, doors, windows, alarm, siren, damage, all 256 colours, paintjobs, tuning, number plates, trailers, moving parts, bicycles, helicopters and planes |
+| **World** | Objects with textures and texts, SA-MP's own models, removed buildings, server interiors, actors, pickups, checkpoints, 3D texts, gang zones, map icons, explosions, weather, time, gravity |
+| **Camera** | SA-MP's camera on foot and in vehicles, spectating, camera moves, cameras on objects |
+| **Screen** | Chat, dialogs, text draws, menus, big messages, score board, kill list, radar and map, the editor of objects and accessories |
+| **Sound** | `PlayerPlaySound` with its ambient tracks and recorded voices, music files and radio stations |
+| **Client** | Setup, server browser, automatic updates, texts in English, Russian and Ukrainian, screenshots, crash reports |
+
+**Not there yet:** trains, changes made in mod shops, stunt bonuses, the crime reports of the police radio, shop names, bribes picked up
+from a vehicle, and the guns, rockets and water cannons of vehicles that others drive.
+
+### The whole list
+
+**116 of 126 points are done.** Click a part to open it. The names in it are the functions of a server's script; a point without a tick
+is not done yet.
 
 <details>
-<summary><b>Connection</b> (7 of 7)</summary>
+<summary><b>Connection</b> (8 of 9)</summary>
 
-- [x] Joins SA-MP 0.3.7 and open.mp servers as client 0.3.7-R2
+- [x] Joins SA-MP 0.3.7 and open.mp servers as client 0.3.7-R2, or as R1, R3, R4 or R5
 - [x] Server password; wrong password, banned, full and lost connection messages
 - [x] Reconnects like SA-MP when the connection is lost
 - [x] RCON: `/rcon login`, `/rcon <command>`
+- [x] Latin and Cyrillic texts of servers, Thai on a Thai Windows, other alphabets with `text_code_page` in `samp-de.ini`
 - [x] Network statistics (F5): ping, losses and FPS with the curve of the last minute
 - [x] Debug log of the network and the game (`samp-de.debug.log`)
 - [x] Server browser with favourites and the internet list: the open.mp launcher
+- [ ] `SendClientCheck`
 
 </details>
 
 <details>
-<summary><b>Sync</b> (14 of 14)</summary>
+<summary><b>Sync</b> (16 of 18)</summary>
 
-- [x] On foot
+- [x] On foot, with jumps, falls, climbing, swimming and jetpacks
 - [x] Driver
 - [x] Passenger
 - [x] Spectator
@@ -163,9 +170,13 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Damage given and taken: `OnPlayerGiveDamage`, `OnPlayerTakeDamage`
 - [x] Aim: where the camera looks and the weapon aims (`GetPlayerCameraPos`, `GetPlayerCameraFrontVector`, ...)
 - [x] Bullets: `OnPlayerWeaponShot` and lag compensation shooting
+- [x] Shots of passengers out of their vehicle
+- [x] Fist fights with the moves of the fighting styles
 - [x] Unoccupied vehicles
 - [x] Trailers
 - [x] Players who stand on moving vehicles and objects (`GetPlayerSurfingVehicleID`, `GetPlayerSurfingObjectID`)
+- [ ] Guns, rockets and water cannons of vehicles that others drive
+- [ ] The open parachute of others
 
 </details>
 
@@ -189,11 +200,11 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `SetSpawnInfo`, `SpawnPlayer`, `ForceClassSelection`, class selection
 - [x] `TogglePlayerSpectating`, `PlayerSpectatePlayer`, `PlayerSpectateVehicle`
 - [x] `SetPlayerTime`, `TogglePlayerClock`, `SetPlayerWeather`, `SetPlayerWorldBounds`
-- [x] `PlayerPlaySound`
+- [x] `PlayerPlaySound` with its long ambient tracks, recorded voices and the sound that stops them
+- [x] `PlayAudioStreamForPlayer`, `StopAudioStreamForPlayer`: files and radio stations (MP3, OGG, WAV), playlists
 - [x] Deaths (`OnPlayerDeath`)
 - [x] Walk styles per skin like SA-MP
 - [x] `SetPlayerTeam`: teammates cannot hurt each other
-- [x] `PlayAudioStreamForPlayer`, `StopAudioStreamForPlayer`: files and radio stations (MP3, OGG, WAV)
 - [x] `EnablePlayerCameraTarget` (`GetPlayerCameraTargetPlayer` and the like)
 - [ ] `SetPlayerShopName`
 - [ ] `PlayCrimeReportForPlayer`
@@ -201,13 +212,14 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Vehicles</b> (12 of 13)</summary>
+<summary><b>Vehicles</b> (14 of 16)</summary>
 
-- [x] Vehicles appear and disappear with streaming, with colours, paintjobs, tuning parts and sirens
+- [x] Vehicles appear and disappear with streaming, with all 256 colours, paintjobs, tuning parts and sirens
 - [x] `SetVehicleParamsEx`: engine, lights, alarm, doors, bonnet, boot, objective
+- [x] `SetVehicleParamsCarDoors`, `SetVehicleParamsCarWindows`
 - [x] `SetVehicleParamsForPlayer`
 - [x] `SetVehicleHealth`, `RepairVehicle`, `UpdateVehicleDamageStatus`
-- [x] `SetVehiclePos`, `SetVehicleZAngle`, `SetVehicleVelocity`, `LinkVehicleToInterior`
+- [x] `SetVehiclePos`, `SetVehicleZAngle`, `SetVehicleVelocity`, `SetVehicleAngularVelocity`, `LinkVehicleToInterior`
 - [x] `AddVehicleComponent`, `RemoveVehicleComponent`, `ChangeVehiclePaintjob`, `ChangeVehicleColor`
 - [x] `PutPlayerInVehicle`, `RemovePlayerFromVehicle`
 - [x] `AttachTrailerToVehicle`, `DetachTrailerFromVehicle`
@@ -215,7 +227,9 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `DisableRemoteVehicleCollisions`
 - [x] `SetVehicleNumberPlate`: in the letters of this game, any others in ones made to match
 - [x] Parts moved by their driver: Hydra nozzles, ramps, forks, beds, blades, tow hooks, hydraulics
+- [x] Helicopters and planes as their pilots fly them; a rotor falls silent when it stops
 - [ ] Changes made in mod shops (`OnVehicleMod`, `OnVehiclePaintjob`, `OnVehicleRespray`)
+- [ ] Trains
 
 </details>
 
@@ -226,7 +240,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `MoveObject`, `StopObject`, `SetObjectPos`, `SetObjectRot`
 - [x] `AttachObjectToVehicle`, `AttachObjectToObject`
 - [x] `SetObjectMaterial`, `SetObjectMaterialText`
-- [x] SA-MP's own object models (18631 and up)
+- [x] SA-MP's own object models (18631 and up), snow, water and lights that move included
 - [x] `RemoveBuildingForPlayer`
 - [x] `CreatePickup`, `AddStaticPickup`
 - [x] `SetPlayerCheckpoint`, `SetPlayerRaceCheckpoint` and disabling them
@@ -261,10 +275,10 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 
 - [x] Chat: SA-MP's layout, `{RRGGBB}` colours, timestamps, page and font size, input history, scroll bar and wheel; on top of it a click copies a line or a name, and commands typed in the Russian layout work (`.ьь` is `/mm`)
 - [x] `ShowPlayerDialog`: message box, input, list, password, tab list, tab list with headers
-- [x] Text draws and player text draws: all fonts, boxes, sprites, previews of models (with this game's own models)
+- [x] Text draws and player text draws: all fonts, boxes, sprites that stay sharp at any size, previews of this game's own models
 - [x] `SelectTextDraw`, `OnPlayerClickTextDraw`, `OnPlayerClickPlayerTextDraw`
-- [x] `GameTextForPlayer`
-- [x] Kill list on the screen (`SendDeathMessage`)
+- [x] `GameTextForPlayer`, with the names of your own keys in it
+- [x] Kill list on the screen (`SendDeathMessage`) with the game's own weapon pictures
 - [x] Score board (Tab) with search and `OnPlayerClickPlayer`
 - [x] Name tags with health and armour bars
 - [x] Players and vehicles on the radar and the map
@@ -275,7 +289,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Server settings</b> (7 of 10)</summary>
+<summary><b>Server settings</b> (7 of 9)</summary>
 
 - [x] `ShowNameTags`, `SetNameTagDrawDistance`, `DisableNameTagLOS`
 - [x] `ShowPlayerMarkers`
@@ -283,7 +297,6 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `UsePlayerPedAnims`
 - [x] `DisableInteriorEnterExits`
 - [x] `EnableZoneNames`
-- [ ] `AllowInteriorWeapons`
 - [x] `EnableVehicleFriendlyFire`
 - [ ] `EnableStuntBonusForAll`, `EnableStuntBonusForPlayer`
 - [ ] `SetDeathDropAmount`
@@ -303,15 +316,14 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>The game</b> (5 of 7)</summary>
+<summary><b>The game</b> (6 of 6)</summary>
 
 - [x] The story is off: no random people, traffic, trains or planes, no police chases, no mission leftovers
 - [x] Straight into the server: the intro and the menus are skipped
 - [x] Room for what servers put into the world (bigger pools than the story needs)
+- [x] Sharper walls and roads: up to 4000 MB for textures instead of 1000, where the graphics card has them
 - [x] SA-MP's classic look where the original game is installed (`original_game` in `samp-de.ini`)
-- [x] Crash reports
-- [ ] Other players' running looks natural (no floating)
-- [ ] Vehicle sounds never hang
+- [x] Setup, automatic updates, crash reports
 
 </details>
 
@@ -326,7 +338,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | F2 | The client's commands |
 | F3 | Client settings |
 | F4 | Choose your character again after the next death |
-| F5 | Network statistics |
+| F5 (hold) | Network statistics |
 | F7 | Chat: dimmer or hidden |
 | F8 | Screenshot to `Documents\GTA San Andreas User Files\SAMP\screens` |
 | F9 | Kill list |
@@ -355,14 +367,14 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 ## FAQ
 
 **Which servers can I join?** Any SA-MP 0.3.7 or open.mp server. The client reports itself as 0.3.7-R2. If a server
-asks for another release, choose *Definitive Edition R5* (or R1, R3, R4) in the launcher's list of versions for it, or
+asks for another release, choose *Definitive Edition R5* (or R1, R3, R4) as the SA-MP version for it in the launcher, or
 write `client_version=R5` under `[server]` in `samp-de.ini`.
 
 **Why only the Steam version?** The client works with the game's own code, which differs from build to build; it is
 made and checked for the current Steam release. A pirated copy is another, changed build: it is not supported.
 
-**The story starts instead of the server.** Join from the open.mp launcher with *Definitive Edition* chosen: started
-from Steam, the game is the plain game. If it still happens, open an issue with `samp-de.log` from the game's
+**The story starts instead of the server.** Join from the open.mp launcher with *Definitive Edition* as the SA-MP version:
+started from Steam, the game is the plain game. If it still happens, open an issue with `samp-de.log` from the game's
 `Gameface\Binaries\Win64` folder.
 
 **Windows says "Windows protected your PC".** The setup is not code-signed yet: *More info → Run anyway*.
@@ -433,7 +445,7 @@ With NSIS 3: `powershell -File installer\build.ps1 -Launcher <the launcher's set
 | `launcher` | The open.mp launcher with the Definitive Edition in it (its own license: MPL 2.0, open.mp's branding kept) |
 | `installer` | The setup (NSIS): finds and checks the game, installs and checks the client, keeps another mod's `version.dll` |
 | `third_party` | MinHook (BSD 2-Clause), Dear ImGui (MIT), FreeType (FreeType License), stb_image (MIT), libogg and libvorbis (BSD 3-Clause), minimp3 (CC0) |
-| `docs` | The logo and the screenshots |
+| `docs` | The install guide and the pictures |
 
 ## License
 

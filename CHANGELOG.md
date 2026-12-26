@@ -157,7 +157,7 @@ Everything the client can do so far, in one list. The numbers start anew here: t
 - **Crashes found so far are gone:** skins and models the game cannot show, a tuning shop's wheel, materials the engine had thrown out, the way back into a server's mapping.
 - **A start two to three seconds shorter,** a client of 3 MB, and a crash report that says what happened.
 
-**Not there yet:** the kill list on the screen, music streams, the object editor, number plates, changes made in mod shops, SA-MP's old menus and a few settings of servers. [The full list with ticks](README.md#features) is in the README.
+**Not there yet:** the kill list on the screen, music streams, the object editor, number plates, changes made in mod shops, SA-MP's old menus and a few settings of servers. [The full list with ticks](README.md#what-is-done) is in the README.
 
 The builds below, 0.39 to 0.93, led here. Their files are no longer offered; the links show their source.
 
