@@ -126,8 +126,9 @@ struct Value {  // of K2_GetVectorParameterValue and SetVectorParameterValue
 };
 static_assert(sizeof(Value) == 24);
 
-// Colours a material; one that darkens its picture (most of the bright ones do) goes on doing so.
-bool tint(uintptr_t dynamic, uint32_t argb) {
+// Colours a material; one that darkens its picture (most of the bright ones do) goes on doing so. `twin`: with this
+// colour instead of its own.
+bool tint(uintptr_t dynamic, uint32_t argb, const matrules::Twin* twin = nullptr) {
     struct Base {
         ue::Ref material;
         Value value;
@@ -140,6 +141,7 @@ bool tint(uintptr_t dynamic, uint32_t argb) {
         p = it->second.value;
     } else {
         if (!ue::call(dynamic, "K2_GetVectorParameterValue", &p, sizeof(p))) std::fill(p.rgba, p.rgba + 4, 1.0f);
+        if (twin && twin->red > 0) p.rgba[0] = twin->red, p.rgba[1] = twin->green, p.rgba[2] = twin->blue;
         if (bases.size() > 4000) bases.clear();
         bases[dynamic] = Base{ue::ref_to(dynamic), p};
     }
@@ -175,6 +177,18 @@ bool set_texture(uintptr_t dynamic, const char* parameter, uintptr_t texture) {
         uintptr_t texture;
     } p{name, texture};
     return ue::call(dynamic, "SetTextureParameterValue", &p, sizeof(p));
+}
+
+// Of a ground blended of two pictures the second one alone, where the first was.
+void take_second(uintptr_t dynamic) {
+    for (const char* name : {"BaseColor", "Normal", "PackedTexture"}) {
+        struct {
+            ue::Name name;
+            uintptr_t texture;
+        } p{{}, 0};
+        if (!ue::make_name((std::string(name) + "2").c_str(), p.name) || !ue::call(dynamic, "K2_GetTextureParameterValue", &p, sizeof(p))) continue;
+        if (p.texture) set_texture(dynamic, name, p.texture);
+    }
 }
 
 // What a material is made from: the first of this game's bases above it, as "mi_env_2sided_p_base".
@@ -308,6 +322,7 @@ Look look_of(const msg::ObjectMaterial& m) {
 // This game's material for the look, empty where SA-MP's own picture has to do.
 std::string own_path(const Look& look) {
     if (look.text || look.texture.empty()) return {};
+    if (const matrules::Twin* twin = matrules::twin(look.txd, look.texture)) return pakindex::object_path(std::string("SanAndreas/") + twin->material);
     const std::string path = pakindex::material_for(look.txd, look.texture, pictures::is_samps(look.txd));
     return path.empty() ? path : pakindex::object_path(path);
 }
@@ -322,13 +337,16 @@ pictures::State picture_of(const Look& look, std::shared_ptr<const pictures::Pic
 // is read or drawn again.
 struct Made {
     ue::Ref texture;
-    bool alpha = false;
+    matrules::Through through = matrules::Through::nothing;
+    bool plain = false;          // its finer one is being made
+    std::vector<ue::Ref> shown;  // the materials that show the plain one until then
 };
 std::unordered_map<std::string, Made> g_made;
+std::vector<std::string> g_refining;  // keys of it
 
 std::string key_of(const Look& look) { return look.text ? "text|" + pictures::key_of(text_of(*look.text)) : look.txd + ":" + look.texture; }
 
-const Made* made_of(const Look& look) {
+Made* made_of(const Look& look) {
     const auto it = g_made.find(key_of(look));
     if (it == g_made.end()) return nullptr;
     if (ue::there(it->second.texture)) return &it->second;
@@ -339,19 +357,51 @@ const Made* made_of(const Look& look) {
 // ready without a texture: Unreal does not take it.
 pictures::State texture_of(uintptr_t component, const Look& look, Made& out) {
     if (const Made* made = made_of(look)) {
-        out = *made;
+        out = {made->texture, made->through};
         return pictures::State::ready;
     }
     std::shared_ptr<const pictures::Picture> picture;
     const pictures::State state = picture_of(look, picture);
     if (state != pictures::State::ready) return state;
-    out = {ue::ref_to(textures::make(picture->image, component)), picture->alpha};
+    out = {ue::ref_to(textures::make(picture->image, component)), picture->through};
     if (!out.texture.object) return state;
-    if (g_made.size() > 1000) g_made.clear();
-    g_made[key_of(look)] = out;
-    if (look.text) pictures::forget_text(text_of(*look.text));
-    else pictures::forget_texture(look.txd, look.texture);
+    if (g_made.size() > 1000) g_made.clear(), g_refining.clear();
+    const std::string key = key_of(look);
+    Made& made = g_made[key] = out;
+    if (look.text) {
+        pictures::forget_text(text_of(*look.text));
+        return state;
+    }
+    std::shared_ptr<const pictures::Picture> finer;
+    made.plain = pictures::finer(key, picture, finer) != pictures::State::none;
+    if (made.plain) g_refining.push_back(key);
+    pictures::forget_texture(look.txd, look.texture);
     return state;
+}
+
+// One picture whose finer version is there, into all the materials that show it.
+void take_finer() {
+    for (size_t i = 0; i < g_refining.size(); ++i) {
+        std::shared_ptr<const pictures::Picture> finer;
+        const std::string key = g_refining[i];
+        if (pictures::finer(key, nullptr, finer) == pictures::State::waiting) continue;
+        g_refining.erase(g_refining.begin() + static_cast<ptrdiff_t>(i));
+        pictures::forget_finer(key);
+        const auto it = g_made.find(key);
+        if (it == g_made.end()) return;
+        Made& made = it->second;
+        made.plain = false;
+        const std::vector<ue::Ref> shown = std::move(made.shown);
+        made.shown.clear();
+        const auto any = std::find_if(shown.begin(), shown.end(), [](const ue::Ref& r) { return ue::there(r); });
+        if (!finer || any == shown.end()) return;  // nothing shows it any more: read anew when something does
+        const uintptr_t texture = textures::make(finer->image, any->object);
+        if (!texture) return;
+        made.texture = ue::ref_to(texture);
+        for (const ue::Ref& r : shown)
+            if (ue::there(r)) set_texture(r.object, "BaseColor", texture);
+        return;
+    }
 }
 
 bool waits(const Look& look) {
@@ -365,29 +415,37 @@ bool waits(const Look& look) {
 Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both_sides, std::string& how) {
     // SA-MP: any colour but 0 counts, with its opacity: 0x00FFFFFF makes it disappear.
     const bool tinted = look.colour != 0 && look.colour != 0xFFFFFFFF;
-    const matrules::Soft* soft = look.text || look.texture.empty() ? nullptr : matrules::soft(look.txd, look.texture);
-    const bool clear = soft || (tinted && (look.colour >> 24) < 0xF0);
+    const bool named = !look.text && !look.texture.empty();
+    const matrules::Soft* soft = named ? matrules::soft(look.txd, look.texture) : nullptr;
+    const matrules::Twin* twin = named ? matrules::twin(look.txd, look.texture) : nullptr;
+    using matrules::Through;
+    const Through through = tinted && (look.colour >> 24) < 0xF0 ? Through::glass : soft ? soft->how : Through::nothing;
+    const bool clear = through == Through::glass;
     how = own_path(look);
     uintptr_t material = how.empty() ? 0 : ue::asset(how);
     if (!material && clear && !look.text && look.texture.empty()) material = material_in(component, slot);  // only the colour
     if (material) {
-        const matrules::Change change = matrules::change(base_of(material), both_sides, clear);
-        const uintptr_t parent = change.parent ? common(change.parent) : change.any() ? material : 0;
+        const matrules::Change change = matrules::change(base_of(material), both_sides, through, look.txd, look.texture);
+        const bool other = twin && (twin->red > 0 || twin->tiling != 1);
+        const uintptr_t parent = change.parent ? common(change.parent) : change.any() || other ? material : 0;
         const uintptr_t dynamic = parent ? make_dynamic(component, slot, parent) : 0;
         if (dynamic && (!change.parent || copy_parameters(dynamic, material))) {
             if (change.parent) how += std::string(" on ") + change.parent;
             uint32_t colour = tinted ? look.colour : 0xFFFFFFFF;
             if (change.own_surface) set_number(dynamic, "UV Tiling", 1);
+            if (change.second) take_second(dynamic);
+            if (twin && twin->tiling != 1) set_number(dynamic, "UV Tiling", twin->tiling);
             if (change.glow > 0) hold_down(dynamic, change.glow, colour);
             if (soft) {
                 if (soft->picture) set_texture(dynamic, "BaseColor", ue::asset(pakindex::object_path(soft->picture)));
                 colour = less_solid(colour, soft->opacity);
             }
-            return colour == 0xFFFFFFFF || tint(dynamic, colour) ? Done::yes : Done::no;
+            return (colour == 0xFFFFFFFF && !(twin && twin->red > 0)) || tint(dynamic, colour, twin) ? Done::yes : Done::no;
         }
         if (!tinted) return set_material(component, slot, material) ? Done::yes : Done::no;
     }
     uintptr_t texture = 0;
+    const matrules::Relief* relief = nullptr;
     bool one_sided = false;  // blended, seen from its front only
     if (!material) {
         Made made;
@@ -398,11 +456,15 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
         if (texture) {
             // A text's letters have soft edges, which a cut-out (masked) base takes away, and with them whole strokes
             // seen from afar: blended, as SA drew samp.dll's text pictures.
-            const bool blended = clear || (look.text && made.alpha);
-            material = common(blended          ? "MI_Env_Trans_Base"
-                              : made.alpha     ? "MI_Env_Masked_Base"
-                              : both_sides     ? "MI_Env_2sided_Base"
-                                               : "MI_Env_Base");
+            const Through seen = look.text || !soft ? made.through : soft->how;
+            const bool blended = clear || seen == Through::glass || (look.text && seen != Through::nothing);
+            relief = blended || seen != Through::nothing || !named ? nullptr : matrules::relief(look.texture);
+            material = common(blended                  ? "MI_Env_Trans_Base"
+                              : seen == Through::net   ? "MI_Env_Masked_Fence_Base"
+                              : seen == Through::cut   ? "MI_Env_Masked_Base"
+                              : relief                 ? (both_sides ? "MI_Env_Detail_2sided_Base" : "MI_Env_Detail_Base")
+                              : both_sides             ? "MI_Env_2sided_Base"
+                                                       : "MI_Env_Base");
             // That base is seen from both sides (TwoSided), SA shows a face from its front only. A plate of SA has a
             // face for each side (as 7666, the car market's): lying on the ground, the lower one came up through the
             // clear parts of the upper one, a second text a little off the first. Its one-sided parent, with its
@@ -430,6 +492,13 @@ Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both
     if (!dynamic) dynamic = make_dynamic(component, slot, material);  // 0: of the one that is there
     if (!dynamic) return Done::no;
     if (texture && !set_texture(dynamic, "BaseColor", texture)) return Done::no;
+    if (relief) {
+        const uintptr_t fine = ue::asset(pakindex::object_path(std::string("SanAndreas/Textures/") + relief->picture));
+        if (fine) set_texture(dynamic, "Normal Detail", fine);
+        set_number(dynamic, "Detail Norm Tiling", relief->tiling);
+        set_number(dynamic, "Detail Norm Intensity", fine ? relief->depth : 0);
+    }
+    if (Made* made = texture && named ? made_of(look) : nullptr; made && made->plain) made->shown.push_back(ue::ref_to(dynamic));
     if (tinted && !tint(dynamic, look.colour)) return Done::no;
     return Done::yes;
 }
@@ -1233,6 +1302,22 @@ bool where(const Worn& worn, rot::Quat& turn, float (&centimetres)[3]) {
     turn = {world->rotation[3], world->rotation[0], world->rotation[1], world->rotation[2]};
     std::copy(world->translation, world->translation + 3, centimetres);
     return true;
+}
+
+bool takes_finer() {
+    __try {
+        take_finer();
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+void refine() {
+    static bool failed = false;
+    if (failed || g_refining.empty() || !ue::ready() || takes_finer()) return;
+    failed = true;
+    SLOG("materials: a finer picture failed with an exception: the plain ones stay");
 }
 
 void slide(double seconds) {

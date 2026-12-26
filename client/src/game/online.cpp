@@ -1359,6 +1359,7 @@ void script_tick() {
         update_editor(in_world);
         objects::update(in_world);
         materials::slide(world::time_ms() / 1000.0);
+        materials::refine();
     }
     { perf::Scope t(Part::Actors); actors::update(in_world); }
     { perf::Scope t(Part::Worn); worn::update(g_session ? g_session->my_id() : -1, &handle_of_player); }

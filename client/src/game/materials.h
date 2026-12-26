@@ -60,6 +60,9 @@ Result apply_own(uintptr_t actor, int model, const std::map<int, net::msg::Objec
 // Takes it off the actor again, if that is still there: the game may have another use for it.
 void take_off(Own& own);
 
+// Pictures this game has not are shown as SA had them first and made finer meanwhile (pictures::finer). Every frame.
+void refine();
+
 // Some of these models have a texture that moves over them: snow falls, water flows, lights blink (rwmodel::Slide). Every
 // frame, with the game's time in seconds.
 void slide(double seconds);

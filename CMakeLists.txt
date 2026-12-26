@@ -208,6 +208,7 @@ add_library(samp_client SHARED
   client/src/ui/kills.cpp
   client/src/ui/dialog.cpp
   client/src/ui/editor.cpp
+  client/src/ui/bc.cpp
   client/src/ui/enlarge.cpp
   client/src/ui/keyboard.cpp
   client/src/ui/labels.cpp

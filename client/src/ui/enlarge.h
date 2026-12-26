@@ -22,4 +22,8 @@ bool worth_it(const txd::Image& picture, float width, float height);
 // `picture` is BGRA8, and so is the answer: what is seen at the middle of every pixel up to the last one of `place`.
 txd::Image at_size(const txd::Image& picture, const Place& place);
 
+// The same for a picture that lies on things in the world, `times` as large: its sides still fit each other where it
+// repeats itself, and only what is an edge at the first glance is made one: stone, earth and leaves have none.
+txd::Image larger(const txd::Image& picture, int times);
+
 }  // namespace sampde::enlarge

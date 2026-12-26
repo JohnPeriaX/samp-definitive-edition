@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 namespace sampde::enlarge {
@@ -142,7 +143,14 @@ __m128 linear(const Field& f, float x, float y) {
 struct Rules {
     float edge_from, edge_to, detail_from, detail_to;
 };
-constexpr Rules kColours{0.08f, 0.2f, 0.12f, 0.3f}, kAlpha{0.35f, 0.65f, 0.25f, 0.5f};
+constexpr Rules kColours{0.08f, 0.2f, 0.12f, 0.3f}, kAlpha{0.35f, 0.65f, 0.25f, 0.5f}, kSurface{0.22f, 0.5f, 0.12f, 0.3f};
+
+// How a picture is read: its colours by which rules, and from which alpha on a colour is one to go by.
+struct Manner {
+    Rules colours;
+    float seen;
+};
+constexpr Manner kSprite{kColours, 0.1f}, kInTheWorld{kSurface, 0.5f};
 
 // One place of the picture at the new size; sx, sy: texels to a pixel.
 __m128 seen_at(const Field& f, const Field& way, float x, float y, float sx, float sy, const Rules& rules) {
@@ -163,6 +171,7 @@ __m128 seen_at(const Field& f, const Field& way, float x, float y, float sx, flo
     const float much = most(_mm_sub_ps(hi, lo));
     if (much <= 0) return lo;
     const __m128 base = _mm_add_ps(even_reading, times(_mm_sub_ps(exact(f, x, y), even_reading), soft(rules.detail_from, rules.detail_to, much)));
+    if (much * 1.75f <= rules.edge_from) return between(base, lo, hi);  // no edge can be that high here
 
     // across the edge, as the neighbourhood says
     alignas(16) float e[4];
@@ -217,13 +226,24 @@ __m128 seen_at(const Field& f, const Field& way, float x, float y, float sx, flo
     return between(_mm_add_ps(base, times(_mm_sub_ps(sharp, base), edge)), lo, hi);
 }
 
-// The colours under what cannot be seen are anything (mostly black): those of the nearest that can be seen instead.
-void fill_unseen(Field& colours, const Field& alpha) {
+// The colours under what can hardly be seen are anything (mostly black): those of the nearest that can be seen instead.
+// Not where it is no edge but a pane: nothing round it is clearer.
+void fill_unseen(Field& colours, const Field& alpha, float from) {
     const int w = colours.w, h = colours.h;
     std::vector<uint8_t> known(static_cast<size_t>(w) * h);
     size_t seen = 0;
+    const auto shows = [&](int x, int y) {
+        const float a = _mm_cvtss_f32(*alpha.at(x, y));
+        if (a > from || a <= 0.1f) return a > from;
+        for (int j = -1; j <= 1; ++j) {
+            for (int i = -1; i <= 1; ++i) {
+                if (_mm_cvtss_f32(*alpha.at(std::clamp(x + i, 0, w - 1), std::clamp(y + j, 0, h - 1))) < a - 0.08f) return false;
+            }
+        }
+        return true;
+    };
     for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) seen += known[static_cast<size_t>(y) * w + x] = _mm_cvtss_f32(*alpha.at(x, y)) > 0.1f;
+        for (int x = 0; x < w; ++x) seen += known[static_cast<size_t>(y) * w + x] = shows(x, y);
     }
     if (!seen || seen == known.size()) return;
     std::vector<int> next;
@@ -305,7 +325,7 @@ bool worth_it(const txd::Image& picture, float width, float height) {
     return std::max(x, y) > 1.15f && std::min(x, y) > 0.9f;
 }
 
-txd::Image at_size(const txd::Image& picture, const Place& place) {
+static txd::Image draw(const txd::Image& picture, const Place& place, const Manner& manner) {
     const int w = picture.width, h = picture.height;
     Field colours, alpha;
     colours.size(w, h);
@@ -319,7 +339,7 @@ txd::Image at_size(const txd::Image& picture, const Place& place) {
             one_alpha &= p[3] == picture.data[3];
         }
     }
-    if (!one_alpha) fill_unseen(colours, alpha);
+    if (!one_alpha) fill_unseen(colours, alpha, manner.seen);
     colours.repeat_rim();
     alpha.repeat_rim();
     bool one_colour = true;
@@ -354,7 +374,7 @@ txd::Image at_size(const txd::Image& picture, const Place& place) {
             } else if (!one_alpha) {
                 a = _mm_cvtss_f32(seen_at(alpha, alpha_ways, x, y, sx, sy, kAlpha));
             }
-            const __m128 c = one_colour || a <= 0 ? exact(colours, x, y) : seen_at(colours, colour_ways, x, y, sx, sy, kColours);
+            const __m128 c = one_colour || a <= 0 ? exact(colours, x, y) : seen_at(colours, colour_ways, x, y, sx, sy, manner.colours);
             const __m128i whole = _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(between(c, _mm_setzero_ps(), _mm_set1_ps(1)), top), half));
             const __m128i bytes = _mm_packus_epi16(_mm_packs_epi32(whole, whole), whole);
             const int bgr = _mm_cvtsi128_si32(bytes);
@@ -362,6 +382,39 @@ txd::Image at_size(const txd::Image& picture, const Place& place) {
             p[3] = static_cast<uint8_t>(std::clamp(a, 0.0f, 1.0f) * 255 + 0.5f);
         }
     }
+    return out;
+}
+
+txd::Image at_size(const txd::Image& picture, const Place& place) { return draw(picture, place, kSprite); }
+
+txd::Image larger(const txd::Image& picture, int times) {
+    constexpr int kMore = 8;  // texels of the next one, on each side
+    const int w = picture.width, h = picture.height, wide = w + 2 * kMore, high = h + 2 * kMore;
+    txd::Image round;
+    round.name = picture.name;
+    round.format = txd::Format::BGRA8;
+    round.width = wide;
+    round.height = high;
+    round.pitch = static_cast<uint32_t>(wide) * 4;
+    round.alpha = picture.alpha;
+    round.data.resize(static_cast<size_t>(round.pitch) * high);
+    for (int y = 0; y < high; ++y) {
+        const uint8_t* from = &picture.data[static_cast<size_t>((y - kMore % h + h) % h) * picture.pitch];
+        uint8_t* to = &round.data[static_cast<size_t>(y) * round.pitch];
+        for (int x = 0; x < wide; ++x) std::memcpy(to + static_cast<size_t>(x) * 4, from + static_cast<size_t>((x - kMore % w + w) % w) * 4, 4);
+    }
+    const txd::Image all = draw(round, {0, 0, static_cast<float>(wide * times), static_cast<float>(high * times)}, kInTheWorld);
+    txd::Image out;
+    out.name = picture.name;
+    out.format = txd::Format::BGRA8;
+    out.width = w * times;
+    out.height = h * times;
+    out.pitch = static_cast<uint32_t>(out.width) * 4;
+    out.alpha = picture.alpha;
+    out.data.resize(static_cast<size_t>(out.pitch) * out.height);
+    for (int y = 0; y < out.height; ++y)
+        std::memcpy(&out.data[static_cast<size_t>(y) * out.pitch],
+                    &all.data[static_cast<size_t>(y + kMore * times) * all.pitch + static_cast<size_t>(kMore * times) * 4], out.pitch);
     return out;
 }
 
