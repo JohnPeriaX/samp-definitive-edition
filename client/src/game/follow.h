@@ -75,11 +75,13 @@ struct Body {
     std::function<bool(const ped::Vec3& place)> solid;  // would they be with the vehicle at this place?
 };
 
-// What correct() remembers of it: how it turned it last, and for how many packets something has kept it away.
+// What correct() remembers of it: how it turned it last, for how many packets something has kept it away, and how much of
+// the last packet's change of speed is still to come.
 struct Turner {
     rot::Quat set;
     bool on = false;
     int away = 0;
+    ped::Vec3 push;
 };
 
 Correction correct(const Motion& now, const Track& track, const Frame& frame, const Body& body, Turner& turner);

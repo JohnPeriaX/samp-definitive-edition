@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "game/memory.h"
+#include "game/oddsky.h"
 #include "game/offsets.h"
 #include "hooks.h"
 #include "log.h"
@@ -55,6 +56,69 @@ void __fastcall hk_player_info(uintptr_t hud, int32_t money, int32_t hour, int32
     o_player_info(hud, money, g_shown ? hour : 99, g_shown ? minute : 0, colour);
 }
 
+// Weathers past the game's last one, see oddsky.h. The game itself hears of one without effects.
+bool g_odd_ready = false;
+int g_later = 0;  // while colours are looked up: how many times of day further on
+
+int for_the_game(int weather) { return !odd(weather) ? weather : g_odd_ready ? kNoEffects : look_of(weather).weather; }
+
+using ColoursForFn = void(__fastcall*)(const void* place, void* colours);
+using ColourSetFn = uintptr_t(__fastcall*)(uintptr_t set, int32_t time, int32_t weather);
+using SkyUpdateFn = void(__fastcall*)(uintptr_t sky);
+using TimeOfDayFn = float(__fastcall*)(uintptr_t game);
+ColoursForFn o_colours_for = nullptr;
+ColourSetFn o_colour_set = nullptr;
+SkyUpdateFn o_sky_update = nullptr;
+TimeOfDayFn o_time_of_day = nullptr;
+
+void __fastcall hk_colours_for(const void* place, void* colours) {
+    int16_t &before = at<int16_t>(off::kWeatherOld), &next = at<int16_t>(off::kWeatherNew);
+    const int16_t was_before = before, was_next = next;
+    if (g_begun && odd(g_weather)) {
+        if (before == kNoEffects) before = static_cast<int16_t>(g_weather);
+        if (next == kNoEffects) next = static_cast<int16_t>(g_weather);
+    }
+    o_colours_for(place, colours);
+    before = was_before;
+    next = was_next;
+}
+
+uintptr_t __fastcall hk_colour_set(uintptr_t set, int32_t time, int32_t weather) {
+    if (!odd(weather)) return o_colour_set(set, time, weather);
+    const Look look = look_of(weather);
+    g_later = look.later;
+    const uintptr_t made = o_colour_set(set, time_later(time, look.later), look.weather);
+    g_later = 0;
+    return made;
+}
+
+void __fastcall hk_sky_update(uintptr_t sky) {
+    int32_t &before = mem::field<int32_t>(sky, off::kSkyWeatherOld), &next = mem::field<int32_t>(sky, off::kSkyWeatherNew);
+    if (g_begun && odd(g_weather)) {
+        const Look look = look_of(g_weather);
+        if (before == kNoEffects) before = look.weather;
+        if (next == kNoEffects) next = look.weather, g_later = look.later;
+    }
+    o_sky_update(sky);
+    g_later = 0;
+}
+
+float __fastcall hk_time_of_day(uintptr_t game) {
+    const float hour = o_time_of_day(game);
+    return g_later ? hour_later(hour, g_later) : hour;
+}
+
+bool install_odd() {
+    const auto put = [](const char* name, uintptr_t rva, const char* expect, auto detour, auto& original) {
+        return hooks::attach(name, &at<uint8_t>(rva), expect, reinterpret_cast<void*>(detour), reinterpret_cast<void**>(&original));
+    };
+    // The time first: without it the others would only be wrong, the other way round the game would crash.
+    return put("UGameterface::GetTimeOfDay", off::kFnTimeOfDay, off::kSigTimeOfDay, &hk_time_of_day, o_time_of_day) &&
+           put("the sky by weather", off::kFnSkyUpdate, off::kSigSkyUpdate, &hk_sky_update, o_sky_update) &&
+           put("CColourSet", off::kFnColourSet, off::kSigColourSet, &hk_colour_set, o_colour_set) &&
+           put("CTimeCycle::CalcColoursForPoint", off::kFnColoursFor, off::kSigColoursFor, &hk_colours_for, o_colours_for);
+}
+
 // Each kind has lines of its own: a server whose clock runs sends the time every minute.
 int g_told_time = 0, g_told_weather = 0, g_told_clock = 0;
 
@@ -66,6 +130,8 @@ void tell(const char* what, int& told) {
 }  // namespace
 
 bool install() {
+    g_odd_ready = install_odd();
+    if (!g_odd_ready) SLOG("sky: weathers past 22 look like those before");
     return hooks::attach("UI_HUD::UpdatePlayerInfo", &at<uint8_t>(off::kFnHudPlayerInfo), off::kSigHudPlayerInfo,
                          reinterpret_cast<void*>(&hk_player_info), reinterpret_cast<void**>(&o_player_info));
 }
@@ -119,8 +185,9 @@ void update() {
         hours() = static_cast<uint8_t>(g_hour);
         minutes() = static_cast<uint8_t>(g_minute);
     }
-    if (!g_runs || g_new_weather) at<int16_t>(off::kWeatherForced) = static_cast<int16_t>(g_weather);
-    if (!g_runs) at<int16_t>(off::kWeatherOld) = at<int16_t>(off::kWeatherNew) = static_cast<int16_t>(g_weather);
+    const int16_t weather = static_cast<int16_t>(for_the_game(g_weather));
+    if (!g_runs || g_new_weather) at<int16_t>(off::kWeatherForced) = weather;
+    if (!g_runs) at<int16_t>(off::kWeatherOld) = at<int16_t>(off::kWeatherNew) = weather;
     g_new_time = g_new_weather = false;
 }
 

@@ -801,6 +801,18 @@ constexpr char kSigClockStep[] = "41 3B C0 7F 09 45 84 C9 0F 84 DC 00 00 00 44 3
 constexpr uintptr_t kWeatherForced = 0x5301008;  // int16, -1: the game's own
 constexpr uintptr_t kWeatherOld = 0x5300ff0;     // int16
 constexpr uintptr_t kWeatherNew = 0x5300fec;     // int16
+// Colours by weather. CTimeCycle::CalcColoursForPoint(const CVector*, CColourSet*), CColourSet(this, int time, int weather),
+// the engine's own sky by the numbers of the last and the next weather it keeps, and UGameterface's virtual time of day in
+// hours, which both ask.
+constexpr uintptr_t kFnColoursFor = 0x1183ef0;
+constexpr char kSigColoursFor[] = "48 89 4C 24 08 55 57 48 8D AC 24 98 EB FF FF B8 68 15 00 00";
+constexpr uintptr_t kFnColourSet = 0x1182b40;
+constexpr char kSigColourSet[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 30 48 8B D9 49 63 F8";
+constexpr uintptr_t kFnSkyUpdate = 0xbb87d0;
+constexpr char kSigSkyUpdate[] = "40 53 48 81 EC A0 00 00 00 0F 29 74 24 70 48 8B D9 48 8B 0D";
+constexpr uintptr_t kSkyWeatherOld = 0x44c, kSkyWeatherNew = 0x450;  // int32
+constexpr uintptr_t kFnTimeOfDay = 0x1297630;
+constexpr char kSigTimeOfDay[] = "0F B6 05 EC 52 F8 03 66 0F 6E D0 0F B6 05 D5 52 F8 03 0F 5B D2 66 0F 6E C0 F3 0F 59 15";
 // The sky's colours now, from SA's timecyc.dat by hour and weather (CTimeCycle::m_CurrentColours, 0x5068020): uint16 red,
 // green and blue of the top, then of the horizon. And a place of the game's code that reads them.
 constexpr uintptr_t kSkyColours = 0x5068044;

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace sampde::follow {
 namespace {
@@ -32,6 +33,8 @@ constexpr float kMissing = 3.0f;       // so much higher at most the ground may 
 constexpr float kAway = 2.5f;          // metres that are made good within a second, unless something is in its way:
 constexpr int kAwayInARow = 10;        // after so many packets it is put there
 constexpr float kTakesOff = 0.06f;     // per tick its driver goes up faster than it does: a jump
+constexpr float kEases = 2.0f;         // ticks in which most of a packet's change of speed is there; all at once is a jerk
+constexpr float kMostLeft = 0.07f;     // units per tick that may still be missing after a frame: a crash is not soft
 constexpr float kPullUp = 0.12f;       // as kPull, for the height of what is in the air
 float g_gravity = 0.008f;              // per tick and tick
 
@@ -237,6 +240,20 @@ void set_gravity(float per_tick) { g_gravity = per_tick; }
 
 float gravity() { return g_gravity; }
 
+namespace {
+
+// The share of a change of speed that is due in this frame.
+Vec3 eased(Vec3& left, float ticks) {
+    const float all = std::sqrt(left.x * left.x + left.y * left.y + left.z * left.z);
+    if (all < 0.0005f) return std::exchange(left, Vec3{});
+    const float stays = std::min(std::exp(-ticks / kEases), kMostLeft / all);
+    const Vec3 due = {left.x * (1 - stays), left.y * (1 - stays), left.z * (1 - stays)};
+    left = {left.x * stays, left.y * stays, left.z * stays};
+    return due;
+}
+
+}  // namespace
+
 Correction correct(const Motion& now, const Track& track, const Frame& frame, const Body& body, Turner& turner) {
     Correction c;
     const Motion& to = track.last;
@@ -248,7 +265,13 @@ Correction correct(const Motion& now, const Track& track, const Frame& frame, co
     c.rotation = frame.first ? facing : turn(turned_on(now.rotation, turning.z, ticks, turner), facing, kTurn, ticks);
     turner.set = c.rotation;
     turner.on = true;
-    if (!frame.fresh && !frame.first) return c;
+    if (!frame.fresh && !frame.first) {
+        if (turner.push.x != 0 || turner.push.y != 0 || turner.push.z != 0) {
+            c.push = true;
+            c.speed = plus(now.speed, eased(turner.push, ticks));
+        }
+        return c;
+    }
 
     const Vec3 goal = ahead(to, std::clamp(since, -kMaxLead, kMaxLead));
     const Vec3 error = minus(goal, now.position);
@@ -275,12 +298,18 @@ Correction correct(const Motion& now, const Track& track, const Frame& frame, co
         c.position = goal;
         c.rotation = turner.set = facing;
         turner.away = 0;
+        turner.push = {};
         return c;
     }
     c.speed = {pull(to.speed.x, error.x), pull(to.speed.y, error.y), pull(to.speed.z, error.z)};
     // The heights of the roads here are not quite its driver's: its wheels know better.
     if (stands) c.speed.z = now.speed.z;
     else if (!body.floats) c.speed.z = to.speed.z + off * kPullUp;
+    turner.push = minus(c.speed, now.speed);
+    // What it loses of its way while the change comes, it makes up for until the next packet.
+    const float more = 1 + std::min(kEases / std::max(track.every, 1.0f), 1.0f);
+    turner.push = {turner.push.x * more, turner.push.y * more, turner.push.z * more};
+    c.speed = plus(now.speed, eased(turner.push, ticks));
     return c;
 }
 
