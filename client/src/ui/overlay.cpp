@@ -161,15 +161,17 @@ const std::vector<uint8_t>& asian_font(const std::string& tag) {
 float zoom(int font_step) { return 1.0f + 0.1f * static_cast<float>(font_step); }
 
 void load_fonts(UINT height, double now) {
-    // Include the characters used by legacy server text and the client translations.
-    static const ImWchar servers[] = {0x0020, 0x00FF, 0x0401, 0x045F, 0x0490, 0x0491, 0x0E00, 0x0E7F, 0x2010, 0x2044, 0x20AC,
+    // Latin and Cyrillic of code page 1251, its punctuation, arrows; and what the client's own texts are written with.
+    static const ImWchar servers[] = {0x0020, 0x00FF, 0x0401, 0x045F, 0x0490, 0x0491, 0x2010, 0x2044, 0x20AC,
                                       0x20AC, 0x2116, 0x2116, 0x2122, 0x2122, 0x2190, 0x2193, 0};
-    static const ImWchar thai[] = {0x0E01, 0x0E5B, 0};
+    static const ImWchar thai_letters[] = {0x0E01, 0x0E5B, 0};
+    const bool thai = text::servers_are_thai();
     static ImVector<ImWchar> ranges;  // read when the atlas is built, on the next frame
     const int texts = lang::version();
     const std::u16string letters = lang::letters();
     ImFontGlyphRangesBuilder builder;
     builder.AddRanges(servers);
+    if (thai) builder.AddRanges(thai_letters);
     for (const char16_t c : letters) builder.AddChar(static_cast<ImWchar>(c));
     ranges.clear();
     builder.BuildRanges(&ranges);
@@ -179,8 +181,8 @@ void load_fonts(UINT height, double now) {
     if (g_arial.data.empty()) g_arial.data = read_system_font("arialbd.ttf");
     if (g_segoe.empty()) g_segoe = read_system_font("seguisb.ttf");
 
-    if (g_thai.empty()) g_thai = read_system_font("tahomabd.ttf");
-    if (g_thai.empty()) g_thai = read_system_font("LeelawUI.ttf");
+    if (thai && g_thai.empty()) g_thai = read_system_font("tahomabd.ttf");
+    if (thai && g_thai.empty()) g_thai = read_system_font("LeelawUI.ttf");
 
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;
     atlas->Clear();
@@ -198,17 +200,13 @@ void load_fonts(UINT height, double now) {
         };
         static const std::vector<uint8_t> none;
         // The other faces are for the letters this one has not got.
-        const std::vector<uint8_t>* const faces[] = {&file, &g_arial.data, &g_segoe, asian ? &asian_font(lang::tag()) : &none};
+        const std::vector<uint8_t>* const faces[] = {&file, &g_arial.data, &g_segoe, &g_thai, asian ? &asian_font(lang::tag()) : &none};
         ImFont* font = nullptr;
         for (const std::vector<uint8_t>* one : faces) {
             if (one->empty() || (one == &file && font)) continue;
             cfg.MergeMode = font != nullptr;
             ImFont* added = from(*one);
             if (!font) font = added;
-        }
-        if (font && ranges == all && !g_thai.empty()) {
-            cfg.MergeMode = true;
-            atlas->AddFontFromMemoryTTF(g_thai.data(), static_cast<int>(g_thai.size()), size, &cfg, thai);
         }
         return font ? font : atlas->AddFontDefault();
     };

@@ -1,8 +1,8 @@
 #include "game/platerules.h"
 
-#include <windows.h>
-
 #include <algorithm>
+
+#include "servertext.h"
 
 namespace sampde::plates {
 namespace {
@@ -16,12 +16,6 @@ bool is_code(const std::string& s, size_t at) {  // {RRGGBB}
     if (at + 8 > s.size() || s[at] != '{' || s[at + 7] != '}') return false;
     return std::all_of(s.begin() + static_cast<std::ptrdiff_t>(at) + 1, s.begin() + static_cast<std::ptrdiff_t>(at) + 7,
                        [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); });
-}
-
-std::wstring wide(const std::string& s) {
-    std::wstring out(s.size(), L'\0');
-    if (!s.empty()) out.resize(static_cast<size_t>(MultiByteToWideChar(1251, 0, s.data(), static_cast<int>(s.size()), out.data(), static_cast<int>(out.size()))));
-    return out;
 }
 
 wchar_t twin(wchar_t c) {  // the letters that look the same in both alphabets, all a Russian plate has
@@ -50,7 +44,7 @@ Line line_of(const std::string& server_text) {
         else if (static_cast<unsigned char>(kept[i]) >= ' ') plain += kept[i];
     }
     Line out;
-    out.text = wide(plain);
+    out.text = text::widen_server(plain);
     std::wstring latin = out.text;
     std::transform(latin.begin(), latin.end(), latin.begin(), twin);
     out.games = std::all_of(latin.begin(), latin.end(), games_letter);

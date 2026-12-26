@@ -70,7 +70,8 @@ add_library(samp_net STATIC
   client/src/net/rak.cpp
   client/src/net/strcomp.cpp
   client/src/net/messages.cpp
-  client/src/net/samp.cpp)
+  client/src/net/samp.cpp
+  client/src/servertext.cpp)
 target_include_directories(samp_net PUBLIC client/src)
 target_compile_definitions(samp_net PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(samp_net PRIVATE /W4 /permissive- /utf-8 /EHsc)

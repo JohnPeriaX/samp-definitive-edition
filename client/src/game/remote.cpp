@@ -962,8 +962,10 @@ uint8_t __fastcall hk_melee(uintptr_t pad, uint8_t flag) {
         if (!ped || first_pad_off()) return held;
         k.aim = o_target(pad) & 1;
         k.jump = action_held(kActionJump);
-        k.fire_held = held != fists::kNothing;
+        // Only a key of ours begins a blow: the game also asks a button for touch screens.
+        k.fire_held = held != fists::kNothing && (action_held(kActionFire) || action_held(kActionBlow));
         k.fire = k.fire_held && !g_blow_held;
+        if (k.fire) DLOG("fists: a blow of ours with weapon %d", ped::weapon(ped));
         k.enter = action_held(kActionEnterExit) && !(g_local.keys & kKeyEnterExit) && !gets_in(ped);
     }
     const int weapon = ped::weapon(ped);

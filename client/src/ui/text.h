@@ -4,11 +4,13 @@
 #include <string>
 #include <vector>
 
+#include "servertext.h"
+
 struct ImDrawList;
 struct ImFont;
 struct ImVec2;
 
-// Text from SA-MP servers: legacy-encoded strings with {RRGGBB} colour codes. The client's own texts are UTF-8 with the same codes.
+// Text from SA-MP servers: bytes of a code page with {RRGGBB} colour codes. The client's own texts are UTF-8 with the same codes.
 namespace sampde::text {
 
 enum class Coding { Server, Utf8 };
@@ -24,12 +26,6 @@ Rich parse(const std::string& text, uint32_t base_rgb, Coding coding = Coding::S
 // The same for a text of several lines: a colour goes on in the next line.
 std::vector<Rich> parse_lines(const std::string& text, uint32_t base_rgb, Coding coding = Coding::Server);
 std::string strip_codes(const std::string& text);
-
-std::string utf8_from_server(const std::string& server_text);
-std::string to_server(const std::string& utf8_text);
-std::string utf8(const std::wstring& text);
-std::wstring widen_utf8(const char* utf8_text);
-std::wstring widen_server(const std::string& server_text);
 
 float width(ImFont* font, float size, const Rich& text);
 std::string plain(const Rich& text);  // the letters alone

@@ -22,7 +22,7 @@
 #include "net/netlog.h"
 #include "net/rak.h"
 #include "net/strcomp.h"
-#include "ui/text.h"
+#include "servertext.h"
 
 namespace sampde::net {
 namespace {

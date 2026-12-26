@@ -13,19 +13,6 @@
 namespace sampde::text {
 namespace {
 
-// Windows-874 and TIS-620 share the byte mapping for Thai letters.
-UINT server_code_page() {
-    static const UINT code_page = []() -> UINT {
-        if (GetACP() == 874) return 874;
-        // The system locale is still Thai when Windows uses UTF-8 as its ACP.
-        wchar_t code_page_name[8] = {};
-        if (GetLocaleInfoW(LOCALE_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE, code_page_name, 8) &&
-            wcscmp(code_page_name, L"874") == 0) return 874;
-        return 1251;
-    }();
-    return code_page;
-}
-
 bool is_hex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
 
 bool colour_code(const char* p, uint32_t& rgb) {
@@ -37,22 +24,6 @@ bool colour_code(const char* p, uint32_t& rgb) {
     char hex[7] = {p[1], p[2], p[3], p[4], p[5], p[6], 0};
     rgb = static_cast<uint32_t>(strtoul(hex, nullptr, 16));
     return true;
-}
-
-std::wstring widen(const std::string& text, UINT code_page) {
-    const int len = static_cast<int>(text.size());
-    const int n = MultiByteToWideChar(code_page, 0, text.data(), len, nullptr, 0);
-    std::wstring out(static_cast<size_t>(n > 0 ? n : 0), L'\0');
-    if (n > 0) MultiByteToWideChar(code_page, 0, text.data(), len, out.data(), n);
-    return out;
-}
-
-std::string narrow(const std::wstring& text, UINT code_page) {
-    const int len = static_cast<int>(text.size());
-    const int n = WideCharToMultiByte(code_page, 0, text.data(), len, nullptr, 0, nullptr, nullptr);
-    std::string out(static_cast<size_t>(n > 0 ? n : 0), '\0');
-    if (n > 0) WideCharToMultiByte(code_page, 0, text.data(), len, out.data(), n, nullptr, nullptr);
-    return out;
 }
 
 ImU32 rgba(uint32_t rgb) { return IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255); }
@@ -106,12 +77,6 @@ std::string strip_codes(const std::string& text) {
     }
     return out;
 }
-
-std::string utf8_from_server(const std::string& server_text) { return narrow(widen(server_text, server_code_page()), CP_UTF8); }
-std::string to_server(const std::string& utf8_text) { return narrow(widen(utf8_text, CP_UTF8), server_code_page()); }
-std::string utf8(const std::wstring& text) { return narrow(text, CP_UTF8); }
-std::wstring widen_utf8(const char* utf8_text) { return widen(utf8_text ? utf8_text : "", CP_UTF8); }
-std::wstring widen_server(const std::string& server_text) { return widen(server_text, server_code_page()); }
 
 float width(ImFont* font, float size, const Rich& text) {
     float w = 0;

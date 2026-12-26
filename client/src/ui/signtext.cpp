@@ -1,11 +1,12 @@
 #include "ui/signtext.h"
-#include "ui/text.h"
 
 #include <windows.h>
 
 #include <algorithm>
 #include <cstring>
 #include <vector>
+
+#include "servertext.h"
 
 namespace sampde::signtext {
 namespace {
