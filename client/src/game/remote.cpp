@@ -22,6 +22,7 @@
 #include "game/fists.h"
 #include "game/follow.h"
 #include "game/footing.h"
+#include "game/frozen.h"
 #include "game/heads.h"
 #include "game/legs.h"
 #include "game/rotor.h"
@@ -89,6 +90,7 @@ struct Player {
     follow::Track track;      // its way on foot
     bool stops = false;       // it has let go of the keys that move it
     airborne::Flight flight;  // its jumps and falls
+    Frozen frozen;            // by its server: its keys are no steps
     aboard::Stand stand;      // on something that moves,
     bool says = false;        // its packets tell when it does,
     int carried = 0;          // and with that it goes in this frame, see carried()
@@ -364,6 +366,23 @@ bool aloft(const net::FootSync& s) {
     return s.anim_id && std::find(std::begin(kSuch), std::end(kSuch), s.anim_id) != std::end(kSuch);
 }
 
+// It stands, by the animation it plays.
+bool stands(const net::FootSync& s) {
+    static const std::set<int> kSuch = [] {
+        std::set<int> such;
+        for (const char* name : {"IDLE_STANCE", "WOMAN_IDLESTANCE", "IDLESTANCE_FAT", "IDLESTANCE_OLD", "IDLE_ARMED",
+                                 "IDLE_CHAT", "IDLE_CSAW", "IDLE_GANG1", "IDLE_HBHB", "IDLE_ROCKET", "IDLE_TIRED"})
+            such.insert(net::animations::find("PED", name));
+        for (const char* name : {"FATIDLE", "FATIDLE_ARMED", "FATIDLE_CSAW", "FATIDLE_ROCKET"})
+            such.insert(net::animations::find("FAT", name));
+        for (const char* name : {"MUSCLEIDLE", "MUSCLEIDLE_ARMED", "MUSCLEIDLE_CSAW", "MUSCLEIDLE_ROCKET"})
+            such.insert(net::animations::find("MUSCULAR", name));
+        such.erase(0);
+        return such;
+    }();
+    return kSuch.count(s.anim_id) != 0;
+}
+
 float aimed_heading(const Player& p, uint64_t now) {
     return follow::face(ped::heading(p.ped), p.track, static_cast<double>(now) / kTickUs, at<float>(off::kTimeStep), true);
 }
@@ -380,7 +399,8 @@ void before_control(Player& p, uint64_t now) {
     p.on_foot = !p.riding && !p.busy && !ped::in_vehicle(p.ped);
     const bool input = p.on_foot && !stale;
     const uint16_t fires = p.riding && p.out && !stale ? static_cast<uint16_t>(p.out_keys & kKeyFire) : uint16_t{0};
-    p.walk.set(input ? p.last.keys : fires, p.prev_keys, input ? p.last.left_right : 0, input ? p.last.up_down : 0);
+    const bool steps = input && !p.frozen.now();
+    p.walk.set(input ? p.last.keys : fires, p.prev_keys, steps ? p.last.left_right : 0, steps ? p.last.up_down : 0);
     if (input && p.flight.jumps(static_cast<double>(now) / kTickUs)) p.walk.pressed |= kKeyJump;
 
     if (p.on_foot) p.drive = p.walk;  // a jetpack flies by these
@@ -1507,6 +1527,7 @@ void sync(Player* p, const net::FootSync& s, uint64_t received_us) {
     p->stops = !moves && p->track.any && (moved || (p->stops && std::hypot(s.vx, s.vy) < kSlower * std::hypot(p->last.vx, p->last.vy)));
     p->flight.packet({s.anim_id, s.vz, (s.keys & ~p->last.keys & kKeyJump) != 0, s.special_action == kActionJetpack,
                       static_cast<double>(received_us) / kTickUs});
+    p->frozen.packet(moves, std::hypot(s.vx, s.vy, s.vz), stands(s), static_cast<double>(received_us) / 1e6);
     p->last = s;
     const float half = sync_heading(*p) / 2;
     follow::add(p->track, {{s.x, s.y, s.z}, {std::cos(half), 0, 0, std::sin(half)}, {s.vx, s.vy, s.vz}},
@@ -1525,6 +1546,7 @@ void sync_inside(Player* p, const Sync& s, uint64_t received_us) {
     p->last = net::FootSync();
     p->track = {};
     p->flight = {};
+    p->frozen = {};
     p->stops = false;
     p->stand = {};
     p->last.x = s.x;

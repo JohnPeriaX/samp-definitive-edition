@@ -21,6 +21,7 @@
 #include "net/messages.h"
 #include "net/netlog.h"
 #include "net/rak.h"
+#include "net/sane.h"
 #include "net/strcomp.h"
 #include "servertext.h"
 
@@ -116,7 +117,7 @@ uint64_t now_ms() { return GetTickCount64(); }
 bool read_spawn(BitStream& in, SpawnInfo& s) {
     uint8_t unused = 0;
     bool ok = in.read_u8(s.team) && in.read_u32(s.skin) && in.read_u8(unused) && in.read_float(s.x) &&
-              in.read_float(s.y) && in.read_float(s.z) && in.read_float(s.rot);
+              in.read_float(s.y) && in.read_float(s.z) && in.read_float(s.rot) && sane::numbers({s.x, s.y, s.z, s.rot});
     for (int k = 0; ok && k < 3; ++k) ok = in.read_u32(s.weapons[k]);
     for (int k = 0; ok && k < 3; ++k) ok = in.read_u32(s.ammo[k]);
     return ok;
@@ -190,7 +191,7 @@ bool read_foot_sync(BitStream& in, uint16_t& player, FootSync& s) {
     if (!in.read_u16(s.keys) || !read_position(in, s) || !read_rotation(in, s) || !read_health_armour(in, s) ||
         !in.read_u8(s.weapon) || !in.read_u8(s.special_action) || !read_speed(in, s) || !in.read_bit(has))
         return false;
-    s.weapon &= 0x3F;
+    s.weapon = sane::weapon(s.weapon & 0x3F);
     if (has) {
         Surf& f = s.surf;
         if (!in.read_u16(f.on) || !in.read_float(f.x) || !in.read_float(f.y) || !in.read_float(f.z)) return false;
@@ -212,7 +213,7 @@ bool read_car_sync(BitStream& in, uint16_t& player, CarSync& s) {
         !in.read_bit(s.siren) || !in.read_bit(s.gear_up) || !in.read_bit(has))
         return false;
     s.car_health = car_health;
-    s.weapon = weapon & 0x3F;
+    s.weapon = sane::weapon(weapon & 0x3F);
     s.extra_key = weapon >> 6;
     if (has && !in.read_u32(s.special)) return false;
     if (!in.read_bit(has)) return false;
@@ -229,7 +230,7 @@ bool read_passenger_sync(BitStream& in, uint16_t& player, PassengerSync& s) {
     s.seat = seat & 0x3F;
     s.drive_by = (seat & 0x40) != 0;
     s.cuffed = (seat & 0x80) != 0;
-    s.weapon = weapon & 0x3F;
+    s.weapon = sane::weapon(weapon & 0x3F);
     s.extra_key = weapon >> 6;
     return true;
 }
@@ -834,6 +835,7 @@ void Session::run() {
     RakClient rak;
     std::vector<Packet> packets;
     std::map<uint16_t, PlayerRow> players;
+    std::map<uint16_t, PlayerRow> told_early;  // name and colour of who is not in the list yet: ours, before InitGame
     enum class Phase { Connecting, Joining, InGame, Spawned, Dead, Over } phase = Phase::Connecting;
     SpawnInfo spawn;
     bool have_spawn = false;
@@ -876,7 +878,7 @@ void Session::run() {
         uint16_t from = 0xFFFF;
         GameEvent e = event(kind);
         if (!read(bs, from, e)) {
-            if (!bad_sync.test(pid)) NLOG("samp: packet %u did not parse (%zu bytes)", pid, size);
+            if (!bad_sync.test(pid)) NLOG("samp: packet %u makes no sense (%zu bytes): nobody takes it", pid, size);
             bad_sync.set(pid);
             return;
         }
@@ -910,6 +912,7 @@ void Session::run() {
     };
     auto forget = [&] {
         players.clear();
+        told_early.clear();
         publish_players();
         have_spawn = false;
         spawn_sent = spawn_asked = false;
@@ -969,6 +972,11 @@ void Session::run() {
                 me.id = my_id;
                 me.name = cfg_.name;
                 me.me = true;
+                if (const auto early = told_early.find(my_id); early != told_early.end()) {  // in OnPlayerConnect
+                    me.colour = early->second.colour;
+                    if (!early->second.name.empty()) me.name = early->second.name;
+                }
+                told_early.clear();
                 players[my_id] = me;
             }
             publish_players();
@@ -1055,6 +1063,8 @@ void Session::run() {
             SpawnInfo& s = e.spawn;
             if (in.read_u16(pid) && in.read_u8(s.team) && in.read_u32(s.skin) && in.read_float(s.x) &&
                 in.read_float(s.y) && in.read_float(s.z) && in.read_float(s.rot) && in.read_u32(colour)) {
+                if (!sane::place(s.x, s.y, s.z)) s.x = s.y = s.z = 0;  // its first packet knows better
+                if (!sane::numbers({s.rot})) s.rot = 0;
                 e.i[0] = pid;
                 e.colour = colour;
                 auto it = players.find(pid);
@@ -1143,13 +1153,14 @@ void Session::run() {
         case rpc::kSetPlayerPos:
         case rpc::kCameraPos: {
             GameEvent e = event(rpc_id == rpc::kSetPlayerPos ? GameEvent::Kind::SetPos : GameEvent::Kind::CameraPos);
-            if (in.read_float(e.f[0]) && in.read_float(e.f[1]) && in.read_float(e.f[2])) push(std::move(e));
+            if (in.read_float(e.f[0]) && in.read_float(e.f[1]) && in.read_float(e.f[2]) && sane::numbers({e.f[0], e.f[1], e.f[2]}))
+                push(std::move(e));
             break;
         }
         case rpc::kCameraLookAt: {
             GameEvent e = event(GameEvent::Kind::CameraLookAt);
             uint8_t cut = 0;
-            if (!in.read_float(e.f[0]) || !in.read_float(e.f[1]) || !in.read_float(e.f[2])) break;
+            if (!in.read_float(e.f[0]) || !in.read_float(e.f[1]) || !in.read_float(e.f[2]) || !sane::numbers({e.f[0], e.f[1], e.f[2]})) break;
             if (in.read_u8(cut)) e.i[0] = cut;  // CAMERA_MOVE, CAMERA_CUT
             push(std::move(e));
             break;
@@ -1160,7 +1171,7 @@ void Session::run() {
             GameEvent e = event(rpc_id == rpc::kSetFacing   ? GameEvent::Kind::SetFacing
                                 : rpc_id == rpc::kSetHealth ? GameEvent::Kind::SetHealth
                                                             : GameEvent::Kind::SetArmour);
-            if (in.read_float(e.f[0])) push(std::move(e));
+            if (in.read_float(e.f[0]) && sane::numbers({e.f[0]})) push(std::move(e));
             break;
         }
         case rpc::kCameraBehind:
@@ -1278,15 +1289,15 @@ void Session::run() {
                 if (rpc_id == msg::PlayerName::kId) {
                     BitStream copy = in;
                     msg::PlayerName m;
-                    if (m.read(copy) && players.count(m.player)) {
-                        players[m.player].name = m.name;
+                    if (m.read(copy)) {
+                        (players.count(m.player) ? players : told_early)[m.player].name = m.name;
                         publish_players();
                     }
                 } else if (rpc_id == msg::PlayerColour::kId) {
                     BitStream copy = in;
                     msg::PlayerColour m;
-                    if (m.read(copy) && players.count(m.player)) {
-                        players[m.player].colour = m.colour;
+                    if (m.read(copy)) {
+                        (players.count(m.player) ? players : told_early)[m.player].colour = m.colour;
                         publish_players();
                     }
                 } else if (rpc_id == msg::Scores::kId) {
@@ -1418,33 +1429,33 @@ void Session::run() {
             }
             case id::kPlayerSync:
                 on_sync(pid, GameEvent::Kind::PlayerSync, p.data.data() + skip, p.data.size() - skip,
-                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_foot_sync(in, from, e.foot); });
+                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_foot_sync(in, from, e.foot) && sane::all(e.foot); });
                 break;
             case id::kVehicleSync:
                 on_sync(pid, GameEvent::Kind::PlayerDrive, p.data.data() + skip, p.data.size() - skip,
-                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_car_sync(in, from, e.car); });
+                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_car_sync(in, from, e.car) && sane::all(e.car); });
                 break;
             case id::kPassengerSync:
                 on_sync(pid, GameEvent::Kind::PlayerRide, p.data.data() + skip, p.data.size() - skip,
-                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_passenger_sync(in, from, e.ride); });
+                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_passenger_sync(in, from, e.ride) && sane::all(e.ride); });
                 break;
             case id::kUnoccupiedSync:
                 on_sync(pid, GameEvent::Kind::VehicleEmpty, p.data.data() + skip, p.data.size() - skip,
-                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_empty_sync(in, from, e.empty); },
+                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_empty_sync(in, from, e.empty) && sane::all(e.empty); },
                         false);
                 break;
             case id::kTrailerSync:
                 on_sync(pid, GameEvent::Kind::VehicleTowed, p.data.data() + skip, p.data.size() - skip,
-                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_trailer_sync(in, from, e.towed); },
+                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_trailer_sync(in, from, e.towed) && sane::all(e.towed); },
                         false);
                 break;
             case id::kAimSync:
                 on_sync(pid, GameEvent::Kind::PlayerAim, p.data.data() + skip, p.data.size() - skip,
-                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_aim_sync(in, from, e.aim); }, false);
+                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_aim_sync(in, from, e.aim) && sane::all(e.aim); }, false);
                 break;
             case id::kBulletSync:
                 on_sync(pid, GameEvent::Kind::PlayerShot, p.data.data() + skip, p.data.size() - skip,
-                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_bullet_sync(in, from, e.shot); },
+                        [](BitStream& in, uint16_t& from, GameEvent& e) { return read_bullet_sync(in, from, e.shot) && sane::all(e.shot); },
                         false);
                 break;
             case id::kRpc: {

@@ -318,7 +318,8 @@ ULONGLONG g_hold_since = 0;
 bool g_holding = false;
 bool g_gave_up = false;  // where it waited in vain it does not wait again, until the player is far from there
 ped::Vec3 g_gave_up_at{};
-bool g_look_under = false;  // the server has just put the player here
+bool g_look_under = false;  // the server has just put the player here,
+bool g_on_ground = false;   // and wants it on the ground, however high that is
 ULONGLONG g_put_since = 0;
 constexpr ULONGLONG kSettlesMs = 5000;
 
@@ -328,6 +329,17 @@ void out_of_the_ground(uintptr_t me) {
     if (!g_look_under) return;
     g_look_under = false;
     ped::Vec3 p = ped::position(me);
+    if (g_on_ground) {
+        g_on_ground = false;
+        native::Command ground(0x02CE);  // get_ground_z_for_3d_coord
+        ground.f(p.x).f(p.y).f(std::max(p.z, 1000.0f)).out().run();
+        const float z = ground.out_float();
+        SLOG("localplayer: the ground at %.1f %.1f is at %.1f", p.x, p.y, z);
+        if (z <= -100.0f || z == 0.0f) return;
+        p.z = z + kOverFeet;
+        ped::teleport(me, p);
+        return;
+    }
     float floor = 0;
     if (!footing::floor_under({p.x, p.y, p.z + kOverHead}, kOverHead, floor)) return;
     SLOG("localplayer: the ground at %.1f %.1f %.1f is %.2f m higher here: the player stands on it", p.x, p.y, p.z,
@@ -537,7 +549,14 @@ void put_at(const ped::Vec3& at) {
     g_hold_at = at;  // if it waits for the world to load, then there
     g_hold_since = g_put_since = GetTickCount64();
     g_look_under = true;
+    g_on_ground = false;
     DLOG("localplayer: put at %.2f %.2f %.2f", at.x, at.y, at.z);
+}
+
+// SA-MP asks for the ground at once: where nothing is loaded it finds none and puts the player under the map.
+void put_on_ground(const ped::Vec3& at) {
+    put_at({at.x, at.y, at.z + kOverFeet});
+    g_on_ground = true;
 }
 
 void spawning(const net::SpawnInfo& s) {

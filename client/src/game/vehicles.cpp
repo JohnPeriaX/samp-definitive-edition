@@ -377,10 +377,24 @@ void work_on_components(Vehicle& v, uintptr_t c, int id) {
 
 void set_angle(const Vehicle& v) { native::Command(0x0175).i(v.handle).f(v.info.angle).run(); }  // set_car_heading
 
+// The server puts the vehicle elsewhere while our player is getting in: in SA-MP the game takes it along, there or under
+// the ground on the way.
+void stay_behind(uintptr_t c, const Vec3& to) {
+    constexpr float kElsewhere = 10.0f;
+    const uintptr_t me = ped::local();
+    if (!me || ped::vehicle(me)) return;
+    const Vec3 at = car::position(c);
+    if (std::hypot(to.x - at.x, to.y - at.y, to.z - at.z) < kElsewhere) return;
+    if (ped::task_vehicle(me, off::kTaskEnterAsDriver) != c && ped::task_vehicle(me, off::kTaskEnterAsPassenger) != c) return;
+    SLOG("vehicles: vehicle %d is put elsewhere while the player gets in: it stays here", id_of(c));
+    native::Command(0x0792).i(ped::handle_of(me)).run();  // clear_char_tasks_immediately
+}
+
 void apply_changes(Vehicle& v, uintptr_t c) {
     const uint32_t changes = v.changes;
     v.changes = 0;
     if (changes & kPosition) {
+        stay_behind(c, {v.info.pos.x, v.info.pos.y, v.info.pos.z});
         car::teleport(c, {v.info.pos.x, v.info.pos.y, v.info.pos.z});
         v.first = true;  // its driver's packets start anew there
     }
@@ -869,7 +883,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     case TrailerAttach::kId: {
         TrailerAttach m;
         if ((ok = m.read(in)))
-            if (Vehicle* v = change(m.vehicle, kTrailer)) v->trailer = m.trailer;
+            if (Vehicle* v = m.trailer != m.vehicle ? change(m.vehicle, kTrailer) : nullptr) v->trailer = m.trailer;
         break;
     }
     case TrailerDetach::kId: {

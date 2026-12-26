@@ -445,7 +445,8 @@ void update_native_remotes(bool in_world) {
             continue;
         }
         ++it;
-        if (!in_world || (r.native && !r.skin_changed) || created) continue;
+        // A body on the ground keeps its skin: the new one comes with its next life, and SA-MP's game crashed on it.
+        if (!in_world || (r.native && (!r.skin_changed || remote::dead(r.native))) || created) continue;
 
         const int skin = skins::shown(r.skin);
         int model = skin >= 0 ? skin : kFallbackSkin;

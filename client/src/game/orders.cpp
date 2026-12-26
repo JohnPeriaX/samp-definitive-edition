@@ -12,7 +12,9 @@
 #include <string>
 
 #include "game/acting.h"
+#include "game/bounds.h"
 #include "game/car.h"
+#include "game/driveby.h"
 #include "game/gravity.h"
 #include "game/localplayer.h"
 #include "game/memory.h"
@@ -28,6 +30,7 @@
 #include "game/worn.h"
 #include "hooks.h"
 #include "log.h"
+#include "ui/textdraws.h"
 
 namespace sampde::orders {
 namespace {
@@ -59,8 +62,7 @@ std::deque<Order> g_orders;
 bool g_spawning = false;
 int32_t g_drunk = 0;
 int g_drunk_shown = 0;  // the game's drunkenness, 0..255
-msg::WorldBounds g_bounds;
-bool g_bounded = false;
+bounds::Bounds g_bounds;
 acting::Doing g_doing;  // what the server has our player do, without what the game itself knows
 int32_t g_stream = -1;  // the effect of kActionPiss
 bool g_enter_held = false, g_fire_held = false;
@@ -168,6 +170,7 @@ void play(int32_t handle, const char* file, const char* name, float delta, bool 
 }
 
 bool g_acts_aboard = false;  // the server gave us an animation while we sat in the vehicle or got into it
+bool g_holds_pose = false;   // the last one stays at its end
 
 bool gets_in(uintptr_t ped) {
     return ped::task_running(ped, off::kTaskEnterAsPassenger) || ped::task_running(ped, off::kTaskEnterAsDriver);
@@ -284,33 +287,41 @@ void show_drunkenness() {
 }
 
 // SetPlayerWorldBounds: back in, and the speed turned around, like SA-MP.
-void keep_in_bounds(uintptr_t me) {
+// Rooms lie anywhere: the bounds are for the world outside (samp.dll 0x3dc0, 0x3e20). On foot the weapon goes away, as
+// who aims would walk through them.
+void keep_in_bounds(uintptr_t me, int32_t handle) {
+    if (mem::at<int32_t>(off::kCurrentArea) != 0) return;
     const uintptr_t c = ped::vehicle(me);
     if (c && car::sitting(c, 0) != me) return;  // the driver does it
     ped::Vec3 p = c ? car::position(c) : ped::position(me);
     ped::Vec3 v = c ? car::speed(c) : ped::speed(me);
-    bool out = false;
-    auto clamp = [&out](float& at, float& speed, float low, float high) {
-        if (at > high) {
-            at = high;
-            speed = -std::fabs(speed) - 0.05f;
-            out = true;
-        } else if (at < low) {
-            at = low;
-            speed = std::fabs(speed) + 0.05f;
-            out = true;
-        }
-    };
-    clamp(p.x, v.x, g_bounds.min_x, g_bounds.max_x);
-    clamp(p.y, v.y, g_bounds.min_y, g_bounds.max_y);
-    if (!out) return;
+    if (!bounds::push_back(g_bounds, p, v)) return;
     if (c) {
         car::set_position(c, p);
         car::set_speed(c, v);
     } else {
         ped::set_position(me, p);
         ped::set_speed(me, v);
+        if (ped::weapon(me) != 0) native::Command(0x01B9).i(handle).i(0).run();  // set_current_char_weapon
     }
+    textdraws::game_text(5, 1000, "Stay within the ~r~world boundries");  // SA-MP's own words
+}
+
+// The game makes a new body with the animations of one who stands. What the old one was doing waits for the end of its
+// own animation then, which never comes: SA-MP's player froze when it crouched or did what the server had it do, and
+// stood in its seat. So that ends first, and who sits gets its seat back.
+void change_skin(uintptr_t me, int32_t handle, int skin) {
+    const uintptr_t c = ped::vehicle(me);
+    const int seat = c ? car::seat_of(c, me) : -1;
+    if (seat >= 0) {
+        driveby::sit_back(me);
+        car::take_out(me, ped::position(me));
+    } else if (ped::ducking(me) || ped::task_in(me, off::kAttackTask) >= 0 || gets_in(me) ||
+               ped::task_running(me, off::kTaskNamedAnimation)) {
+        native::Command(0x0792).i(handle).run();  // clear_char_tasks_immediately
+    }
+    native::Command(0x09C7).i(0).i(skin).run();  // change_player_model
+    if (seat >= 0 && !car::put(me, c, seat)) SLOG("orders: seat %d is not there for the new skin", seat);
 }
 
 void sound_at(int32_t sound, const msg::Vec& place) {
@@ -333,10 +344,10 @@ void reset() {
     g_preload_seen.clear();
     g_preloading.clear();
     g_drunk = 0;
-    g_bounded = false;
+    g_bounds = {};
     g_doing = {};
     g_stream = -1;
-    g_acts_aboard = false;
+    g_acts_aboard = g_holds_pose = false;
 }
 
 bool on_event(const GameEvent& e) {
@@ -380,9 +391,9 @@ bool on_event(const GameEvent& e) {
             SLOG("orders: skin %d does not exist here", e.i[0]);
             return true;
         }
-        order("skin", [model](uintptr_t, int32_t) mutable {
+        order("skin", [model](uintptr_t me, int32_t handle) mutable {
             if (!model.ready()) return false;
-            native::Command(0x09C7).i(0).i(model.id).run();  // change_player_model
+            change_skin(me, handle, model.id);
             model.done();
             return true;
         });
@@ -489,10 +500,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         const msg::Vec p = m.pos;
         order("on the ground", [p](uintptr_t, int32_t) {
             native::Command(0x04E4).f(p.x).f(p.y).run();  // request_collision
-            native::Command ground(0x02CE);                  // get_ground_z_for_3d_coord
-            ground.f(p.x).f(p.y).f(std::max(p.z, 1000.0f)).out().run();
-            const float z = ground.out_float();
-            localplayer::put_at({p.x, p.y, (z > -100.0f && z != 0.0f ? z : p.z) + 1.0f});  // a ped's middle is above it
+            localplayer::put_on_ground({p.x, p.y, p.z});
             return true;
         }, Turn::Place);
         return true;
@@ -502,9 +510,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     case msg::WorldBounds::kId: {
         msg::WorldBounds m;
         if (!m.read(in)) return true;
-        g_bounds = m;
-        // SA-MP's way to switch them off: bounds that hold the whole map.
-        g_bounded = !(m.max_x >= 20000.0f && m.min_x <= -20000.0f && m.max_y >= 20000.0f && m.min_y <= -20000.0f);
+        g_bounds = {m.max_x, m.min_x, m.max_y, m.min_y};
         return true;
     }
     case msg::Widescreen::kId: {
@@ -579,7 +585,7 @@ void run(bool in_world, bool spawning) {
     }
     preload_step(now);
     show_drunkenness();
-    if (in_world && g_bounded) keep_in_bounds(me);
+    if (in_world && me && bounds::any(g_bounds)) keep_in_bounds(me, handle);
     if (g_acts_aboard && me && !ped::vehicle(me) && !gets_in(me)) g_acts_aboard = false;
 }
 
@@ -598,6 +604,7 @@ void animate(int32_t handle, const msg::ActorAnimation& a) {
         if (!file.ready()) return false;
         const bool own = ped == ped::local(), aboard = ped::vehicle(ped) != 0;
         if (own) g_acts_aboard = aboard || gets_in(ped);
+        if (own) g_holds_pose = a.freeze && !a.loop;
         // open.mp's ClearAnimations for somebody in a vehicle is this one: whatever plays is to end.
         if (aboard && _stricmp(a.file.c_str(), "PED") == 0 && _stricmp(a.name.c_str(), "CAR_SIT") == 0) {
             end_aboard(ped, handle);
@@ -609,12 +616,29 @@ void animate(int32_t handle, const msg::ActorAnimation& a) {
     });
 }
 
+namespace {
+
+// An animation that stays at its end is no task any more, so there is nothing to clear: SA-MP's player kept the pose
+// until it walked. Servers know to play a short movement of the arms then, which takes its place.
+void let_go_of_pose() {
+    g_holds_pose = false;
+    order("no pose", [file = AnimationFile{"CARRY"}](uintptr_t me, int32_t handle) mutable {
+        if (file.missing() || ped::vehicle(me)) return true;
+        if (!file.ready()) return false;
+        play(handle, "CARRY", "crry_prtial", 4.0f, false, false, false, false, 0);
+        return true;
+    });
+}
+
+}  // namespace
+
 void stop_animation(int32_t handle) {
     order("no animation", [handle](uintptr_t, int32_t) {
         const uintptr_t ped = ped::from_handle(handle);
         if (!ped) return true;
         if (!ped::vehicle(ped)) {
             native::Command(0x0687).i(handle).run();  // clear_char_tasks
+            if (ped == ped::local() && g_holds_pose) let_go_of_pose();
             return true;
         }
         // It throws SA-MP's player out of the vehicle, on the spot. Servers make use of that (RemovePlayerFromVehicle with

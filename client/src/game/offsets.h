@@ -367,6 +367,9 @@ constexpr uintptr_t kDamageAmount = 0x8;     // float
 constexpr uintptr_t kDamagePart = 0xc;       // int32, ePedPieceTypes 3..9 = BODY_PART_*
 constexpr uintptr_t kDamageWeapon = 0x10;    // int32, eWeaponType
 constexpr uintptr_t kDamageWorkedOut = 0xa;  // the response: bool, nothing is done any more
+// void CPed::AddGogglesModel(this, int32 model, bool& effect): goggles on its head; `effect` colours the picture.
+constexpr uintptr_t kFnPutOnGoggles = 0x12225a0;
+constexpr char kSigPutOnGoggles[] = "40 53 57 41 56 48 83 EC 40 48 63 DA 4D 8B F0 48 8B F9 83 FB FF 0F 84 81 01 00 00 48 8B 87 20";
 // void CVehicle::InflictDamage(this, CEntity* by, int32 weapon, float amount, CVector place)
 constexpr uintptr_t kFnVehicleHurt = 0x13c96b0;
 constexpr char kSigVehicleHurt[] = "F3 0F 11 5C 24 20 55 53 57 41 57 48 8D 6C 24 C9 48 81 EC B8 00 00 00 4D 63 F8";
