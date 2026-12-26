@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "servertext.h"
+#include "ui/text.h"
 
 namespace sampde::signtext {
 namespace {
@@ -15,44 +16,18 @@ constexpr int kFiner = 2;
 
 struct Run {
     std::wstring text;
-    uint32_t rgb;
+    uint32_t colour;
 };
 
-bool code_at(const std::string& s, size_t i, uint32_t& rgb) {  // {RRGGBB}
-    if (i + 8 > s.size() || s[i] != '{' || s[i + 7] != '}') return false;
-    uint32_t v = 0;
-    for (size_t k = i + 1; k < i + 7; ++k) {
-        const char c = s[k];
-        const int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-        if (d < 0) return false;
-        v = v << 4 | static_cast<uint32_t>(d);
-    }
-    rgb = v;
-    return true;
-}
-
 std::vector<std::vector<Run>> lines_of(const Text& t) {
-    std::vector<std::vector<Run>> lines(1);
-    uint32_t rgb = t.colour & 0xFFFFFF;
-    std::string run;
-    const auto flush = [&] {
-        if (!run.empty()) lines.back().push_back({text::widen_server(run), rgb});
-        run.clear();
-    };
-    for (size_t i = 0; i < t.text.size(); ++i) {
-        uint32_t next = 0;
-        if (code_at(t.text, i, next)) {
-            flush();
-            rgb = next;
-            i += 7;
-        } else if (t.text[i] == '\n') {
-            flush();
-            lines.emplace_back();
-        } else if (t.text[i] != '\r') {
-            run.push_back(t.text[i]);
+    std::vector<std::vector<Run>> lines;
+    for (const text::Rich& line : text::parse_lines(t.text, t.colour)) {
+        lines.emplace_back();
+        for (const text::Segment& run : line) {
+            const uint32_t alpha = run.coded ? 0xFF000000 : (t.colour & 0xFF000000);
+            lines.back().push_back({text::widen_utf8(run.text.c_str()), alpha | run.rgb});
         }
     }
-    flush();
     return lines;
 }
 
@@ -115,7 +90,6 @@ bool draw(const Text& t, txd::Image& out) {
         const std::vector<std::vector<Run>> lines = lines_of(t);
         const int tall = static_cast<int>(lines.size()) * metrics.tmHeight;
         int y = t.align == 1 ? (h - tall) / 2 : 0;
-        const uint32_t strength = t.colour >> 24;
         const auto* drawn = static_cast<const uint32_t*>(bits);
         for (const std::vector<Run>& line : lines) {
             int wide_line = 0;
@@ -138,11 +112,11 @@ bool draw(const Text& t, txd::Image& out) {
                 for (int row = y0; row < y1; ++row) {
                     const size_t first = static_cast<size_t>(row) * static_cast<size_t>(w);
                     for (size_t i = first + static_cast<size_t>(x0); i < first + static_cast<size_t>(x1); ++i) {
-                        const uint32_t cover = (drawn[i] & 0xFF) * strength / 255;
+                        const uint32_t cover = (drawn[i] & 0xFF) * (run.colour >> 24) / 255;
                         if (!cover) continue;
                         uint8_t* p = &out.data[i * 4];
                         for (int c = 0; c < 3; ++c) {
-                            const uint32_t ink = run.rgb >> (8 * c) & 0xFF;
+                            const uint32_t ink = run.colour >> (8 * c) & 0xFF;
                             p[c] = static_cast<uint8_t>(t.back ? (p[c] * (255 - cover) + ink * cover) / 255 : ink);
                         }
                         if (!t.back) p[3] = std::max(p[3], static_cast<uint8_t>(cover));

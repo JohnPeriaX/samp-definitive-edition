@@ -16,7 +16,7 @@ struct Text {
     bool bold = false;
     uint32_t colour = 0xFFFFFFFF, back = 0;  // ARGB; back 0: see-through
     uint8_t align = 0;                       // 0 left, 1 in the middle both ways, 2 right
-    std::string text;                        // CP1251, {RRGGBB} codes, lines end in \n
+    std::string text;                        // server code page, {RRGGBB} codes, lines end in \n
 };
 
 bool size_of(uint8_t size, int& width, int& height);  // false: no such size
