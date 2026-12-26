@@ -929,10 +929,6 @@ void Session::run() {
 
     auto on_rpc = [&](uint8_t rpc_id, BitStream& in) {
         switch (rpc_id) {
-        case rpc::kInitGame: {
-            bool b = false;
-            float f = 0;
-            uint32_t u = 0;
         case kClientCheckRpc: {
             uint8_t type = 0;
             uint32_t address = 0;
@@ -947,6 +943,10 @@ void Session::run() {
             DLOG("rpc out %u: client check type %u", kClientCheckRpc, type);
             break;
         }
+        case rpc::kInitGame: {
+            bool b = false;
+            float f = 0;
+            uint32_t u = 0;
             uint8_t hour = 12, weather = 1;
             std::string server_name;
             // PlayerInit::write order (open.mp NetCode/core.hpp)
@@ -1296,7 +1296,7 @@ void Session::run() {
                 if (rpc_id == msg::PlayerName::kId) {
                     BitStream copy = in;
                     msg::PlayerName m;
-                    if (m.read(copy) && players.count(m.player)) {
+                    if (m.read(copy) && m.success == 1 && players.count(m.player)) {
                         players[m.player].name = m.name;
                         publish_players();
                     }
