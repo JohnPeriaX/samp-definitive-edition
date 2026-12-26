@@ -13,6 +13,8 @@
 #include <string>
 
 #include "debuglog.h"
+#include "game/memory.h"
+#include "game/offsets.h"
 #include "keynames.h"
 #include "lang.h"
 #include "net/aimrate.h"
@@ -35,7 +37,7 @@ using lang::tr;
 
 constexpr uint8_t kServerTimeRpc = 60;  // open.mp SendGameTimeUpdate: int32 ms
 constexpr uint8_t kClientCheckRpc = 103;
-constexpr uint8_t kStuntBonusRpc = 104;  // EnableStuntBonusForPlayer: one bit, as samp.dll 0.3.7-R5 reads it
+constexpr uint8_t kStuntBonusRpc = 104;  // EnableStuntBonusForPlayer: one bit
 
 constexpr uint32_t kVersion037 = 4057;  // LegacyClientVersion_037
 constexpr uint32_t kStatusColour = 0xA9C4E4;  // SA-MP client messages
@@ -148,16 +150,36 @@ bool readable(const void* p, size_t bytes) {
     MEMORY_BASIC_INFORMATION mbi;
     if (!VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) return false;
     if ((mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0) return false;
-    const uintptr_t end = reinterpret_cast<uintptr_t>(p) + bytes;
-    return end <= reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+    const uintptr_t begin = reinterpret_cast<uintptr_t>(p);
+    const uintptr_t base = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+    return begin >= base && begin - base <= mbi.RegionSize && bytes <= mbi.RegionSize - (begin - base);
 }
 
-// samp.dll 0.3.7-R5 ClientCheckChecksum: every byte keeps only its bits 2 and 3, all XORed together.
+// Each byte keeps only its bits 2 and 3, all XORed together.
 uint8_t client_checksum(const void* data, size_t bytes) {
     uint8_t result = 0;
     const auto* p = static_cast<const uint8_t*>(data);
     for (size_t i = 0; i < bytes; ++i) result ^= p[i] & 0xCC;
     return result;
+}
+
+// A game pointer may be unloaded while the network thread reads it: check the region and guard the read.
+uint8_t safe_checksum(const void* data, size_t bytes) {
+    if (!data || !readable(data, bytes)) return 0;
+    __try {
+        return client_checksum(data, bytes);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
+uintptr_t safe_pointer(uintptr_t address) {
+    if (!address || !readable(reinterpret_cast<const void*>(address), sizeof(uintptr_t))) return 0;
+    __try {
+        return *reinterpret_cast<const uintptr_t*>(address);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
 }
 
 bool read_spawn(BitStream& in, SpawnInfo& s) {
@@ -578,9 +600,9 @@ void AimSync::set_view(float fov, float ratio) {
 }
 
 std::string make_client_key() {
-    // SA-MP 0.3.7-R5's NetGenerateGpci: the SHA-1 of the game's serial seed, each byte's pairs of bits put in
-    // order, taken as a big number and multiplied by 1001, in lower-case hex. The seed is a string inside the
-    // original GTA San Andreas (0xc9236c); the Definitive Edition has no such string, so this client hashes its own.
+    // The client's serial key: SHA-1 of a seed, each byte's pairs of bits put in order, taken as a big
+    // number and multiplied by 1001, in lower-case hex. The game has no seed string of its own, so this
+    // client hashes one of its own.
     static constexpr char kSeed[] = "samp-de";
     const std::array<uint32_t, 5> h = sha1(reinterpret_cast<const uint8_t*>(kSeed), sizeof(kSeed) - 1);
     uint8_t num[20];
@@ -1002,7 +1024,7 @@ void Session::run() {
     auto on_rpc = [&](uint8_t rpc_id, BitStream& in) {
         switch (rpc_id) {
         case kClientCheckRpc: {
-            // samp.dll 0.3.7-R5 ClientCheck: the same kinds of check, the same limits, and an answer to each.
+            // Kinds of check, their limits, and the answers to send back.
             uint8_t type = 0;
             uint32_t address = 0;
             uint16_t offset = 0, count = 0;
@@ -1031,15 +1053,28 @@ void Session::run() {
                 const uint64_t at = static_cast<uint64_t>(address) + offset;
                 if (address <= 800000 && mod.base && at + count <= mod.size) {
                     const auto* p = reinterpret_cast<const uint8_t*>(mod.base + at);
-                    if (readable(p, count)) result = client_checksum(p, count);
+                    result = safe_checksum(p, count);
                 }
                 break;
             }
-            case 0x46:  // model info of the original game: this game has none of it, as R5 has for no such model
-            case 0x47:  // and its collisions, the same
+            case 0x46: {  // model info of the game's model with this id
+                if (address < 20000 && mem::g_base) {
+                    const uintptr_t info = safe_pointer(mem::g_base + off::kModelInfos + static_cast<uintptr_t>(address) * sizeof(uintptr_t));
+                    if (info) result = safe_checksum(reinterpret_cast<const void*>(info + offset), count);
+                }
                 break;
-            case 5:  // an address of the original game's memory: this is not that game
+            }
+            case 0x47: {  // its CColModel, loaded or not
+                if (address < 20000 && mem::g_base) {
+                    const uintptr_t info = safe_pointer(mem::g_base + off::kModelInfos + static_cast<uintptr_t>(address) * sizeof(uintptr_t));
+                    const uintptr_t col = info ? safe_pointer(info + off::kModelCollision) : 0;
+                    if (col) result = safe_checksum(reinterpret_cast<const void*>(col + offset), count);
+                }
+                break;
+            }
+            case 5:  // an address of the original game's memory: this game has none of those
                 if (address < 0x400000 || address > 0x856E00) answer = false;
+                else result = safe_checksum(reinterpret_cast<const void*>(static_cast<uintptr_t>(address) + offset), count);
                 break;
             default:
                 answer = false;
