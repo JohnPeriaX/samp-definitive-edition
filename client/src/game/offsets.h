@@ -570,6 +570,7 @@ constexpr uintptr_t kVtPauseTextures = 0xe8;
 constexpr uintptr_t kVtVariableSet = 0x80;
 constexpr uintptr_t kStreamingPool = 0x57065a8, kStreamingHiddenScale = 0x5706650;
 constexpr uintptr_t kStreamingPoolRef = 0x57065b0, kStreamingTemporaryRef = 0x57065e0, kStreamingFramesRef = 0x57067a8;
+constexpr uintptr_t kSceneScaleRef = 0x56993a8;  // the same of r.ScreenPercentage, float[2]*: the engine takes 1 to 400
 // Copies of whole parts of the town for the view from afar, their street lights and their marks on the roads: pointers to
 // components, 0 while they are not there.
 constexpr uintptr_t kSectionCopies[] = {0x50, 0x78};
@@ -813,6 +814,13 @@ constexpr char kSigClockStep[] = "41 3B C0 7F 09 45 84 C9 0F 84 DC 00 00 00 44 3
 constexpr uintptr_t kWeatherForced = 0x5301008;  // int16, -1: the game's own
 constexpr uintptr_t kWeatherOld = 0x5300ff0;     // int16
 constexpr uintptr_t kWeatherNew = 0x5300fec;     // int16
+// The lightning of weathers 8 and 16 (CWeather::Update). A burst of it ends by chance, by the milliseconds of the frame in
+// whole numbers: (rand() & 255) < 2 * ms / 3.
+constexpr uintptr_t kLightningBurst = 0x5277f8a;   // uint8
+constexpr uintptr_t kLightningFlash = 0x5277f8b;   // uint8: the light of it is on
+constexpr uintptr_t kLightningFrame = 0x5314468;   // uint32: when the burst began, in frames
+constexpr uintptr_t kLightningLength = 0x531aa48;  // uint32: how many frames the last burst had, 20 at most
+constexpr uintptr_t kThunderAt = 0x53144f0;        // uint32, ms
 // Colours by weather. CTimeCycle::CalcColoursForPoint(const CVector*, CColourSet*), CColourSet(this, int time, int weather),
 // the engine's own sky by the numbers of the last and the next weather it keeps, and UGameterface's virtual time of day in
 // hours, which both ask.
@@ -949,6 +957,18 @@ constexpr CodePatch kPedCameraIdeas[] = {
     {0x110884e, "F3 44 0F 59 15 5D FC AB 03", {0x45, 0x0F, 0x57, 0xD2, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 9},
     {0x1108f30, "F3 0F 59 35 7C F5 AB 03", {0x0F, 0x57, 0xF6, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 8},
     {0x1108f38, "F3 44 0F 59 0D 73 F5 AB 03", {0x45, 0x0F, 0x57, 0xC9, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 9},
+};
+// With "Classic lighting" off in the settings a flash of lightning made the light of the sky a dim grey: the street grew
+// darker with every one (issue #10, 2026-12-26). With it on the light is twice as bright; so it is in both now. je: nop.
+constexpr CodePatch kFlashIsBright = {0xbc03ff, "74 36 F3 0F 10 05 E7 8B 00 04 F3 0F 10 74 24 20", {0x66, 0x90}, 2};
+// CCam::Process does not watch the player on foot but a point drawn along after them. How far that stays behind hangs on
+// the length of the frame (3 cm for a runner at 60 frames a second, 19 at 245), and from 250 on it is not drawn along at
+// all: with a frame rate that goes up and down about there the whole view jumped to and fro by a hand's breadth (issue #8,
+// 2026-12-26; the original, made for 25 frames a second, has the same lines). Now it is drawn along at every frame rate,
+// with its speed counted per step also in steps shorter than one, which leaves nothing to stay behind.
+constexpr CodePatch kWatchedPoint[] = {
+    {0x1104d2d, "44 0F 2F 05 7F 37 AC 03 0F 82", {0x44, 0x0F, 0x2F, 0x05, 0x07, 0x31, 0xAC, 0x03}, 8},  // step < 0.2: < 0.001
+    {0x1104e72, "F3 41 0F 5F C7 F3 44 0F 58 25", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // max(step, 1): the step itself
 };
 // Where the colours of a vehicle go to its paint: "and eax, 7Fh", with FF for 7F all eight bits pass.
 constexpr CodePatch kColourMasks[] = {

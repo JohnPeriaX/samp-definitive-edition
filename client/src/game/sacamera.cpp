@@ -401,6 +401,8 @@ void install() {
                       reinterpret_cast<void*>(&hk_ped), reinterpret_cast<void**>(&o_ped)))
         for (const off::CodePatch& p : off::kPedCameraIdeas)
             hooks::patch("camera on foot", &at<uint8_t>(p.rva), p.signature, p.bytes, p.size);
+    for (const off::CodePatch& p : off::kWatchedPoint)
+        hooks::patch("the point the camera watches", &at<uint8_t>(p.rva), p.signature, p.bytes, p.size);
     hooks::attach("CCam::Process_AimWeapon", &at<uint8_t>(off::kFnAimView), off::kSigAimView,
                   reinterpret_cast<void*>(&hk_aim), reinterpret_cast<void**>(&o_aim));
     if (hooks::check("camera: collision with one thing", &at<uint8_t>(off::kFnCamGathersEntity), off::kSigCamGathersEntity))
