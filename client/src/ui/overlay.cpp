@@ -30,6 +30,7 @@
 #include "ui/classselect.h"
 #include "ui/curtain.h"
 #include "ui/dialog.h"
+#include "ui/dx12bridge.h"
 #include "ui/editor.h"
 #include "ui/kills.h"
 #include "ui/palette.h"
@@ -66,6 +67,7 @@ std::mutex g_mutex;  // Present may move between threads while the game loads
 // Render state, guarded by g_mutex.
 ID3D11Device* g_device = nullptr;
 ID3D11DeviceContext* g_context = nullptr;
+bool g_on_dx12 = false;
 UINT g_font_height = 0;
 int g_font_step = 0, g_font_texts = 0;
 Fonts g_fonts;
@@ -235,12 +237,19 @@ void load_fonts(UINT height, double now) {
     g_font_texts = texts;
 }
 
+// True with g_device still missing: not yet, the next frame may do.
 bool init_renderer(IDXGISwapChain* chain) {
-    if (FAILED(chain->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&g_device)))) {
-        SLOG("overlay: the swap chain is not Direct3D 11, overlay disabled");
-        return false;
+    if (SUCCEEDED(chain->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&g_device)))) {
+        g_device->GetImmediateContext(&g_context);
+    } else {
+        const dx12bridge::State state = dx12bridge::is_dx12(chain) ? dx12bridge::start(chain, &g_device, &g_context) : dx12bridge::State::failed;
+        if (state == dx12bridge::State::waiting) return true;
+        if (state == dx12bridge::State::failed) {
+            SLOG("overlay: the game's swap chain is neither Direct3D 11 nor a usable 12, overlay disabled");
+            return false;
+        }
+        g_on_dx12 = true;
     }
-    g_device->GetImmediateContext(&g_context);
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -334,16 +343,20 @@ void look_at_card(double now) {
 
 bool render(IDXGISwapChain* chain) {
     if (!g_device && !init_renderer(chain)) return false;
+    if (!g_device) return true;
     debuglog::count(debuglog::Counter::Draw);
 
     ID3D11Texture2D* back = nullptr;
-    if (FAILED(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)))) return true;
+    if (g_on_dx12) back = dx12bridge::picture(chain);
+    else if (FAILED(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)))) back = nullptr;
+    if (!back) return true;
     D3D11_TEXTURE2D_DESC desc = {};
     back->GetDesc(&desc);
     ID3D11RenderTargetView* target = nullptr;
     // Nothing is kept between frames: a leftover view would make the game's ResizeBuffers fail.
     if (desc.Width < 64 || desc.Height < 64 || FAILED(g_device->CreateRenderTargetView(back, nullptr, &target))) {
-        back->Release();
+        if (g_on_dx12) dx12bridge::give_back(back, g_context);
+        release(back);
         return true;
     }
 
@@ -416,6 +429,7 @@ bool render(IDXGISwapChain* chain) {
     release(old_depth);
     if (screenshot::due(static_cast<int>(desc.Width), static_cast<int>(desc.Height))) screenshot::take(g_device, g_context, back);
     release(target);
+    if (g_on_dx12) dx12bridge::give_back(back, g_context);
     release(back);
     return true;
 }
@@ -456,7 +470,7 @@ HRESULT STDMETHODCALLTYPE hk_present(IDXGISwapChain* chain, UINT sync, UINT flag
         std::lock_guard<std::mutex> lock(g_mutex);
         perf::Scope t(perf::Part::Overlay);
         if (render_guarded(chain)) {
-            g_active = true;
+            g_active = g_device != nullptr;
         } else {
             g_failed = true;
             g_active = false;
