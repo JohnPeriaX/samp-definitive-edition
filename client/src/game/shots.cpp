@@ -19,6 +19,7 @@
 #include "hooks.h"
 #include "log.h"
 #include "net/clock.h"
+#include "ui/screenshot.h"
 
 namespace sampde::shots {
 namespace {
@@ -30,6 +31,7 @@ constexpr float kNearUs = 15.0f;      // a line of ours that begins farther from
 constexpr float kFaster = 50.0f;      // samp.dll 0xa0bb0: the sniper's bullet is there at once
 constexpr float kSniperReach = 400.0f;  // ... at any frame rate: the rifle's range is 300 m
 constexpr int kMinigun = 38;          // one sound that goes on while it fires, not one for every bullet
+constexpr int kCamera = 43;           // WEAPON_CAMERA: a photo instead of a shot
 
 bool g_ready = false;
 Lag g_lag = Lag::kOff;
@@ -205,7 +207,17 @@ bool __fastcall hk_sniper(uintptr_t weapon, uintptr_t by) {
 
 // The picture would be taken with our camera.
 bool __fastcall hk_photograph(uintptr_t weapon, uintptr_t by, const Vec3* origin) {
-    return remote::plays(by) || o_photograph(weapon, by, origin);
+    if (remote::plays(by)) return true;
+    const bool taken = o_photograph(weapon, by, origin);
+    // In this game the arguments are not the ped (the second is the module's base), so the photo is ours when the
+    // local player has the camera in hand.
+    const uintptr_t me = ped::local();
+    const bool ours = me && (by == me || ped::weapon(me) == kCamera);
+    DLOG("shots: camera photo weapon %p by %p (ours %d) taken %d", reinterpret_cast<void*>(weapon),
+         reinterpret_cast<void*>(by), ours ? 1 : 0, taken ? 1 : 0);
+    // Our own camera photo goes to the player's documents as a screenshot, like F8 (SAMP\screens\sa-mp-NNN.png).
+    if (taken && ours) screenshot::request(true);
+    return taken;
 }
 
 // --- another player's ----------------------------------------------------------------------------

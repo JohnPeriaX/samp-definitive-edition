@@ -212,6 +212,7 @@ say_memory = Пам'ять гри: {all} МБ, у роботі {now} МБ
 say_rcon_usage = Використання: /rcon команда, наприклад /rcon login пароль
 say_nothing_yet = /{command} тут поки нічого не робить
 say_screenshot = Знімок збережено: {file}
+say_camera_screenshot = Фото з камери збережено: {file}
 say_screenshot_failed = Знімок не зберігся
 say_crash_report = Клієнт записав звіт про збій: {file}
 say_class_after_death = Після наступної смерті ви повернетеся до вибору персонажа
