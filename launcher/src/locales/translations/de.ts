@@ -101,4 +101,44 @@ export default {
   from_gtasa_folder: "aus GTASA Ordner",
   gta_path_modal_cant_find_samp_description_2:
     "Bitte wähle eine Andere Version oder installiere SA-MP manuell.",
+  settings_game_label: "Standardspiel",
+  settings_game_classic: "GTA: San Andreas (SA-MP)",
+  settings_game_definitive: "GTA: San Andreas - The Definitive Edition",
+  settings_definitive_path_input_label:
+    "Ordner von GTA: San Andreas - The Definitive Edition",
+  settings_definitive_find: "Automatisch suchen",
+  settings_definitive_update_client:
+    "samp-de-Client installieren / aktualisieren",
+  definitive_status_no_path: "Wähle den Ordner des Spiels.",
+  definitive_status_no_client:
+    "Das Spiel wurde gefunden. Der samp-de-Client ist noch nicht installiert: Das geschieht, wenn du einem Server beitrittst, oder mit der Schaltfläche unten.",
+  definitive_status_client:
+    "Das Spiel wurde gefunden. Der samp-de-Client {{ version }} ist installiert.",
+  definitive_status_updating: "Suche nach einem neuen samp-de-Client...",
+  definitive_status_downloading:
+    "Der samp-de-Client wird heruntergeladen: {{ percent }} %",
+  definitive_status_not_found_anywhere:
+    'Das Spiel wurde auf diesem PC nicht gefunden. Wähle seinen Ordner mit "Durchsuchen".',
+  definitive_error_title: "GTA: San Andreas - The Definitive Edition",
+  definitive_error_not_found:
+    "SanAndreas.exe ist nicht in diesem Ordner. Wähle in den Einstellungen den Ordner von GTA: San Andreas - The Definitive Edition.",
+  definitive_error_no_client:
+    "Der samp-de-Client ist im Spielordner nicht installiert.",
+  definitive_error_no_release:
+    "Der samp-de-Client konnte nicht heruntergeladen werden: GitHub ist nicht erreichbar.",
+  definitive_error_download_failed:
+    "Der samp-de-Client konnte nicht heruntergeladen werden. Prüfe deine Verbindung.",
+  definitive_error_bad_file:
+    "Die heruntergeladene Datei ist nicht der samp-de-Client, oder sie ist beschädigt. Es wurde nichts verändert.",
+  definitive_error_verify_failed:
+    "Der samp-de-Client konnte nicht richtig in den Spielordner geschrieben werden. Es wurde nichts verändert.",
+  definitive_error_game_running: "Das Spiel läuft bereits. Schließe es zuerst.",
+  definitive_error_need_admin:
+    "Windows erlaubt das Schreiben in den Spielordner nicht. Starte den Launcher als Administrator.",
+  definitive_error_io: "Ein Dateifehler: {{ error }}",
+  definitive_error_other: "Etwas ist schiefgegangen: {{ error }}",
+  samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Update des Launchers",
+  launcher_update_progress:
+    "Der Launcher {{version}} wird heruntergeladen. Er installiert sich und startet dann von selbst neu.",
 };

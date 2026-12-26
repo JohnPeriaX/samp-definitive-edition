@@ -78,4 +78,43 @@ export default {
   notification_add_to_favorites_title: "Adăugat la Favorite!",
   notification_add_to_favorites_description:
     "{{ server }} a fost adăugat la lista ta de favorite.",
+  settings_game_label: "Jocul implicit",
+  settings_game_classic: "GTA: San Andreas (SA-MP)",
+  settings_game_definitive: "GTA: San Andreas - The Definitive Edition",
+  settings_definitive_path_input_label:
+    "Folderul GTA: San Andreas - The Definitive Edition",
+  settings_definitive_find: "Găsește automat",
+  settings_definitive_update_client:
+    "Instalează / actualizează clientul samp-de",
+  definitive_status_no_path: "Alege folderul jocului.",
+  definitive_status_no_client:
+    "Jocul a fost găsit. Clientul samp-de nu este încă instalat: se instalează când intri pe un server sau cu butonul de mai jos.",
+  definitive_status_client:
+    "Jocul a fost găsit. Clientul samp-de {{ version }} este instalat.",
+  definitive_status_updating: "Se caută un client samp-de nou...",
+  definitive_status_downloading: "Se descarcă clientul samp-de: {{ percent }}%",
+  definitive_status_not_found_anywhere:
+    "Jocul nu a fost găsit pe acest PC. Alege folderul lui cu „Răsfoiește”.",
+  definitive_error_title: "GTA: San Andreas - The Definitive Edition",
+  definitive_error_not_found:
+    "SanAndreas.exe nu este în acest folder. Alege în setări folderul GTA: San Andreas - The Definitive Edition.",
+  definitive_error_no_client:
+    "Clientul samp-de nu este instalat în folderul jocului.",
+  definitive_error_no_release:
+    "Clientul samp-de nu a putut fi descărcat: GitHub nu poate fi accesat.",
+  definitive_error_download_failed:
+    "Clientul samp-de nu a putut fi descărcat. Verifică-ți conexiunea.",
+  definitive_error_bad_file:
+    "Fișierul descărcat nu este clientul samp-de sau este deteriorat. Nu s-a schimbat nimic.",
+  definitive_error_verify_failed:
+    "Clientul samp-de nu a putut fi scris corect în folderul jocului. Nu s-a schimbat nimic.",
+  definitive_error_game_running: "Jocul rulează deja. Închide-l mai întâi.",
+  definitive_error_need_admin:
+    "Windows nu permite scrierea în folderul jocului. Pornește launcherul ca administrator.",
+  definitive_error_io: "Eroare de fișier: {{ error }}",
+  definitive_error_other: "Ceva nu a mers: {{ error }}",
+  samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Actualizarea launcherului",
+  launcher_update_progress:
+    "Se descarcă launcherul {{version}}. Se instalează și pornește din nou singur.",
 };

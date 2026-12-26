@@ -103,4 +103,41 @@ export default {
   reconnect: "Reconnect",
   settings_advanced_discord_status_requires_restart:
     "(Perlu restart game untuk menerapkan perubahan)",
+  settings_game_label: "Game bawaan",
+  settings_game_classic: "GTA: San Andreas (SA-MP)",
+  settings_game_definitive: "GTA: San Andreas - The Definitive Edition",
+  settings_definitive_path_input_label:
+    "Folder GTA: San Andreas - The Definitive Edition",
+  settings_definitive_find: "Cari otomatis",
+  settings_definitive_update_client: "Pasang / perbarui klien samp-de",
+  definitive_status_no_path: "Pilih folder game.",
+  definitive_status_no_client:
+    "Game ditemukan. Klien samp-de belum terpasang: klien dipasang saat kamu masuk ke server, atau dengan tombol di bawah.",
+  definitive_status_client:
+    "Game ditemukan. Klien samp-de {{ version }} sudah terpasang.",
+  definitive_status_updating: "Mencari klien samp-de yang baru...",
+  definitive_status_downloading: "Mengunduh klien samp-de: {{ percent }}%",
+  definitive_status_not_found_anywhere:
+    'Game tidak ditemukan di PC ini. Pilih foldernya dengan "Jelajahi".',
+  definitive_error_title: "GTA: San Andreas - The Definitive Edition",
+  definitive_error_not_found:
+    "SanAndreas.exe tidak ada di folder ini. Pilih folder GTA: San Andreas - The Definitive Edition di pengaturan.",
+  definitive_error_no_client: "Klien samp-de tidak terpasang di folder game.",
+  definitive_error_no_release:
+    "Klien samp-de tidak bisa diunduh: GitHub tidak dapat dijangkau.",
+  definitive_error_download_failed:
+    "Klien samp-de tidak bisa diunduh. Periksa koneksimu.",
+  definitive_error_bad_file:
+    "Berkas yang diunduh bukan klien samp-de, atau rusak. Tidak ada yang diubah.",
+  definitive_error_verify_failed:
+    "Klien samp-de tidak bisa ditulis dengan benar ke folder game. Tidak ada yang diubah.",
+  definitive_error_game_running: "Game sudah berjalan. Tutup dulu gamenya.",
+  definitive_error_need_admin:
+    "Windows tidak mengizinkan penulisan ke folder game. Jalankan launcher sebagai administrator.",
+  definitive_error_io: "Kesalahan berkas: {{ error }}",
+  definitive_error_other: "Terjadi kesalahan: {{ error }}",
+  samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Pembaruan launcher",
+  launcher_update_progress:
+    "Mengunduh launcher {{version}}. Launcher terpasang dan terbuka lagi dengan sendirinya.",
 };

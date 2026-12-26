@@ -121,4 +121,42 @@ export default {
     "Није могуће пронаћи прилагођену извршну датотеку игре!",
   unable_to_find_custom_game_exe_description:
     "Наведена прилагођена извршна датотека игре није пронађена у директоријуму GTA: San Andreas. Проверите је у Подешавања -> Напредно.",
+  settings_game_label: "Подразумевана игра",
+  settings_game_classic: "GTA: San Andreas (SA-MP)",
+  settings_game_definitive: "GTA: San Andreas - The Definitive Edition",
+  settings_definitive_path_input_label:
+    "Фасцикла игре GTA: San Andreas - The Definitive Edition",
+  settings_definitive_find: "Пронађи аутоматски",
+  settings_definitive_update_client: "Инсталирај / ажурирај клијент samp-de",
+  definitive_status_no_path: "Изабери фасциклу игре.",
+  definitive_status_no_client:
+    "Игра је пронађена. Клијент samp-de још није инсталиран: инсталира се када уђеш на сервер или дугметом испод.",
+  definitive_status_client:
+    "Игра је пронађена. Инсталиран је клијент samp-de {{ version }}.",
+  definitive_status_updating: "Тражи се нови клијент samp-de...",
+  definitive_status_downloading: "Преузимање клијента samp-de: {{ percent }}%",
+  definitive_status_not_found_anywhere:
+    "Игра није пронађена на овом рачунару. Изабери њену фасциклу дугметом „Претражи”.",
+  definitive_error_title: "GTA: San Andreas - The Definitive Edition",
+  definitive_error_not_found:
+    "SanAndreas.exe није у овој фасцикли. Изабери у подешавањима фасциклу игре GTA: San Andreas - The Definitive Edition.",
+  definitive_error_no_client:
+    "Клијент samp-de није инсталиран у фасцикли игре.",
+  definitive_error_no_release:
+    "Клијент samp-de није могао да се преузме: GitHub није доступан.",
+  definitive_error_download_failed:
+    "Клијент samp-de није могао да се преузме. Провери везу.",
+  definitive_error_bad_file:
+    "Преузета датотека није клијент samp-de или је оштећена. Ништа није промењено.",
+  definitive_error_verify_failed:
+    "Клијент samp-de није могао исправно да се упише у фасциклу игре. Ништа није промењено.",
+  definitive_error_game_running: "Игра је већ покренута. Прво је затвори.",
+  definitive_error_need_admin:
+    "Windows не дозвољава упис у фасциклу игре. Покрени launcher као администратор.",
+  definitive_error_io: "Грешка датотеке: {{ error }}",
+  definitive_error_other: "Нешто није успело: {{ error }}",
+  samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Ажурирање launcher-а",
+  launcher_update_progress:
+    "Преузимање launcher-а {{version}}. Сам се инсталира и поново покреће.",
 };

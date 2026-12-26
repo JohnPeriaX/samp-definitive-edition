@@ -102,4 +102,43 @@ export default {
   reconnect: "Połącz ponownie",
   settings_advanced_discord_status_requires_restart:
     "(Wymaga ponownego uruchomienia gry)",
+  settings_game_label: "Domyślna gra",
+  settings_game_classic: "GTA: San Andreas (SA-MP)",
+  settings_game_definitive: "GTA: San Andreas - The Definitive Edition",
+  settings_definitive_path_input_label:
+    "Folder gry GTA: San Andreas - The Definitive Edition",
+  settings_definitive_find: "Znajdź automatycznie",
+  settings_definitive_update_client: "Zainstaluj / zaktualizuj klienta samp-de",
+  definitive_status_no_path: "Wybierz folder gry.",
+  definitive_status_no_client:
+    "Znaleziono grę. Klient samp-de nie jest jeszcze zainstalowany: zainstaluje się, gdy dołączysz do serwera, albo przyciskiem poniżej.",
+  definitive_status_client:
+    "Znaleziono grę. Klient samp-de {{ version }} jest zainstalowany.",
+  definitive_status_updating: "Szukanie nowego klienta samp-de...",
+  definitive_status_downloading: "Pobieranie klienta samp-de: {{ percent }}%",
+  definitive_status_not_found_anywhere:
+    "Nie znaleziono gry na tym komputerze. Wskaż jej folder przyciskiem „Przeglądaj”.",
+  definitive_error_title: "GTA: San Andreas - The Definitive Edition",
+  definitive_error_not_found:
+    "W tym folderze nie ma SanAndreas.exe. Wybierz w ustawieniach folder gry GTA: San Andreas - The Definitive Edition.",
+  definitive_error_no_client:
+    "Klient samp-de nie jest zainstalowany w folderze gry.",
+  definitive_error_no_release:
+    "Nie udało się pobrać klienta samp-de: brak dostępu do GitHuba.",
+  definitive_error_download_failed:
+    "Nie udało się pobrać klienta samp-de. Sprawdź połączenie.",
+  definitive_error_bad_file:
+    "Pobrany plik nie jest klientem samp-de albo jest uszkodzony. Nic nie zostało zmienione.",
+  definitive_error_verify_failed:
+    "Nie udało się poprawnie zapisać klienta samp-de w folderze gry. Nic nie zostało zmienione.",
+  definitive_error_game_running:
+    "Gra jest już uruchomiona. Najpierw ją zamknij.",
+  definitive_error_need_admin:
+    "Windows nie pozwala na zapis w folderze gry. Uruchom launcher jako administrator.",
+  definitive_error_io: "Błąd pliku: {{ error }}",
+  definitive_error_other: "Coś poszło nie tak: {{ error }}",
+  samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Aktualizacja launchera",
+  launcher_update_progress:
+    "Pobieranie launchera {{version}}. Sam się zainstaluje i uruchomi ponownie.",
 };

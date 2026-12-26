@@ -124,4 +124,43 @@ export default {
     "Nepavyko rasti pasirinktinio žaidimo paleidimo failo!",
   unable_to_find_custom_game_exe_description:
     "Nurodytas pasirinktinio žaidimo paleidimo failas nerastas GTA: San Andreas kataloge. Patikrinkite jį Nustatymai -> Išplėstiniai.",
+  settings_game_label: "Numatytasis žaidimas",
+  settings_game_classic: "GTA: San Andreas (SA-MP)",
+  settings_game_definitive: "GTA: San Andreas - The Definitive Edition",
+  settings_definitive_path_input_label:
+    "GTA: San Andreas - The Definitive Edition aplankas",
+  settings_definitive_find: "Rasti automatiškai",
+  settings_definitive_update_client: "Įdiegti / atnaujinti samp-de klientą",
+  definitive_status_no_path: "Pasirinkite žaidimo aplanką.",
+  definitive_status_no_client:
+    "Žaidimas rastas. samp-de klientas dar neįdiegtas: jis įdiegiamas jungiantis prie serverio arba mygtuku žemiau.",
+  definitive_status_client:
+    "Žaidimas rastas. Įdiegtas samp-de klientas {{ version }}.",
+  definitive_status_updating: "Ieškoma naujo samp-de kliento...",
+  definitive_status_downloading:
+    "Atsisiunčiamas samp-de klientas: {{ percent }} %",
+  definitive_status_not_found_anywhere:
+    "Žaidimas šiame kompiuteryje nerastas. Pasirinkite jo aplanką mygtuku „Naršyti“.",
+  definitive_error_title: "GTA: San Andreas - The Definitive Edition",
+  definitive_error_not_found:
+    "Šiame aplanke nėra SanAndreas.exe. Nustatymuose pasirinkite GTA: San Andreas - The Definitive Edition aplanką.",
+  definitive_error_no_client: "Žaidimo aplanke samp-de klientas neįdiegtas.",
+  definitive_error_no_release:
+    "Nepavyko atsisiųsti samp-de kliento: GitHub nepasiekiamas.",
+  definitive_error_download_failed:
+    "Nepavyko atsisiųsti samp-de kliento. Patikrinkite ryšį.",
+  definitive_error_bad_file:
+    "Atsisiųstas failas nėra samp-de klientas arba yra sugadintas. Niekas nepakeista.",
+  definitive_error_verify_failed:
+    "Nepavyko tinkamai įrašyti samp-de kliento į žaidimo aplanką. Niekas nepakeista.",
+  definitive_error_game_running:
+    "Žaidimas jau paleistas. Pirmiausia jį uždarykite.",
+  definitive_error_need_admin:
+    "„Windows“ neleidžia rašyti į žaidimo aplanką. Paleiskite launcherį administratoriaus teisėmis.",
+  definitive_error_io: "Failo klaida: {{ error }}",
+  definitive_error_other: "Kažkas nepavyko: {{ error }}",
+  samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Launcherio atnaujinimas",
+  launcher_update_progress:
+    "Atsisiunčiamas launcheris {{version}}. Jis pats įsidiegs ir vėl pasileis.",
 };

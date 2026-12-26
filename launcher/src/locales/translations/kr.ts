@@ -118,4 +118,40 @@ export default {
     "사용자 정의 실행 파일을 찾을 수 없습니다!",
   unable_to_find_custom_game_exe_description:
     "지정된 사용자 정의 실행 파일이 GTA: San Andreas 디렉토리에 없습니다. 설정 -> 고급 탭에서 확인해 주세요.",
+  settings_game_label: "기본 게임",
+  settings_game_classic: "GTA: San Andreas (SA-MP)",
+  settings_game_definitive: "GTA: San Andreas - The Definitive Edition",
+  settings_definitive_path_input_label:
+    "GTA: San Andreas - The Definitive Edition 폴더",
+  settings_definitive_find: "자동으로 찾기",
+  settings_definitive_update_client: "samp-de 클라이언트 설치 / 업데이트",
+  definitive_status_no_path: "게임 폴더를 선택하세요.",
+  definitive_status_no_client:
+    "게임을 찾았습니다. samp-de 클라이언트가 아직 설치되지 않았습니다. 서버에 접속할 때 설치되며, 아래 버튼으로도 설치할 수 있습니다.",
+  definitive_status_client:
+    "게임을 찾았습니다. samp-de 클라이언트 {{ version }}이(가) 설치되어 있습니다.",
+  definitive_status_updating: "새 samp-de 클라이언트를 찾는 중...",
+  definitive_status_downloading: "samp-de 클라이언트 다운로드 중: {{ percent }}%",
+  definitive_status_not_found_anywhere:
+    '이 PC에서 게임을 찾지 못했습니다. "찾아보기"로 폴더를 선택하세요.',
+  definitive_error_title: "GTA: San Andreas - The Definitive Edition",
+  definitive_error_not_found:
+    "이 폴더에 SanAndreas.exe가 없습니다. 설정에서 GTA: San Andreas - The Definitive Edition 폴더를 선택하세요.",
+  definitive_error_no_client: "게임 폴더에 samp-de 클라이언트가 설치되어 있지 않습니다.",
+  definitive_error_no_release:
+    "samp-de 클라이언트를 다운로드하지 못했습니다. GitHub에 연결할 수 없습니다.",
+  definitive_error_download_failed:
+    "samp-de 클라이언트를 다운로드하지 못했습니다. 인터넷 연결을 확인하세요.",
+  definitive_error_bad_file:
+    "다운로드한 파일이 samp-de 클라이언트가 아니거나 손상되었습니다. 변경된 것은 없습니다.",
+  definitive_error_verify_failed:
+    "samp-de 클라이언트를 게임 폴더에 제대로 쓰지 못했습니다. 변경된 것은 없습니다.",
+  definitive_error_game_running: "게임이 이미 실행 중입니다. 먼저 게임을 종료하세요.",
+  definitive_error_need_admin:
+    "Windows가 게임 폴더에 쓰기를 허용하지 않습니다. 런처를 관리자 권한으로 실행하세요.",
+  definitive_error_io: "파일 오류: {{ error }}",
+  definitive_error_other: "문제가 발생했습니다: {{ error }}",
+  samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "런처 업데이트",
+  launcher_update_progress: "런처 {{version}} 다운로드 중. 자동으로 설치되고 다시 시작됩니다.",
 };
