@@ -301,7 +301,10 @@ Look look_of(const msg::ObjectMaterial& m) {
     look.txd = lower(m.txd);
     look.texture = lower(m.texture);
     if (look.txd == "none" || look.texture == "none") look.txd.clear(), look.texture.clear();  // only its colour
-    look.colour = m.colour;
+    // SA-MP copies the received colour directly into RenderWare RGBA bytes.
+    // Convert its AABBGGRR integer to the ARGB representation used by tint().
+    look.colour = (m.colour & 0xFF00FF00u) | ((m.colour & 0x000000FFu) << 16) |
+                  ((m.colour & 0x00FF0000u) >> 16);
     return look;
 }
 
@@ -460,6 +463,7 @@ struct Job {
     Own* own = nullptr;  // of SA-MP's own objects
     Facing facing;
     Place place = Place::object;
+    int text_sort = -1;
 };
 
 bool has_mesh(uintptr_t component) {
@@ -816,9 +820,19 @@ void apply_own_inner(Job& job) {
         shown |= uint64_t{1} << i;
         if (look_of(it->second).text) texts |= uint64_t{1} << i;
     }
-    // A text where there was none: the mesh is made again, with that side out.
+    bool hide_sign_glass = false;
+    if (job.model == 2714 && texts) {
+        const auto material = job.materials->find(1);
+        if (material == job.materials->end()) {
+            hide_sign_glass = true;
+        } else {
+            const Look wanted = look_of(material->second);
+            hide_sign_glass = !wanted.text && wanted.txd == "samproadsigns" && wanted.texture == "materialtext1";
+        }
+    }
+    // Rebuild when text placement or the visibility of the sign's glass changes.
     const bool fresh = !ue::same(own.actor, job.actor) || !ue::there(own.mesh) || (texts & ~own.pushed) != 0 ||
-                       (shown & ~own.shown) != 0;
+                       (shown & ~own.shown) != 0 || hide_sign_glass != own.sign_glass_hidden;
     std::vector<std::pair<int, Look>> looks;  // by section
     for (size_t i = 0; i < mesh->sections.size(); ++i) {
         const runmesh::Section& s = mesh->sections[i];
@@ -845,12 +859,25 @@ void apply_own_inner(Job& job) {
             auto moved = std::make_shared<runmesh::Mesh>(*mesh);
             if (land) lay_on_ground(*moved, shown, job.facing);
             push_texts(*moved, texts, job.facing);
+            // Hide the open sign's glass only when it has text and no other server texture.
+            if (hide_sign_glass) {
+                for (runmesh::Section& section : moved->sections) {
+                    if (section.material == 1 && !section.vertices.empty())
+                        std::fill(section.vertices.begin(), section.vertices.end(), section.vertices.front());
+                }
+            }
             shape = std::move(moved);
         }
         own.mesh = ue::ref_to(add_mesh(job.actor, *shape));
+        if (own.mesh.object && job.model == 2714 && texts && job.text_sort >= 0) {
+            int32_t priority = job.text_sort;
+            if (!ue::call(own.mesh.object, "SetTranslucentSortPriority", &priority, sizeof(priority)))
+                SLOG("materials: cannot set text sort priority for sign %d", priority);
+        }
         if (own.mesh.object) watch_slides(own.mesh, shape);
         own.pushed = texts;
         own.shown = shown;
+        own.sign_glass_hidden = hide_sign_glass;
         own.actor = ue::ref_to(job.actor);
         if (!own.mesh.object) {
             job.result = Result::failed;
@@ -1074,8 +1101,8 @@ void seen_up_to(uintptr_t actor, float centimetres) {
 }
 
 Result apply_own(uintptr_t actor, int model, const std::map<int, msg::ObjectMaterial>& materials, float distance, Own& own,
-                 Facing facing, Place place) {
-    Job job{actor, model, &materials, Result::not_ready, distance, &own, facing, place};
+                 Facing facing, Place place, int text_sort) {
+    Job job{actor, model, &materials, Result::not_ready, distance, &own, facing, place, text_sort};
     return run(job, &apply_own_inner);
 }
 

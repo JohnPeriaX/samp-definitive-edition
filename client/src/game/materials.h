@@ -44,6 +44,7 @@ struct Own {
     std::vector<ue::Ref> parts;  // of an actor of several: those hidden for it
     uint64_t pushed = 0;  // its sections with a text, moved out a little (see apply_own)
     uint64_t shown = 0;   // its sections that are drawn at all
+    bool sign_glass_hidden = false;
 };
 // How high each of the object's own axes (SA's x, y and z) points in the world, from its matrix: which of its texts lie
 // on a floor.
@@ -56,7 +57,7 @@ struct Facing {
 // and stays. Both in one plane flickered: of a big piece only what the server changed is drawn, a little above.
 enum class Place { object, pickup, land };
 Result apply_own(uintptr_t actor, int model, const std::map<int, net::msg::ObjectMaterial>& materials, float distance, Own& own,
-                 Facing facing = {}, Place place = Place::object);
+                 Facing facing = {}, Place place = Place::object, int text_sort = -1);
 // Takes it off the actor again, if that is still there: the game may have another use for it.
 void take_off(Own& own);
 

@@ -1,4 +1,5 @@
 #include "game/objects.h"
+#include "debuglog.h"
 
 #include <windows.h>
 
@@ -24,6 +25,7 @@
 #include "game/world.h"
 #include "log.h"
 #include "net/messages.h"
+#include "ui/text.h"
 
 namespace sampde::objects {
 namespace {
@@ -167,8 +169,21 @@ void dress(int id, Object& o, uintptr_t object, uintptr_t actor, int& dressed) {
     const materials::Place place = o.own && buildings::removed_in_vain(o.model, {o.pos.x, o.pos.y, o.pos.z})
                                        ? materials::Place::land
                                        : materials::Place::object;
+    int text_sort = id;
+    if (o.model == 2714) {
+        for (const auto& [index, material] : o.materials) {
+            if (material.type != 2) continue;
+            std::string plain = text::strip_codes(material.text);
+            plain.erase(0, plain.find_first_not_of(" \t"));
+            const size_t end = plain.find_last_not_of(" \t");
+            if (end != std::string::npos) plain.erase(end + 1);
+            const bool circle = _stricmp(material.font.c_str(), "Webdings") == 0 && plain == "n";
+            if (!circle) text_sort += 65536;  // text above a separate Webdings circle
+            break;
+        }
+    }
     materials::Result result =
-        original ? materials::apply_own(actor, o.model, o.materials, o.distance, o.mesh, facing_of(object), place)
+        original ? materials::apply_own(actor, o.model, o.materials, o.distance, o.mesh, facing_of(object), place, text_sort)
                  : materials::apply(actor, o.model, o.materials);
     if (!o.own) {
         o.original = original;
@@ -341,6 +356,11 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         if (!m.read(in)) return true;
         auto it = g_objects.find(m.object);
         if (it != g_objects.end()) {
+            if (it->second.model == 2714 && m.material.type == 2) {
+                DLOG("objects: sign %u material %u font '%s' colour %08X back %08X text '%s'",
+                     m.object, m.material.index, m.material.font.c_str(), m.material.font_colour,
+                     m.material.back_colour, m.material.text.substr(0, 160).c_str());
+            }
             it->second.materials[m.material.index] = m.material;
             it->second.redress = true;
         }
