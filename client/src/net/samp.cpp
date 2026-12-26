@@ -33,7 +33,6 @@ using lang::tr;
 constexpr uint8_t kServerTimeRpc = 60;  // open.mp SendGameTimeUpdate: int32 ms
 
 constexpr uint32_t kVersion037 = 4057;  // LegacyClientVersion_037
-constexpr const char* kVersionString = "0.3.7-R2";
 constexpr uint32_t kStatusColour = 0xA9C4E4;  // SA-MP client messages
 constexpr uint32_t kInfoColour = 0x88AA62;    // and its own remarks
 constexpr uint64_t kReconnectMs = 3000;
@@ -1380,7 +1379,10 @@ void Session::run() {
                 bs.write_str8(cfg_.name);
                 bs.write_u32(rak.token() ^ kVersion037);
                 bs.write_str8(key);
-                bs.write_str8(kVersionString);
+                const std::string version = cfg_.client_version == "R3" || cfg_.client_version == "R5"
+                                                ? cfg_.client_version : "R2";
+                bs.write_str8("0.3.7-" + version);
+                NLOG("samp: reporting client version 0.3.7-%s", version.c_str());
                 send_rpc(rpc::kPlayerConnect, bs);
                 break;
             }
