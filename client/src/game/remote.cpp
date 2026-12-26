@@ -1767,6 +1767,7 @@ void set_pose(Player* p, poses::Pose pose) {
 }
 
 bool plays(uintptr_t ped) { return ped && find(ped); }
+bool somebody_acts() { return g_active != nullptr; }
 
 gunvoice::Gun* gun(uintptr_t ped) {
     Player* p = ped ? find(ped) : nullptr;

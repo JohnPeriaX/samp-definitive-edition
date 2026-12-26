@@ -395,6 +395,9 @@ bool render(IDXGISwapChain* chain) {
         g_game_visible = picture_visible(back, desc);
     }
     look_at_card(now);
+    using screenshot::Kind;
+    const int width = static_cast<int>(desc.Width), height = static_cast<int>(desc.Height);
+    if (screenshot::due(Kind::photo, width, height)) screenshot::take(g_device, g_context, back);
     if (g_hud_visible) curtain::keep(g_device, g_context, back, desc, now);
     else curtain::forget();
 
@@ -452,7 +455,7 @@ bool render(IDXGISwapChain* chain) {
     g_context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, old_targets, old_depth);
     for (auto*& t : old_targets) release(t);
     release(old_depth);
-    if (screenshot::due(static_cast<int>(desc.Width), static_cast<int>(desc.Height))) screenshot::take(g_device, g_context, back);
+    if (screenshot::due(Kind::screen, width, height)) screenshot::take(g_device, g_context, back);
     release(target);
     if (g_on_dx12) dx12bridge::give_back(back, g_context);
     release(back);

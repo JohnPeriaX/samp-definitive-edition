@@ -262,6 +262,9 @@ constexpr uintptr_t kFnFireSniper = 0x13f38d0;
 constexpr char kSigFireSniper[] = "40 55 56 41 54 41 56 41 57 48 8D 6C 24 90 48 81 EC 70 01 00 00";
 constexpr uintptr_t kFnTakePhotograph = 0x13f4000;
 constexpr char kSigTakePhotograph[] = "40 55 53 41 54 48 8D AC 24 10 FF FF FF 48 81 EC F0 01 00 00";
+constexpr uintptr_t kPhotoTaken = 0x572c0d8;   // uint8: the display is not drawn for the picture
+constexpr uintptr_t kPhotoOver = 0x572be1c;    // uint8: it is drawn again from the next frame on
+constexpr uintptr_t kPhotoFrames = 0x572c0d4;  // int32: the same after so many turns of a player
 // bool CWeapon::ProcessLineOfSight(CVector& start, CVector& end, CColPoint& hit, CEntity*& what, ...): ten more, of which
 // its callers give only the last. A shot of FireInstantHit begins with one such line, whatever it aims by; what comes
 // after it in the same shot are the lines of what went through.

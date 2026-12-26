@@ -39,6 +39,7 @@
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/online.h"
+#include "game/photos.h"
 #include "game/pillion.h"
 #include "game/acting.h"
 #include "game/remote.h"
@@ -479,6 +480,7 @@ void install(HMODULE exe, HMODULE self) {
     driveby::install();
     acting::install();
     shots::install();
+    photos::install();
     gunwalk::install();
     vehicles::install();
     crowd::install();

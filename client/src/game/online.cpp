@@ -48,6 +48,7 @@
 #include "game/pakindex.h"
 #include "game/orders.h"
 #include "game/ped.h"
+#include "game/photos.h"
 #include "game/pickups.h"
 #include "game/pool.h"
 #include "game/radar.h"
@@ -1363,6 +1364,7 @@ void script_tick() {
         materials::refine();
     }
     { perf::Scope t(Part::Actors); actors::update(in_world); }
+    photos::update();
     { perf::Scope t(Part::Worn); worn::update(g_session ? g_session->my_id() : -1, &handle_of_player); }
     {
         perf::Scope t(Part::Buildings);

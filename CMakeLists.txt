@@ -126,6 +126,7 @@ add_library(samp_client SHARED
   client/src/game/pillion.cpp
   client/src/game/poses.cpp
   client/src/game/shots.cpp
+  client/src/game/photos.cpp
   client/src/game/damage.cpp
   client/src/game/firstsight.cpp
   client/src/game/gunwalk.cpp

@@ -41,6 +41,7 @@ void aim(Player* p, const net::AimSync& a, uint64_t received_us);
 void set_skill(Player* p, int skill, int level);  // WEAPONSKILL_*, 0..999
 void set_pose(Player* p, poses::Pose pose);
 bool plays(uintptr_t ped);  // it is the ped of one of these players
+bool somebody_acts();       // the game runs the turn of one of them, or of its vehicle
 gunvoice::Gun* gun(uintptr_t ped);  // when its shots are heard, null: it is not
 // Its owner has fired (shots.cpp): runs `fire` with its camera and its skills with weapons in place of ours. False:
 // there is no ped to fire with, or the game's code failed on it.
