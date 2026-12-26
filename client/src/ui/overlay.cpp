@@ -414,7 +414,7 @@ bool render(IDXGISwapChain* chain) {
     g_context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, old_targets, old_depth);
     for (auto*& t : old_targets) release(t);
     release(old_depth);
-    if (screenshot::wanted()) screenshot::take(g_device, g_context, back);
+    if (screenshot::due(static_cast<int>(desc.Width), static_cast<int>(desc.Height))) screenshot::take(g_device, g_context, back);
     release(target);
     release(back);
     return true;

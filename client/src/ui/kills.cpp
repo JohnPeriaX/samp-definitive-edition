@@ -83,6 +83,11 @@ float to_light(uint8_t value) {
     return table[value];
 }
 
+struct Rgb {  // as light
+    float r, g, b;
+};
+constexpr Rgb kBlack{0, 0, 0}, kWhite{1, 1, 1};
+
 // A sign in work, white with black edges as the game draws its weapons.
 class Canvas {
 public:
@@ -90,7 +95,7 @@ public:
 
     // One colour over what is there already. outside(x, y): how far a point is from the shape, the sign's side being 1.
     template <typename Outside>
-    void paint(float light, const Outside& outside) {
+    void paint(const Rgb& light, const Outside& outside) {
         const float pixel = 1 / static_cast<float>(side_);
         for (int y = 0; y < side_; ++y)
             for (int x = 0; x < side_; ++x) {
@@ -98,7 +103,9 @@ public:
                 const float part = std::clamp(0.5f - d / pixel, 0.0f, 1.0f);
                 if (part <= 0) continue;
                 const size_t i = at(x, y);
-                light_[i] += (light - light_[i]) * part;
+                light_[i].r += (light.r - light_[i].r) * part;
+                light_[i].g += (light.g - light_[i].g) * part;
+                light_[i].b += (light.b - light_[i].b) * part;
                 seen_[i] += (1 - seen_[i]) * part;
             }
     }
@@ -144,7 +151,8 @@ public:
                         if (w > 0 && h > 0) all += w * h * seen[i], lit += w * h * light[i];
                     }
                 seen_[at(x, y)] = std::min(1.0f, all / (step * step));
-                light_[at(x, y)] = all > 0 ? std::min(1.0f, lit / all / brightest) : 0;
+                const float grey = all > 0 ? std::min(1.0f, lit / all / brightest) : 0;
+                light_[at(x, y)] = {grey, grey, grey};
             }
         return true;
     }
@@ -155,8 +163,8 @@ public:
         out.pitch = static_cast<uint32_t>(side_) * 4;
         out.data.resize(light_.size() * 4);
         for (size_t i = 0; i < light_.size(); ++i) {
-            const uint8_t value = static_cast<uint8_t>(std::lround(255 * std::pow(light_[i], 1 / 2.2f)));
-            std::fill_n(&out.data[i * 4], 3, value);
+            const float light[] = {light_[i].b, light_[i].g, light_[i].r};
+            for (size_t k = 0; k < 3; ++k) out.data[i * 4 + k] = static_cast<uint8_t>(std::lround(255 * std::pow(light[k], 1 / 2.2f)));
             out.data[i * 4 + 3] = static_cast<uint8_t>(std::lround(255 * seen_[i]));
         }
         return out;
@@ -165,7 +173,8 @@ public:
 private:
     size_t at(int x, int y) const { return static_cast<size_t>(y) * static_cast<size_t>(side_) + static_cast<size_t>(x); }
     int side_;
-    std::vector<float> light_, seen_;
+    std::vector<Rgb> light_;
+    std::vector<float> seen_;
 };
 
 // Shapes for the signs this game has no picture of: how far a point is outside of them.
@@ -205,10 +214,10 @@ void paint_blast(Canvas& canvas) {  // the star of an explosion, one within the 
         star[i] = {0.5f + r * std::sin(angle), 0.5f - r * std::cos(angle)};
     }
     const auto scaled = [&](float x, float y, float k) { return polygon({0.5f + (x - 0.5f) / k, 0.5f + (y - 0.5f) / k}, star) * k; };
-    canvas.paint(0, [&](float x, float y) { return scaled(x, y, 1) - kEdge; });
-    canvas.paint(1, [&](float x, float y) { return scaled(x, y, 1); });
-    canvas.paint(0, [&](float x, float y) { return scaled(x, y, 0.62f); });
-    canvas.paint(1, [&](float x, float y) { return scaled(x, y, 0.36f); });
+    canvas.paint(kBlack, [&](float x, float y) { return scaled(x, y, 1) - kEdge; });
+    canvas.paint(kWhite, [&](float x, float y) { return scaled(x, y, 1); });
+    canvas.paint(kBlack, [&](float x, float y) { return scaled(x, y, 0.62f); });
+    canvas.paint(kWhite, [&](float x, float y) { return scaled(x, y, 0.36f); });
 }
 
 void paint_fall(Canvas& canvas) {  // somebody falls backwards, one arm up, the feet off the ground
@@ -221,19 +230,55 @@ void paint_fall(Canvas& canvas) {  // somebody falls backwards, one arm up, the 
                          stroke(p, {0.81f, 0.62f}, {0.91f, 0.57f}, 0.08f), stroke(p, {0.51f, 0.63f}, {0.65f, 0.78f}, 0.115f),
                          stroke(p, {0.65f, 0.78f}, {0.79f, 0.9f}, 0.1f), stroke(p, {0.79f, 0.91f}, {0.9f, 0.87f}, 0.08f)});
     };
-    canvas.paint(0, [&](float x, float y) { return body(x, y) - kEdge; });
-    canvas.paint(1, body);
+    canvas.paint(kBlack, [&](float x, float y) { return body(x, y) - kEdge; });
+    canvas.paint(kWhite, body);
 }
 
-void paint_computers(Canvas& canvas) {  // two of them with a line between: who comes and who goes, as SA-MP has it
-    const auto both = [](float x, float y) {
+// A computer with its front a little from the left, the side of its case at the right.
+void paint_computer(Canvas& canvas, float x0, float y0, const Rgb& screen) {
+    constexpr float kWide = 0.41f, kHigh = 0.36f, kDeep = 0.09f, kSkew = 0.035f, kFrame = 0.055f;
+    const auto at = [&](float x, float y) { return P{x0 + x, y0 + y}; };
+    const auto body = [&](float x, float y) {
         const P p{x, y};
-        return std::min({box(p, {0.085f, 0.35f}, {0.427f, 0.66f}, 0.03f), box(p, {0.018f, 0.7f}, {0.494f, 0.8f}, 0.045f),
-                         box(p, {0.573f, 0.2f}, {0.915f, 0.51f}, 0.03f), box(p, {0.506f, 0.55f}, {0.982f, 0.65f}, 0.045f),
-                         stroke(p, {0.44f, 0.74f}, {0.56f, 0.61f}, 0.045f)});
+        const std::array<P, 4> front = {{at(0, kSkew), at(kWide, 0), at(kWide, kHigh), at(0, kHigh + kSkew)}};
+        const std::array<P, 4> side = {{at(kWide, 0), at(kWide + kDeep, kDeep * 0.9f), at(kWide + kDeep, kHigh - kDeep * 0.7f), at(kWide, kHigh)}};
+        const std::array<P, 4> foot = {{at(kWide * 0.34f, kHigh), at(kWide * 0.7f, kHigh - kSkew * 0.3f), at(kWide * 0.74f, kHigh + 0.075f), at(kWide * 0.3f, kHigh + 0.085f)}};
+        return std::min({polygon(p, front) - 0.022f, polygon(p, side) - 0.012f, polygon(p, foot),
+                         stroke(p, at(kWide * 0.16f, kHigh + 0.115f), at(kWide * 0.92f, kHigh + 0.095f), 0.062f)});
     };
-    canvas.paint(0, [&](float x, float y) { return both(x, y) - kEdge; });
-    canvas.paint(1, both);
+    canvas.paint(kBlack, [&](float x, float y) { return body(x, y) - kEdge; });
+    canvas.paint(kWhite, body);
+    canvas.paint(kBlack, [&](float x, float y) {
+        return std::min(stroke({x, y}, at(kWide + 0.012f, 0.01f), at(kWide + 0.012f, kHigh), 0.022f),
+                        stroke({x, y}, at(kWide * 0.3f, kHigh + 0.05f), at(kWide * 0.75f, kHigh + 0.04f), 0.02f));
+    });
+    const std::array<P, 4> glass = {{at(kFrame, kSkew * 0.9f + kFrame), at(kWide - kFrame, kFrame), at(kWide - kFrame, kHigh - kFrame * 1.1f),
+                                     at(kFrame, kHigh + kSkew * 0.85f - kFrame * 1.1f)}};
+    canvas.paint(kBlack, [&](float x, float y) { return polygon({x, y}, glass) - 0.012f; });
+    canvas.paint(screen, [&](float x, float y) { return polygon({x, y}, glass) + 0.012f; });
+    const std::array<P, 4> shine = {{at(0.075f, 0.11f), at(0.215f, 0.093f), at(0.105f, 0.26f), at(0.075f, 0.26f)}};
+    canvas.paint(kWhite, [&](float x, float y) { return polygon({x, y}, shine); });
+}
+
+// Two of them on one line: who comes and who goes, as SA-MP has it, blue and red. The line of those who go is cut.
+void paint_computers(Canvas& canvas, bool comes) {
+    const Rgb colour = comes ? Rgb{to_light(120), to_light(160), 1} : Rgb{1, to_light(90), to_light(90)};
+    const auto cable = [](float x, float y) {
+        const P p{x, y};
+        return std::min({stroke(p, {0.8f, 0.6f}, {0.9f, 0.72f}, 0.05f), stroke(p, {0.9f, 0.72f}, {0.84f, 0.88f}, 0.05f),
+                         stroke(p, {0.84f, 0.88f}, {0.5f, 0.92f}, 0.05f)});
+    };
+    canvas.paint(kBlack, [&](float x, float y) { return cable(x, y) - kEdge; });
+    canvas.paint(kWhite, cable);
+    paint_computer(canvas, 0.435f, 0.07f, colour);
+    paint_computer(canvas, 0.068f, 0.4f, colour);
+    if (comes) return;
+    const auto cross = [](float x, float y) {
+        const P p{x, y};
+        return std::min(stroke(p, {0.705f, 0.725f}, {0.895f, 0.915f}, 0.075f), stroke(p, {0.895f, 0.725f}, {0.705f, 0.915f}, 0.075f));
+    };
+    canvas.paint(kBlack, [&](float x, float y) { return cross(x, y) - kEdge; });
+    canvas.paint(colour, cross);
 }
 
 void paint_skull(Canvas& canvas) {
@@ -248,11 +293,11 @@ void paint_skull(Canvas& canvas) {
         const P p{x, y};
         return std::min(disc(p, {0.5f, 0.35f}, 0.29f), box(p, {0.35f, 0.45f}, {0.65f, 0.76f}, 0.07f));
     };
-    canvas.paint(0, [&](float x, float y) { return bones(x, y) - kEdge; });
-    canvas.paint(1, bones);
-    canvas.paint(0, [&](float x, float y) { return skull(x, y) - kEdge; });
-    canvas.paint(1, skull);
-    canvas.paint(0, [](float x, float y) {
+    canvas.paint(kBlack, [&](float x, float y) { return bones(x, y) - kEdge; });
+    canvas.paint(kWhite, bones);
+    canvas.paint(kBlack, [&](float x, float y) { return skull(x, y) - kEdge; });
+    canvas.paint(kWhite, skull);
+    canvas.paint(kBlack, [](float x, float y) {
         const P p{x, y};
         const std::array<P, 3> nose = {{{0.5f, 0.48f}, {0.555f, 0.58f}, {0.445f, 0.58f}}};
         float d = std::min({disc(p, {0.38f, 0.39f}, 0.088f), disc(p, {0.62f, 0.39f}, 0.088f), polygon(p, nose)});
@@ -296,7 +341,7 @@ void make_signs() {
             if (!path.empty()) SLOG("kills: no picture %s", path.c_str());
             if (order.reason == kExplosion) paint_blast(canvas);
             else if (order.reason == kFall) paint_fall(canvas);
-            else if (order.reason == kConnect || order.reason == kDisconnect) paint_computers(canvas);
+            else if (order.reason == kConnect || order.reason == kDisconnect) paint_computers(canvas, order.reason == kConnect);
             else paint_skull(canvas);
         }
         Made made{std::move(order.name), order.side, canvas.image()};
@@ -330,7 +375,7 @@ void take_signs() {
 ID3D11ShaderResourceView* sign_of(int reason, int side) {
     std::string name = picture_of(reason);
     if (name.empty())
-        name = reason == kExplosion ? "blast" : reason == kFall ? "fall" : reason == kConnect || reason == kDisconnect ? "computers" : "skull";
+        name = reason == kExplosion ? "blast" : reason == kFall ? "fall" : reason == kConnect ? "comes" : reason == kDisconnect ? "goes" : "skull";
     Sign& sign = g_signs[name];
     if (sign.side != side) {
         sign.side = side;
@@ -436,17 +481,14 @@ void draw_row(const Look& look, const Kill& k, float sign_x, float y, float age,
     if (!k.killer.empty()) text::draw(look.list, look.font, look.size, ImVec2(std::round(sign_x + look.sign + look.gap), top), victim, paint);
     look.list->PopClipRect();
 
-    // SA-MP's blue and red of those who come and go, lighter: they have to be seen on the dark.
-    const ImU32 colour = k.reason == kConnect ? IM_COL32(120, 160, 255, 255) : k.reason == kDisconnect ? IM_COL32(255, 100, 100, 255) : theme::kWhite;
     // The long and flat ones would look small beside the weapons.
-    const bool comes_or_goes = k.reason == kConnect || k.reason == kDisconnect;
-    const bool flat = k.reason == kRunOver || k.reason == kRotor || k.reason == kDrowned || comes_or_goes;
+    const bool flat = k.reason == kRunOver || k.reason == kRotor || k.reason == kDrowned;
     const float side = std::round(look.sign * (flat ? kFlat : 1));
     if (ID3D11ShaderResourceView* view = sign_of(k.reason, static_cast<int>(side))) {
         const float half = side / 2 * (1 + 0.45f * (1 - open));  // whole pixels once it stands
         const float x = std::round(middle - side / 2) + side / 2, sign_y = std::round(y - side / 2) + side / 2;
         look.list->AddImage(reinterpret_cast<ImTextureID>(view), ImVec2(x - half, sign_y - half), ImVec2(x + half, sign_y + half),
-                            ImVec2(0, 0), ImVec2(1, 1), theme::fade(colour, alpha));
+                            ImVec2(0, 0), ImVec2(1, 1), theme::fade(theme::kWhite, alpha));
     }
 }
 

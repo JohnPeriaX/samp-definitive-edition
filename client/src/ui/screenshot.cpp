@@ -26,6 +26,14 @@ using lang::tr;
 std::atomic<bool> g_wanted{false};
 std::atomic<bool> g_saving{false};
 
+// A finer scene is three frames behind in the engine's threads, and its edges come together from eight of them.
+constexpr int kFrames = 11;
+constexpr ULONGLONG kLongestMs = 700;
+std::atomic<Finer> g_finer{nullptr};
+bool g_is_finer = false;  // render thread, with the next two
+int g_frames = 0;
+ULONGLONG g_since = 0;
+
 struct Picture {
     UINT width = 0, height = 0;
     std::vector<uint8_t> bgr;
@@ -96,7 +104,22 @@ void request() {
     if (!g_saving) g_wanted = true;
 }
 
-bool wanted() { return g_wanted; }
+void set_finer(Finer finer) { g_finer = finer; }
+
+bool due(int width, int height) {
+    if (!g_wanted) return false;
+    if (!g_is_finer) {
+        const Finer finer = g_finer;
+        g_is_finer = finer && finer(true, width, height);
+        g_frames = 0;
+        g_since = GetTickCount64();
+        return !g_is_finer;
+    }
+    if (++g_frames < kFrames && GetTickCount64() - g_since < kLongestMs) return false;
+    g_is_finer = false;
+    g_finer.load()(false, width, height);  // this picture is finished already
+    return true;
+}
 
 void take(ID3D11Device* device, ID3D11DeviceContext* context, ID3D11Texture2D* picture) {
     g_wanted = false;

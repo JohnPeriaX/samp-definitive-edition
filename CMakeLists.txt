@@ -119,6 +119,7 @@ add_library(samp_client SHARED
   client/src/game/crowd.cpp
   client/src/game/driveby.cpp
   client/src/game/arrival.cpp
+  client/src/game/finescene.cpp
   client/src/game/streamer.cpp
   client/src/game/footing.cpp
   client/src/game/acting.cpp

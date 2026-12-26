@@ -21,6 +21,7 @@
 #include "game/driveby.h"
 #include "game/damage.h"
 #include "game/films.h"
+#include "game/finescene.h"
 #include "game/farsounds.h"
 #include "game/outdoors.h"
 #include "game/firstsight.h"
@@ -62,6 +63,7 @@
 #include "ui/chat.h"
 #include "ui/loading.h"
 #include "ui/overlay.h"
+#include "ui/screenshot.h"
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;  // the client's own module
 
@@ -494,6 +496,7 @@ void install(HMODULE exe, HMODULE self) {
     mapactors::install();
     grass::install();
     sacamera::install();
+    screenshot::set_finer(&finescene::set);
 }
 
 void tick() {
