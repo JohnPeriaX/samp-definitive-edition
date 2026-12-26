@@ -213,6 +213,7 @@ say_memory = Game memory: {all} MB, in use {now} MB
 say_rcon_usage = Usage: /rcon command, for example /rcon login password
 say_nothing_yet = /{command} does nothing here yet
 say_screenshot = Screenshot saved: {file}
+say_camera_screenshot = Camera photo saved: {file}
 say_screenshot_failed = The screenshot could not be saved
 say_crash_report = The client saved a crash report: {file}
 say_class_after_death = Returning to class selection after next death

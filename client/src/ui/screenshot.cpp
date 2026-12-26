@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "debuglog.h"
 #include "lang.h"
 #include "log.h"
 #include "ui/chat.h"
@@ -25,6 +26,7 @@ using lang::tr;
 
 std::atomic<bool> g_wanted{false};
 std::atomic<bool> g_saving{false};
+std::atomic<bool> g_camera{false};
 
 struct Picture {
     UINT width = 0, height = 0;
@@ -32,10 +34,10 @@ struct Picture {
 };
 
 // The first free name. The file is made here, so that a second picture does not take the same one.
-std::wstring free_name(const std::wstring& dir) {
+std::wstring free_name(const std::wstring& dir, const wchar_t* prefix) {
     for (int n = 0; n < 10000; ++n) {
-        wchar_t name[32];
-        swprintf_s(name, L"\\sa-mp-%03d.png", n);
+        wchar_t name[48];
+        swprintf_s(name, L"\\%s%03d.png", prefix, n);
         const HANDLE f = CreateFileW((dir + name).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (f == INVALID_HANDLE_VALUE) {
             if (GetLastError() == ERROR_FILE_EXISTS) continue;
@@ -80,20 +82,31 @@ bool encode(const std::wstring& path, Picture& picture) {
 
 void save(Picture picture) {
     const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
-    const std::wstring dir = user_dir(L"screens"), path = dir.empty() ? dir : free_name(dir);
+    const bool camera = g_camera.exchange(false);
+    const wchar_t* prefix = camera ? L"camera-" : L"sa-mp-";
+    const std::wstring dir = user_dir(L"screens"), path = dir.empty() ? dir : free_name(dir, prefix);
     const bool ok = !path.empty() && encode(path, picture);
     if (!ok && !path.empty()) DeleteFileW(path.c_str());
     if (com) CoUninitialize();
     SLOG("screenshot: %s", ok ? log::utf8(path.c_str()).c_str() : "not saved");
-    if (ok) chat::say(tr(Id::say_screenshot, {{"file", log::utf8(path.substr(path.find_last_of(L'\\') + 1).c_str())}}));
-    else chat::say(tr(Id::say_screenshot_failed));
+    if (ok)
+        chat::say(tr(camera ? Id::say_camera_screenshot : Id::say_screenshot,
+                     {{"file", log::utf8(path.substr(path.find_last_of(L'\\') + 1).c_str())}}));
+    else
+        chat::say(tr(Id::say_screenshot_failed));
     g_saving = false;
 }
 
 }  // namespace
 
-void request() {
-    if (!g_saving) g_wanted = true;
+void request(bool camera) {
+    if (g_saving) {
+        DLOG("screenshot: requested while the last one is still being saved: skipped");
+        return;
+    }
+    g_camera = camera;
+    g_wanted = true;
+    DLOG("screenshot: requested (%s)", camera ? "camera" : "F8");
 }
 
 bool wanted() { return g_wanted; }
