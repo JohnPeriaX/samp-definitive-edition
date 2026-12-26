@@ -204,7 +204,7 @@ struct GameEvent {
     Kind kind = Kind::Chat;
     uint32_t colour = 0;
     std::string text;
-    bool own = false;  // Chat: not of the server, a text of the client itself, UTF-8
+    bool own = false;  // Chat: not of the server, a text of the client itself, UTF-8. Kill: we are one of the two
     float f[3] = {};
     int32_t i[2] = {};
     std::string strings[3];

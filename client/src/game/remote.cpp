@@ -17,11 +17,13 @@
 #include "game/aboard.h"
 #include "game/airborne.h"
 #include "game/car.h"
+#include "game/crouch.h"
 #include "game/crowd.h"
 #include "game/enginesound.h"
 #include "game/fists.h"
 #include "game/follow.h"
 #include "game/footing.h"
+#include "game/frozen.h"
 #include "game/heads.h"
 #include "game/legs.h"
 #include "game/rotor.h"
@@ -89,6 +91,7 @@ struct Player {
     follow::Track track;      // its way on foot
     bool stops = false;       // it has let go of the keys that move it
     airborne::Flight flight;  // its jumps and falls
+    Frozen frozen;            // by its server: its keys are no steps
     aboard::Stand stand;      // on something that moves,
     bool says = false;        // its packets tell when it does,
     int carried = 0;          // and with that it goes in this frame, see carried()
@@ -136,6 +139,7 @@ std::vector<Player*> g_carried;  // of them
 Player* g_active = nullptr;  // whose ProcessControl runs right now, or the one of their vehicle
 bool g_installed = false;
 LocalInput g_local;
+crouch::Key g_crouch_key;  // ours
 uint64_t g_local_at = 0;     // when it was read
 uint16_t g_held_back = 0;    // see hold_back
 bool g_blow_held = false;    // the local player's key for a blow, at the end of the last frame
@@ -364,6 +368,23 @@ bool aloft(const net::FootSync& s) {
     return s.anim_id && std::find(std::begin(kSuch), std::end(kSuch), s.anim_id) != std::end(kSuch);
 }
 
+// It stands, by the animation it plays.
+bool stands(const net::FootSync& s) {
+    static const std::set<int> kSuch = [] {
+        std::set<int> such;
+        for (const char* name : {"IDLE_STANCE", "WOMAN_IDLESTANCE", "IDLESTANCE_FAT", "IDLESTANCE_OLD", "IDLE_ARMED",
+                                 "IDLE_CHAT", "IDLE_CSAW", "IDLE_GANG1", "IDLE_HBHB", "IDLE_ROCKET", "IDLE_TIRED"})
+            such.insert(net::animations::find("PED", name));
+        for (const char* name : {"FATIDLE", "FATIDLE_ARMED", "FATIDLE_CSAW", "FATIDLE_ROCKET"})
+            such.insert(net::animations::find("FAT", name));
+        for (const char* name : {"MUSCLEIDLE", "MUSCLEIDLE_ARMED", "MUSCLEIDLE_CSAW", "MUSCLEIDLE_ROCKET"})
+            such.insert(net::animations::find("MUSCULAR", name));
+        such.erase(0);
+        return such;
+    }();
+    return kSuch.count(s.anim_id) != 0;
+}
+
 float aimed_heading(const Player& p, uint64_t now) {
     return follow::face(ped::heading(p.ped), p.track, static_cast<double>(now) / kTickUs, at<float>(off::kTimeStep), true);
 }
@@ -380,7 +401,8 @@ void before_control(Player& p, uint64_t now) {
     p.on_foot = !p.riding && !p.busy && !ped::in_vehicle(p.ped);
     const bool input = p.on_foot && !stale;
     const uint16_t fires = p.riding && p.out && !stale ? static_cast<uint16_t>(p.out_keys & kKeyFire) : uint16_t{0};
-    p.walk.set(input ? p.last.keys : fires, p.prev_keys, input ? p.last.left_right : 0, input ? p.last.up_down : 0);
+    const bool steps = input && !p.frozen.now();
+    p.walk.set(input ? p.last.keys : fires, p.prev_keys, steps ? p.last.left_right : 0, steps ? p.last.up_down : 0);
     if (input && p.flight.jumps(static_cast<double>(now) / kTickUs)) p.walk.pressed |= kKeyJump;
 
     if (p.on_foot) p.drive = p.walk;  // a jetpack flies by these
@@ -491,7 +513,13 @@ bool run_control(Player& p, ControlFn original, uintptr_t object, float heading)
 // --- our own controls ---------------------------------------------------------------------------
 
 bool action_held(int32_t action) {
-    return mem::fn<uint8_t(__fastcall*)(int32_t, float*)>(off::kFnActionHeld)(action, nullptr) != 0;
+    static const bool ok = hooks::check("a key is held", &at<uint8_t>(off::kFnActionHeld), off::kSigActionHeld);
+    return ok && mem::fn<uint8_t(__fastcall*)(int32_t, float*)>(off::kFnActionHeld)(action, nullptr) != 0;
+}
+
+bool action_let_go(int32_t action) {
+    static const bool ok = hooks::check("a key is let go", &at<uint8_t>(off::kFnActionLetGo), off::kSigActionLetGo);
+    return ok && mem::fn<uint8_t(__fastcall*)(int32_t)>(off::kFnActionLetGo)(action) != 0;
 }
 
 template <typename T>
@@ -546,6 +574,7 @@ void read_local_input(uintptr_t ped) {
     g_local = LocalInput();
     g_local_at = net::now_us();
     g_local.ducking = ped::ducking(ped);
+    g_crouch_key.frame(action_held(kActionCrouch));
     const ControlsOn on;
     g_local.off = on.were_off();
     if (action_held(kActionEnterExit) &&
@@ -990,8 +1019,33 @@ uint8_t __fastcall hk_jump_down(uintptr_t pad) {
     return (g_active->walk.pressed & kKeyJump) && !(g_active->walk.keys & kKeyAim) ? 1 : 0;
 }
 
+// GetSprint of this game says no to one who crouches and stands still. San Andreas' asks the key alone.
+bool sprint_held(uintptr_t pad, uintptr_t ped) {
+    if (g_held_back & kKeySprint) return false;
+    uint32_t& flags = field<uint32_t>(ped, off::kPedFlags);
+    const uint32_t before = flags;
+    flags &= ~off::kPedDucking;
+    const bool held = (o_sprint(pad, 0, 0) & 1) != 0;
+    flags = before;
+    return held;
+}
+
+uint8_t own_crouch(uintptr_t pad, uintptr_t ped) {
+    if (g_held_back & kKeyCrouch) return 0;
+    // The game's own conditions.
+    if (field<uint16_t>(pad, off::kPadDisabled) || field<uint8_t>(pad, off::kPadNoCrouch) || at<int32_t>(off::kPadsWait) ||
+        field<uintptr_t>(ped, off::kPedAttachedTo))
+        return 0;
+    crouch::Now now{ped::ducking(ped)};
+    now.key = g_crouch_key.goes_down(action_held(kActionCrouch), action_let_go(kActionCrouch));
+    now.sprint = now.ducking && sprint_held(pad, ped);
+    now.enter = action_held(kActionEnterExit) && !(g_local.keys & kKeyEnterExit);
+    now.move_state = field<int32_t>(ped, off::kPedMoveState);
+    return crouch::turns(now) ? 1 : 0;
+}
+
 uint8_t __fastcall hk_duck_down(uintptr_t pad, uintptr_t ped) {
-    if (!g_active) return g_held_back & kKeyCrouch ? 0 : o_duck_down(pad, ped);
+    if (!g_active) return ped && ped == ped::local() ? own_crouch(pad, ped) : o_duck_down(pad, ped);
     if (!g_active->on_foot) return 0;
     const bool wanted = g_active->last.special_action == kActionDuck;
     return wanted != ped::ducking(g_active->ped) ? 1 : 0;
@@ -1508,6 +1562,7 @@ void sync(Player* p, const net::FootSync& s, uint64_t received_us) {
     p->stops = !moves && p->track.any && (moved || (p->stops && std::hypot(s.vx, s.vy) < kSlower * std::hypot(p->last.vx, p->last.vy)));
     p->flight.packet({s.anim_id, s.vz, (s.keys & ~p->last.keys & kKeyJump) != 0, s.special_action == kActionJetpack,
                       static_cast<double>(received_us) / kTickUs});
+    p->frozen.packet(moves, std::hypot(s.vx, s.vy, s.vz), stands(s), static_cast<double>(received_us) / 1e6);
     p->last = s;
     const float half = sync_heading(*p) / 2;
     follow::add(p->track, {{s.x, s.y, s.z}, {std::cos(half), 0, 0, std::sin(half)}, {s.vx, s.vy, s.vz}},
@@ -1526,6 +1581,7 @@ void sync_inside(Player* p, const Sync& s, uint64_t received_us) {
     p->last = net::FootSync();
     p->track = {};
     p->flight = {};
+    p->frozen = {};
     p->stops = false;
     p->stand = {};
     p->last.x = s.x;

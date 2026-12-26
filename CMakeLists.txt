@@ -176,6 +176,7 @@ add_library(samp_client SHARED
   client/src/game/radarmap.cpp
   client/src/game/gangzones.cpp
   client/src/game/gaps.cpp
+  client/src/game/goggles.cpp
   client/src/game/gravity.cpp
   client/src/game/aboard.cpp
   client/src/game/edit.cpp

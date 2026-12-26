@@ -86,6 +86,8 @@ void paint_square(int32_t blip, uint32_t colour) {
 }
 
 void make_icon(Icon& i) {
+    constexpr int kLastPicture = 63;
+    if (i.type > kLastPicture) return;  // the game would look its name up behind the end of the list
     // As samp.dll's CreateRadarMarkerIcon (0x1009c350): MAPICON_LOCAL 0 (and any other) 04CE, GLOBAL 1 02A8,
     // LOCAL_CHECKPOINT 2 0570, GLOBAL_CHECKPOINT 3 02A7. 0570 and 02A7 are SA's contact points, with the red sphere in
     // the world: a local icon made with 0570 put a glowing red cylinder at every house. Type 0 is a plain square.

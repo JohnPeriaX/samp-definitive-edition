@@ -1,5 +1,6 @@
 #include "net/messages.h"
 
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -9,7 +10,20 @@
 namespace sampde::net::msg {
 namespace {
 
-bool read(BitStream& in, Vec& v) { return in.read_float(v.x) && in.read_float(v.y) && in.read_float(v.z); }
+// A script that divides by zero sends numbers that are none, and SA-MP's game hung or crashed on them. A place like that
+// is no place: the message is not taken. Any other number becomes one.
+bool read(BitStream& in, Vec& v) {
+    return in.read_float(v.x) && in.read_float(v.y) && in.read_float(v.z) && std::isfinite(v.x) && std::isfinite(v.y) &&
+           std::isfinite(v.z);
+}
+
+bool number(BitStream& in, float& v) {
+    constexpr float kEndless = 1e6f;
+    if (!in.read_float(v)) return false;
+    if (std::isnan(v)) v = 0;
+    else if (std::isinf(v)) v = v > 0 ? kEndless : -kEndless;
+    return true;
+}
 
 std::string format(const char* fmt, ...) {
     char buf[1024];
@@ -38,12 +52,12 @@ bool PlayerName::read(BitStream& in) {
 bool ShowNameTag::read(BitStream& in) { return in.read_u16(player) && in.read_u8(show); }
 
 bool ChatBubble::read(BitStream& in) {
-    return in.read_u16(player) && in.read_u32(colour) && in.read_float(distance) && in.read_u32(time_ms) &&
+    return in.read_u16(player) && in.read_u32(colour) && number(in, distance) && in.read_u32(time_ms) &&
            in.read_str8(text);
 }
 
 bool LabelShow::read(BitStream& in) {
-    return in.read_u16(id) && in.read_u32(colour) && msg::read(in, pos) && in.read_float(distance) &&
+    return in.read_u16(id) && in.read_u32(colour) && msg::read(in, pos) && number(in, distance) &&
            in.read_u8(test_los) && in.read_u16(player) && in.read_u16(vehicle) && read_compressed_string(in, text);
 }
 
@@ -52,12 +66,12 @@ bool LabelHide::read(BitStream& in) { return in.read_u16(id); }
 bool TextDrawShow::read(BitStream& in) {
     uint8_t flags = 0;
     uint16_t c1 = 0, c2 = 0;
-    const bool ok = in.read_u16(id) && in.read_u8(flags) && in.read_float(letter_w) && in.read_float(letter_h) &&
-                    in.read_u32(letter_colour) && in.read_float(size_x) && in.read_float(size_y) &&
+    const bool ok = in.read_u16(id) && in.read_u8(flags) && number(in, letter_w) && number(in, letter_h) &&
+                    in.read_u32(letter_colour) && number(in, size_x) && number(in, size_y) &&
                     in.read_u32(box_colour) && in.read_u8(shadow) && in.read_u8(outline) && in.read_u32(back_colour) &&
-                    in.read_u8(font) && in.read_u8(selectable) && in.read_float(x) && in.read_float(y) &&
-                    in.read_u16(model) && msg::read(in, rotation) && in.read_float(zoom) && in.read_u16(c1) &&
-                    in.read_u16(c2) && in.read_str16(text);
+                    in.read_u8(font) && in.read_u8(selectable) && number(in, x) && number(in, y) &&
+                    in.read_u16(model) && number(in, rotation.x) && number(in, rotation.y) && number(in, rotation.z) &&
+                    number(in, zoom) && in.read_u16(c1) && in.read_u16(c2) && in.read_str16(text);
     box = (flags & 1) != 0;
     align = (flags & 0x2) ? 1 : (flags & 0x8) ? 2 : (flags & 0x4) ? 3 : 1;
     proportional = (flags & 0x10) != 0;
@@ -71,8 +85,8 @@ bool TextDrawHide::read(BitStream& in) { return in.read_u16(id); }
 bool TextDrawText::read(BitStream& in) { return in.read_u16(id) && in.read_str16(text); }
 
 bool VehicleAdd::read(BitStream& in) {
-    return in.read_u16(id) && in.read_u32(model) && msg::read(in, pos) && in.read_float(angle) && in.read_u8(colour1) &&
-           in.read_u8(colour2) && in.read_float(health) && in.read_u8(interior) && in.read_u32(doors) &&
+    return in.read_u16(id) && in.read_u32(model) && msg::read(in, pos) && number(in, angle) && in.read_u8(colour1) &&
+           in.read_u8(colour2) && number(in, health) && in.read_u8(interior) && in.read_u32(doors) &&
            in.read_u32(panels) && in.read_u8(lights) && in.read_u8(tyres) && in.read_u8(siren) &&
            in.read_bytes(mods, sizeof(mods)) && in.read_u8(paintjob) && in.read_u32(body_colour1) &&
            in.read_u32(body_colour2);
@@ -90,9 +104,9 @@ bool PlayerLeavesVehicle::read(BitStream& in) { return in.read_u16(player) && in
 
 bool VehiclePos::read(BitStream& in) { return in.read_u16(id) && msg::read(in, pos); }
 
-bool VehicleAngle::read(BitStream& in) { return in.read_u16(id) && in.read_float(angle); }
+bool VehicleAngle::read(BitStream& in) { return in.read_u16(id) && number(in, angle); }
 
-bool VehicleHealth::read(BitStream& in) { return in.read_u16(id) && in.read_float(health); }
+bool VehicleHealth::read(BitStream& in) { return in.read_u16(id) && number(in, health); }
 
 bool VehicleParams::read(BitStream& in) {
     return in.read_u16(id) && in.read_u8(engine) && in.read_u8(lights) && in.read_u8(alarm) && in.read_u8(doors) &&
@@ -132,11 +146,11 @@ bool read_fixed(BitStream& in, std::string& text) {
 
 bool MenuCreate::read(BitStream& in) {
     uint32_t two = 0, on = 0;
-    if (!(in.read_u8(id) && in.read_u32(two) && read_fixed(in, title) && in.read_float(x) && in.read_float(y) &&
-          in.read_float(width[0])))
+    if (!(in.read_u8(id) && in.read_u32(two) && read_fixed(in, title) && number(in, x) && number(in, y) &&
+          number(in, width[0])))
         return false;
     columns = two ? 2 : 1;
-    if (two && !in.read_float(width[1])) return false;
+    if (two && !number(in, width[1])) return false;
     if (!in.read_u32(on)) return false;
     enabled = on != 0;
     for (bool& row : row_enabled) {
@@ -154,7 +168,7 @@ bool MenuCreate::read(BitStream& in) {
 }
 
 bool AudioStream::read(BitStream& in) {
-    return in.read_str8(url) && msg::read(in, pos) && in.read_float(distance) && in.read_u8(around);
+    return in.read_str8(url) && msg::read(in, pos) && number(in, distance) && in.read_u8(around);
 }
 
 bool MenuShow::read(BitStream& in) { return in.read_u8(id); }
@@ -173,7 +187,7 @@ bool TrailerDetach::read(BitStream& in) { return in.read_u16(vehicle); }
 
 bool ObjectCreate::read(BitStream& in) {
     uint32_t m = 0;
-    if (!(in.read_u16(id) && in.read_u32(m) && msg::read(in, pos) && msg::read(in, rot) && in.read_float(distance) &&
+    if (!(in.read_u16(id) && in.read_u32(m) && msg::read(in, pos) && msg::read(in, rot) && number(in, distance) &&
           in.read_u8(no_camera_collision) && in.read_u16(vehicle) && in.read_u16(object)))
         return false;
     model = static_cast<int32_t>(m);
@@ -208,7 +222,7 @@ bool ObjectPos::read(BitStream& in) { return in.read_u16(id) && msg::read(in, po
 bool ObjectRot::read(BitStream& in) { return in.read_u16(id) && msg::read(in, rot); }
 
 bool ObjectMove::read(BitStream& in) {
-    return in.read_u16(id) && msg::read(in, from) && msg::read(in, to) && in.read_float(speed) && msg::read(in, rot);
+    return in.read_u16(id) && msg::read(in, from) && msg::read(in, to) && number(in, speed) && msg::read(in, rot);
 }
 
 bool ObjectStop::read(BitStream& in) { return in.read_u16(id); }
@@ -225,27 +239,27 @@ bool MapIconSet::read(BitStream& in) {
 
 bool MapIconRemove::read(BitStream& in) { return in.read_u8(id); }
 
-bool CheckpointSet::read(BitStream& in) { return msg::read(in, pos) && in.read_float(size); }
+bool CheckpointSet::read(BitStream& in) { return msg::read(in, pos) && number(in, size); }
 
 bool ActorShow::read(BitStream& in) {
-    return in.read_u16(id) && in.read_u32(skin) && msg::read(in, pos) && in.read_float(angle) &&
-           in.read_float(health) && in.read_u8(invulnerable);
+    return in.read_u16(id) && in.read_u32(skin) && msg::read(in, pos) && number(in, angle) &&
+           number(in, health) && in.read_u8(invulnerable);
 }
 
 bool ActorHide::read(BitStream& in) { return in.read_u16(id); }
 
 bool ActorAnimation::read(BitStream& in) {
-    return in.read_u16(id) && in.read_str8(file) && in.read_str8(name) && in.read_float(delta) && in.read_bit(loop) &&
+    return in.read_u16(id) && in.read_str8(file) && in.read_str8(name) && number(in, delta) && in.read_bit(loop) &&
            in.read_bit(lock_x) && in.read_bit(lock_y) && in.read_bit(freeze) && in.read_u32(time);
 }
 
 bool ActorStop::read(BitStream& in) { return in.read_u16(id); }
 
-bool ActorAngle::read(BitStream& in) { return in.read_u16(id) && in.read_float(angle); }
+bool ActorAngle::read(BitStream& in) { return in.read_u16(id) && number(in, angle); }
 
 bool ActorPos::read(BitStream& in) { return in.read_u16(id) && msg::read(in, pos); }
 
-bool ActorHealth::read(BitStream& in) { return in.read_u16(id) && in.read_float(health); }
+bool ActorHealth::read(BitStream& in) { return in.read_u16(id) && number(in, health); }
 
 bool ArmedWeapon::read(BitStream& in) { return in.read_u32(weapon); }
 
@@ -273,14 +287,14 @@ bool SkillLevel::read(BitStream& in) { return in.read_u16(player) && in.read_u32
 bool PlayerTeam::read(BitStream& in) { return in.read_u16(player) && in.read_u8(team); }
 
 bool WorldBounds::read(BitStream& in) {
-    return in.read_float(max_x) && in.read_float(min_x) && in.read_float(max_y) && in.read_float(min_y);
+    return number(in, max_x) && number(in, min_x) && number(in, max_y) && number(in, min_y);
 }
 
 bool WorldTime::read(BitStream& in) { return in.read_u8(hour); }
 
 bool Clock::read(BitStream& in) { return in.read_u8(show); }
 
-bool Gravity::read(BitStream& in) { return in.read_float(gravity); }
+bool Gravity::read(BitStream& in) { return number(in, gravity); }
 
 bool VirtualWorld::read(BitStream& in) {
     uint32_t v = 0;
@@ -293,7 +307,7 @@ bool Widescreen::read(BitStream& in) { return in.read_u8(on); }
 
 bool PlaySound::read(BitStream& in) { return in.read_u32(sound) && msg::read(in, pos); }
 
-bool Explosion::read(BitStream& in) { return msg::read(in, pos) && in.read_u32(type) && in.read_float(radius); }
+bool Explosion::read(BitStream& in) { return msg::read(in, pos) && in.read_u32(type) && number(in, radius); }
 
 bool PlayerDeath::read(BitStream& in) { return in.read_u16(player); }
 
@@ -309,15 +323,15 @@ bool SpectatePlayer::read(BitStream& in) { return in.read_u16(player) && in.read
 
 bool SpectateVehicle::read(BitStream& in) { return in.read_u16(vehicle) && in.read_u8(mode); }
 
-bool RemoveBuilding::read(BitStream& in) { return in.read_u32(model) && msg::read(in, pos) && in.read_float(radius); }
+bool RemoveBuilding::read(BitStream& in) { return in.read_u32(model) && msg::read(in, pos) && number(in, radius); }
 
 bool RaceCheckpointSet::read(BitStream& in) {
-    return in.read_u8(type) && msg::read(in, pos) && msg::read(in, next) && in.read_float(size);
+    return in.read_u8(type) && msg::read(in, pos) && msg::read(in, next) && number(in, size);
 }
 
 bool GangZoneShow::read(BitStream& in) {
-    return in.read_u16(id) && in.read_float(min_x) && in.read_float(min_y) && in.read_float(max_x) &&
-           in.read_float(max_y) && in.read_u32(colour);
+    return in.read_u16(id) && number(in, min_x) && number(in, min_y) && number(in, max_x) &&
+           number(in, max_y) && in.read_u32(colour);
 }
 
 bool GangZoneHide::read(BitStream& in) { return in.read_u16(id); }

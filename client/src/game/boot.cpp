@@ -24,6 +24,7 @@
 #include "game/farsounds.h"
 #include "game/firstsight.h"
 #include "game/footing.h"
+#include "game/goggles.h"
 #include "game/gamefiles.h"
 #include "game/grass.h"
 #include "game/heads.h"
@@ -485,6 +486,7 @@ void install(HMODULE exe, HMODULE self) {
     footing::install();
     damage::install();
     heads::install();
+    goggles::install();
     firstsight::install();
     sky::install();
     mapactors::install();
