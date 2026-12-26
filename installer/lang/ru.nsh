@@ -35,7 +35,7 @@ LangString detailVerified ${TEXTS_OF} "Клиент записан и прове
 LangString detailLauncher ${TEXTS_OF} "Устанавливаю лаунчер open.mp..."
 LangString detailLauncherDone ${TEXTS_OF} "Лаунчер open.mp установлен:"
 LangString runLauncher ${TEXTS_OF} "Запустить лаунчер open.mp"
-LangString finishText ${TEXTS_OF} "samp-de ${VERSION} установлен.$\r$\n$\r$\nЗаходите на серверы через лаунчер open.mp. Если в нём выбрана классическая GTA: Настройки → Игра → GTA: San Andreas - The Definitive Edition.$\r$\n$\r$\nНовые версии клиента лаунчер ставит сам."
+LangString finishText ${TEXTS_OF} "samp-de ${VERSION} установлен.$\r$\n$\r$\nЗаходите на серверы через лаунчер open.mp. Если в нём выбрана классическая GTA: Настройки → Игра по умолчанию → GTA: San Andreas - The Definitive Edition.$\r$\n$\r$\nНовые версии клиента лаунчер ставит сам."
 LangString needWin10x64 ${TEXTS_OF} "Нужна 64-разрядная Windows 10 или 11."
 LangString alreadyRunning ${TEXTS_OF} "Установка samp-de уже запущена."
 LangString displayName ${TEXTS_OF} "samp-de (SA-MP для ${GAME})"

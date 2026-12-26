@@ -35,7 +35,7 @@ LangString detailVerified ${TEXTS_OF} "The client is written and checked (SHA-25
 LangString detailLauncher ${TEXTS_OF} "Installing the open.mp launcher..."
 LangString detailLauncherDone ${TEXTS_OF} "The open.mp launcher is installed:"
 LangString runLauncher ${TEXTS_OF} "Start the open.mp launcher"
-LangString finishText ${TEXTS_OF} "samp-de ${VERSION} is installed.$\r$\n$\r$\nJoin servers from the open.mp launcher. If it has the classic GTA chosen: Settings → Game → GTA: San Andreas - The Definitive Edition.$\r$\n$\r$\nThe launcher installs new versions of the client by itself."
+LangString finishText ${TEXTS_OF} "samp-de ${VERSION} is installed.$\r$\n$\r$\nJoin servers from the open.mp launcher. If it has the classic GTA chosen: Settings → Default game → GTA: San Andreas - The Definitive Edition.$\r$\n$\r$\nThe launcher installs new versions of the client by itself."
 LangString needWin10x64 ${TEXTS_OF} "64-bit Windows 10 or 11 is needed."
 LangString alreadyRunning ${TEXTS_OF} "samp-de setup is running already."
 LangString displayName ${TEXTS_OF} "samp-de (SA-MP for ${GAME})"
