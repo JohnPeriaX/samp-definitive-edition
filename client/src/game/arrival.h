@@ -106,6 +106,7 @@ private:
 
 void install();
 void on_event(const net::GameEvent& e, bool in_world);  // before anything else sees it
+void camera_flight();                                  // keep a scripted camera flight moving
 void update();                                          // every frame, the last among the scripts
 void reset();                                           // the session is over
 

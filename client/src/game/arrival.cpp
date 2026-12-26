@@ -137,6 +137,13 @@ void update() {
     if (g_gate.waiting() && g_gate.look(GetTickCount64(), look())) show();
 }
 
+void camera_flight() {
+    if (!g_gate.waiting() || !g_to.fixed || g_to.placed || g_to.area >= 0) return;
+    g_gate.stop(GetTickCount64());
+    curtain::open();
+    SLOG("arrival: scripted camera flight, show the moving view");
+}
+
 void reset() {
     g_gate.stop(GetTickCount64());
     curtain::open();

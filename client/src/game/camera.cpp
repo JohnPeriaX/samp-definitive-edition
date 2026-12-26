@@ -5,6 +5,7 @@
 #include <deque>
 #include <functional>
 
+#include "game/arrival.h"
 #include "game/car.h"
 #include "game/memory.h"
 #include "game/native.h"
@@ -180,6 +181,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         if (!m.read(in)) return true;
         const int time = static_cast<int>(m.time);
         if (time <= 0) return true;
+        if (m.position) arrival::camera_flight();
         order([m, time] {
             if (g_target.kind == Target::Kind::Object) g_target = Target();
             if (m.position) fly(m.from, m.to, time);
