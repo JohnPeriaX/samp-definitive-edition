@@ -5,38 +5,58 @@ What changed in each release. The launcher installs new releases by itself; the 
 
 ## [1.2.1](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.2.1) - 2026-12-26
 
-**Repaired**
+**Players**
 
-- **No more endless punching.** Without a weapon the character could go on hitting by itself until you joined again. Found and repaired by JohnPeriaX.
-- **Helicopters lean with the arrow keys** ↑ ↓ and with 8 and 2 of the number pad, as planes do; W and S work as before. Other players see your helicopter and plane flown as you fly them, and no rockets when you only climb.
-- **Aiming turns you at once.** The character faces the crosshair in the same moment, as in San Andreas, and does not turn there slowly first.
-- **The crouch key works when it is pressed,** not when it is let go. Sprint and the enter key get you up, and nobody crouches while running.
-- **Others see you stop at once.** You used to slide on for up to a quarter of a second on their screens.
-- **Jumps of other players** go up and come down where they really do, and vehicles of others move more smoothly.
-- **Strange weather no longer crashes the game.** Servers may set weathers the game does not have.
-- **A dialog of the server stays usable with the chat open:** F6 opens the chat line over it.
+- Fixed the character punching without end while unarmed, until you reconnected. ([#1]), ([#4])
+- Fixed aiming: the character now faces the crosshair at once instead of turning to it first. ([d4ad1cd])
+- Fixed the crouch key, which works when it is pressed and not when it is released. Sprint and the enter key make you stand up, and you no longer crouch while running. ([5e01e2b])
+- Fixed others seeing you slide on for up to a quarter of a second after you had stopped. ([#3]), ([d4ad1cd])
+- Fixed jumps and falls of other players, which began and ended in the wrong place. ([fb89277])
+
+**Vehicles**
+
+- Fixed helicopters not tilting forward and back with the arrow keys ↑ ↓ and Num 8 / 2. W and S still do it too. ([#4]), ([d4ad1cd])
+- Fixed the sync of helicopters and planes: others see yours flown as you fly it, without rockets when you only climb, and theirs no longer react to your keys. ([d4ad1cd])
+- Fixed jerks of vehicles driven by others when their speed changes. ([50f60ce])
+- Fixed one headlight staying dark after a strobe light had been switched off, if the front of the car is undamaged. ([fc10daf])
 
 **World and screen**
 
-- **A new kill list** in SA-MP's place and order: dark plates, the game's own weapon pictures, smooth movement. F9 hides it.
-- **Text draws with pictures are sharp** when a server stretches them; their places, sizes and colours are the same.
-- **Rooms that servers keep in the sky** are not seen from the ground any more.
-- **A hole in the ground at Easter Basin is closed,** and sheds and containers are solid from the inside too.
-- **Models the game does not know** show SA-MP's question mark instead of nothing.
-- **Both headlights shine** after a strobe light has been switched off on a car whose front is whole.
+- Fixed a crash when a server sets a weather that the game does not have. ([50f60ce])
+- Fixed a hole in the ground at Easter Basin, and sheds and containers that could be seen through from the inside. ([fc10daf])
+- Fixed interiors that servers keep in the sky being visible from the ground. ([fc10daf])
+- Fixed blurry pictures in text draws that a server stretches. Their places, sizes and colours are the same. ([fc10daf])
+- Fixed unknown models being invisible: they show SA-MP's question mark. ([fc10daf])
+- Changed the look of the kill list, in SA-MP's place and order: dark plates, the game's own weapon pictures, smooth movement, signs for joining and leaving. F9 hides it. ([#3]), ([67f5a80])
 
 **Sound**
 
-- **All sounds of the server** (`PlayerPlaySound`), its long tracks and recorded voices too, and the stop sound ends them.
-- **Music of the server is heard before you spawn,** and play lists with short addresses work.
+- Added the rest of `PlayerPlaySound`: long ambient tracks, recorded voices, and the sound that stops them. ([#3]), ([d4ad1cd])
+- Fixed the music of the server being silent until you spawned, and playlists with relative addresses. ([#3]), ([d4ad1cd])
 
 **Servers**
 
-- **Choice of the SA-MP release** for servers that ask for one: *Definitive Edition R1, R3, R4* or *R5* in the launcher's list of versions, or `client_version=R5` in `samp-de.ini`. Without it the client is 0.3.7-R2 as before.
-- **Thai text,** by JohnPeriaX, and `text_code_page` in `samp-de.ini` for servers that write in another alphabet than your Windows.
-- **Old faults of SA-MP** that servers have worked around for years are gone, among them: world bounds that hold inside interiors, a player who walks on the spot while frozen, a dead player who changes the skin, falling through the ground after `SetPlayerPosFindZ`.
+- Added a choice of the SA-MP version for servers that ask for one: *Definitive Edition R1*, *R3*, *R4* or *R5* in the launcher's list of versions, or `client_version=R5` in `samp-de.ini`. The default is still 0.3.7-R2. ([#2]), ([#3]), ([d4ad1cd])
+- Added Thai text, and `text_code_page` in `samp-de.ini` for servers that write in another alphabet than your Windows. ([#1]), ([#3]), ([d4ad1cd])
+- Added F6 to open the chat over a dialog of the server, as in SA-MP. ([#3]), ([d4ad1cd])
+- Fixed old SA-MP bugs that servers have worked around for years, among them world bounds that also held in interiors, frozen players walking on the spot, skin changes of dead players, and falling through the ground after `SetPlayerPosFindZ`. ([087d967])
+- Removed `/fpsboost`. ([fc10daf])
 
-`/fpsboost` is gone: nobody had asked for it.
+**New contributors**
+
+- [@JohnPeriaX](https://github.com/JohnPeriaX) made their first contribution in [#1]: Support Thai legacy text and correct melee input return type.
+
+[#1]: https://github.com/PainFrenemy2/samp-definitive-edition/pull/1
+[#2]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/2
+[#3]: https://github.com/PainFrenemy2/samp-definitive-edition/pull/3
+[#4]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/4
+[087d967]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/087d967
+[50f60ce]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/50f60ce
+[5e01e2b]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/5e01e2b
+[67f5a80]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/67f5a80
+[d4ad1cd]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/d4ad1cd
+[fb89277]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/fb89277
+[fc10daf]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/fc10daf
 
 ## [1.2.0](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.2.0) - 2026-12-25
 
