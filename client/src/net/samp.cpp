@@ -31,6 +31,7 @@ using lang::Id;
 using lang::tr;
 
 constexpr uint8_t kServerTimeRpc = 60;  // open.mp SendGameTimeUpdate: int32 ms
+constexpr uint8_t kClientCheckRpc = 103;
 
 constexpr uint32_t kVersion037 = 4057;  // LegacyClientVersion_037
 constexpr uint32_t kStatusColour = 0xA9C4E4;  // SA-MP client messages
@@ -928,6 +929,20 @@ void Session::run() {
             bool b = false;
             float f = 0;
             uint32_t u = 0;
+        case kClientCheckRpc: {
+            uint8_t type = 0;
+            uint32_t address = 0;
+            uint16_t offset = 0, count = 0;
+            if (!in.read_u8(type) || !in.read_u32(address) || !in.read_u16(offset) || !in.read_u16(count)) break;
+            if (type != 0x48 || offset > 256 || count < 2 || count > 256) break;
+            BitStream response;
+            response.write_u8(type);
+            response.write_u32(static_cast<uint32_t>(now_ms()));
+            response.write_u8(0);
+            rak.send_rpc(kClientCheckRpc, response, Reliability::ReliableOrdered, 0);
+            DLOG("rpc out %u: client check type %u", kClientCheckRpc, type);
+            break;
+        }
             uint8_t hour = 12, weather = 1;
             std::string server_name;
             // PlayerInit::write order (open.mp NetCode/core.hpp)
