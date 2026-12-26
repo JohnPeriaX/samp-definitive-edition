@@ -120,6 +120,14 @@ To remove it, delete `version.dll`.
 
 ## Features
 
+**Fork changes:**
+
+- Thai and other server text encodings can be selected with `text_code_page` in `samp-de.ini`.
+- Server audio streams and sounds receive improved handling; chat can be opened while a dialog is visible.
+- Player sync, name and colour updates, vehicle-entry cancellation, and join/quit computer icons include compatibility fixes.
+- R2, R3 and R5 version strings can be selected. This does not guarantee full R5 compatibility; server testing is still needed.
+- Material text and layered object signs include rendering fixes; display differences may remain and need in-game testing.
+
 Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting functions a server uses.
 
 | Part | Done |
