@@ -114,6 +114,10 @@ void respawned() { g_local_again_at = GetTickCount64() + kAfterSpawnMs; }
 
 void update(const std::vector<uintptr_t>& peds) {
     load();
+    // Let the game select its jetpack animation group while the local player flies.
+    // The ordinary skin-walk patches skip that choice and can replace the flying pose with a run.
+    const uintptr_t local = ped::local();
+    own_walks(!g_cj_walk && !(local && ped::task_running(local, off::kTaskJetpack)));
     if (g_local_again_at && GetTickCount64() >= g_local_again_at) {
         g_local_again_at = 0;
         g_applied.erase(ped::local());
