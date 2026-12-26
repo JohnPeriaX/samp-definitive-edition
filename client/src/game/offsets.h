@@ -191,11 +191,13 @@ constexpr uintptr_t kPedIntelligence = 0x5e8;    // CPedIntelligence*
 constexpr uintptr_t kIntelligenceTasks = 0x8;    // CTaskManager inside it: first the tasks a ped can have at a time,
 constexpr int kPrimaryTasks = 5;                 //   the first of them that is there runs, the last is the default one
 constexpr int kScriptedTask = 3;                 //   and this one comes from script commands
+constexpr int kAttackTask = 5;                   // then those that go along with them: first a shot, a blow, a reload
 constexpr uintptr_t kVtDelete = 0x0;             // void CTask::~CTask(this, 1): its memory goes back to the pool
 constexpr uintptr_t kVtSubTask = 0x10;           // CTask* CTask::GetSubTask(this)
 constexpr uintptr_t kVtTaskType = 0x20;          // int CTask::GetTaskType(this)
 constexpr uintptr_t kVtMakeAbortable = 0x30;     // bool CTask::MakeAbortable(this, CPed*, int how, const CEvent*)
-constexpr int kAbortSoon = 1;                    //   how: with the end of its animation, 2 = without
+constexpr int kAbortSoon = 1;                    //   how: with the end of its animation,
+constexpr int kAbortNow = 2;                     //   or without
 
 // Tasks of a ped that have to do with vehicles
 constexpr uintptr_t kFnFindActiveTask = 0x1359de0;  // CTask* CTaskManager::FindActiveTaskByType(this, int type)
@@ -218,7 +220,10 @@ constexpr uintptr_t kTaskVehicle = 0x18;         // CVehicle* in all three
 // Weapons. The slot of a weapon and more is in its CWeaponInfo.
 constexpr uintptr_t kWeaponInfos = 0x5685100;
 constexpr uintptr_t kWeaponInfoSize = 0x70;
-constexpr uintptr_t kWeaponInfoSlot = 0x14;      // int32, -1: none; the first field, int32: how it fires
+constexpr uintptr_t kWeaponInfoFires = 0;        // int32: how, 0: not at all, one hits with it
+constexpr uintptr_t kWeaponInfoSlot = 0x14;      // int32, -1: none
+constexpr uintptr_t kWeaponInfoFlags = 0x18;
+constexpr uint32_t kWeaponIsHeavy = 0x200;
 constexpr int kLastWeapon = 46;
 constexpr uintptr_t kWeaponState = 0x4;          // int32 of a CWeapon: 0 ready, 1 fires, 2 reloads, 3 empty
 constexpr uintptr_t kWeaponClip = 0x8;           // int32: what it can still fire without reloading
@@ -350,6 +355,9 @@ constexpr char kSigVehicleHurt[] = "F3 0F 11 5C 24 20 55 53 57 41 57 48 8D 6C 24
 constexpr uintptr_t kVtTeleport = 0x70;          // void(this, const CVector*, bool reset rotation), stops it too
 constexpr uintptr_t kFnAddToMovingList = 0x115d580;  // void CPhysical::AddToMovingList(this)
 constexpr uintptr_t kFnUpdateActor = 0x112faa0;  // void(CEntity*): hands the matrix to the UE actor
+// void CWorld::Process(): everything that moves, once a frame, at its end also what hangs on something.
+constexpr uintptr_t kFnWorldProcess = 0x118eb30;
+constexpr char kSigWorldProcess[] = "48 8B C4 48 89 58 20 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 B8 48 81 EC 10 01 00 00 0F 29 70 B8";
 constexpr uintptr_t kFnHasCollision = 0x104d7e0;  // bool CColStore::HasCollisionLoaded(const CVector&, int area)
 constexpr uintptr_t kFnHasIpls = 0x1038e70;      // bool CIplStore::HaveIplsLoaded(const CVector&, int area)
 
@@ -394,6 +402,41 @@ constexpr uintptr_t kCarWheelsDown = 0xcdc;      // uint8: how many wheels are o
 constexpr uintptr_t kBikeWheelsDown = 0xb98;
 constexpr uintptr_t kVtAboveRoad = 0x1e0;        // float(): the height of its middle over the road
 constexpr uintptr_t kPlaneGearUp = 0xd54;        // float, 1 = retracted
+// Of something on two wheels: how it leans to the side, and how it would like to by its speed and its handlebars.
+constexpr uintptr_t kBikeLean = 0x960, kBikeLeanWanted = 0x964;  // float
+// The part a driver moves with keys of its own: a ramp, forks, a bed, a hook, the nozzles of a Hydra. See carriage.h.
+constexpr uintptr_t kVehiclePart = 0xbd4;        // uint16: where it is, from 0 to 2500, 5000 or 20000
+constexpr uintptr_t kVehiclePartBefore = 0xbd6;  // uint16: and where it was in the frame before
+// int16(CPad*, CVehicle*, float most): 128 = it is to go on, -128 = back. The input action behind that key keeps where it
+// is to be, and pressed it turns 0 into `most` and anything else into 0; for every vehicle with a player at its wheel.
+constexpr uintptr_t kFnPartWay = 0x1157570;
+constexpr char kSigPartWay[] = "48 89 5C 24 08 57 48 83 EC 30 0F 29 74 24 20 0F 28 F2 48 8B FA 48 85 D2 0F 84 A7 00 00 00";
+constexpr uintptr_t kPartAction = 0x572b670;     // the action, and in it
+constexpr uintptr_t kPartActionWish = 0x148;     // float
+constexpr uintptr_t kFnMoveParts = 0x137b7a0;    // bool CAutomobile::UpdateMovingCollision(this, float to); to < 0: by the keys
+constexpr char kSigMoveParts[] = "48 8B C4 55 53 56 57 41 56 48 8D A8 48 FF FF FF 48 81 EC 90 01 00 00";
+constexpr uintptr_t kPadRightStickUp = 0x3e;     // int16 of a pad, up = 128
+constexpr uintptr_t kFnPlaneInputs = 0x13b6e90;  // void CPlane::ProcessControlInputs(this, uint8 pad)
+constexpr char kSigPlaneInputs[] = "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC A8 00 00 00";
+constexpr uintptr_t kNozzlesWay = 0x5033f30;     // int32: 1 = the nozzles of every Hydra turn down, -1 = back
+// void CAutomobile::HydraulicControl(this), only of a car with hydraulics. Their state is in kVehiclePart: 0 = it rests,
+// to 60 = as high as others, from 500 on it stands high. A key of the player's own input device takes it there and back,
+// or without a device the action below: bool(this, int) at 0x28 of its table, asked if the float at 0x1d4 is not 0.
+constexpr uintptr_t kFnHydraulics = 0x137a5f0;
+constexpr char kSigHydraulics[] = "40 55 53 57 41 57 48 8D 6C 24 E8 48 81 EC 18 01 00 00 44 0F 29 8C 24 D0 00 00 00";
+constexpr int kHydraulicsHigh = 500;
+constexpr uintptr_t kHydraulicsAction = 0x572b668;  // IInputAction*
+constexpr uintptr_t kActionStrength = 0x1d4;        // float
+// int16(CPad*), -128 = left and up: the stick that tilts it. Every wheel's suspension goes out by what the stick says of it.
+constexpr uintptr_t kFnPadTiltLR = 0x1157390;
+constexpr char kSigPadTiltLR[] = "48 89 5C 24 08 57 48 83 EC 20 33 FF 48 8B D9 66 39 79 30 0F 85 BE 00 00 00";
+constexpr uintptr_t kFnPadTiltUD = 0x1157480;
+constexpr char kSigPadTiltUD[] = "48 89 5C 24 08 57 48 83 EC 20 33 FF 48 8B D9 66 39 79 30 0F 85 BC 00 00 00";
+// Of a car that drives by itself (kStatusPhysics) four numbers say it instead, 0 to 1. They are kept with the four shapes
+// that can change; int8 of a vehicle: which one it has, -1 = none.
+constexpr uintptr_t kVehicleShape = 0x6f7;
+constexpr uintptr_t kWheelsOut = 0x5320d78;         // float[4], front and rear left, front and rear right
+constexpr uintptr_t kWheelsOutSize = 0x28;
 constexpr int kStatusPhysics = 3;                // kEntityStatus >> 3: drives by itself, like the traffic
 constexpr int kStatusAbandoned = 4;              // nobody's
 constexpr int kStatusWrecked = 5;
@@ -406,15 +449,22 @@ constexpr float kHeliRotorFull = 0.22f;           // this in about ten seconds
 // CAutomobile::m_damageManager, see car::Damage
 constexpr uintptr_t kDamageTyres = 0x8ad;        // uint8[4]: front left, rear left, front right, rear right
 constexpr uintptr_t kDamageDoors = 0x8b1;        // uint8[6]: bonnet, boot, then the doors
-constexpr uintptr_t kDamageLights = 0x8b8;       // uint32, 2 bits each
+constexpr uintptr_t kDamageLights = 0x8b8;       // uint32, a bit each: front left, front right, rear left, rear right
 constexpr uintptr_t kDamagePanels = 0x8bc;       // uint32, 4 bits each
 constexpr uint32_t kDoorGone = 4, kPanelGone = 3;
+constexpr uintptr_t kVehicleAlarm = 0x6a4;       // uint16, ms it still sounds; 0 = none, 0xffff = set, silent
+constexpr uintptr_t kVtOpenDoor = 0x108;         // void(this, CPed* whose hand, int node, int door, float ratio, bool sound)
+constexpr uintptr_t kVtDoorGone = 0x160;         // bool(this, int door)
+constexpr uintptr_t kFnSetWindow = 0x13d4550;    // void(CVehicle*, uint8 node of its door, bool open)
+constexpr char kSigSetWindow[] = "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8B EC 48 83 EC 30 48 8B 79";
 constexpr uintptr_t kVehicleToughTyres = 0x673;  // uint8, bit 0x80: they do not burst, script command 053F
 constexpr uintptr_t kVtVehicleFix = 0x1c8;       // void CVehicle::Fix(this): as new
 constexpr uintptr_t kVtBurstTyre = 0x198;        // bool(this, uint8 wheel, bool physical effect)
 constexpr uintptr_t kFnRefreshDamage = 0x138d630;  // void(CAutomobile*): shows what the damage manager says
 constexpr char kSigRefreshDamage[] = "48 89 5C 24 10 48 89 74 24 18 55 57 41 54 41 56";
 constexpr uintptr_t kModelVehicleType = 0x84;    // CVehicleModelInfo, int32: car::Kind of the model
+constexpr uintptr_t kModelVehicleParts = 0xa8;   // CVehicleModelInfo, CVehicleStructure*
+constexpr uintptr_t kPartsFrontSeat = 0x30, kPartsRearSeat = 0x3c;  // vec3 from the middle of the vehicle, on the right
 
 // CPickups::aPickUps: 620 of them. A script's handle is the number of one, with its reference in the upper half.
 constexpr uintptr_t kPickups = 0x521f7f0;
@@ -565,6 +615,8 @@ constexpr uintptr_t kUeOuter = 0x20;
 constexpr uintptr_t kUeNext = 0x28;                 // UField
 constexpr uintptr_t kUeSuper = 0x40;                // UStruct
 constexpr uintptr_t kUeChildren = 0x48;             // UStruct: its functions, through kUeNext
+constexpr uintptr_t kUeProperties = 0x50;           // UStruct: FProperty*, the first of its own
+constexpr uintptr_t kUePropertyNext = 0x20, kUePropertyName = 0x28, kUePropertyAt = 0x4c;
 constexpr uintptr_t kUeFunctionParamsSize = 0xb6;   // uint16 of UFunction
 constexpr uintptr_t kUeScript = 0x60;               // UStruct: TArray<uint8>, what a blueprint's function does
 constexpr uintptr_t kVtProcessEvent = 0x218;        // void UObject::ProcessEvent(UFunction*, void* params)
@@ -573,6 +625,14 @@ constexpr uintptr_t kUeRootComponent = 0x130;       // AActor
 constexpr uintptr_t kUeComponentToWorld = 0x1c0;    // USceneComponent: FTransform
 constexpr uintptr_t kUeTranslation = 0x10;          // of FTransform, after the rotation
 constexpr uintptr_t kUeStaticMesh = 0x480;          // UStaticMeshComponent
+// UTexture2D* UTexture2D::CreateTransient(int32 width, int32 height, EPixelFormat, FName by value): one level, its memory
+// there but not filled; then UpdateResource. ImportBufferAsTexture2D (0x32fe420) does it so.
+constexpr uintptr_t kFnCreateTransient = 0x367f540;
+constexpr char kSigCreateTransient[] = "4C 8B DC 53 55 41 55 41 56 41 57 48 83 EC 60 45 33 ED 4D 63 F8 49 8B D9 8B EA 44 8B F1 85 C9";
+constexpr uintptr_t kVtUpdateResource = 0x2c8;
+constexpr uintptr_t kTextureBits = 0x85;            // bNotOfflineProcessed is 0x10
+constexpr uintptr_t kTexturePlatformData = 0xf0;    // FTexturePlatformData*: width, height, ..., format at 0xc
+constexpr uintptr_t kPlatformLevels = 0x18;         // TIndirectArray<FTexture2DMipMap>
 constexpr uintptr_t kUeCustomEntity = 0x2c0;        // AGTACustomEntity: its CBuilding*, 0 = none now
 constexpr uintptr_t kUeCustomNoCollision = 0x2c8;   // ... bIgnoreCollision
 constexpr uintptr_t kFnSetActorHidden = 0x3011220;  // AActor::SetActorHiddenInGame(bool), slot 0x300
@@ -652,6 +712,13 @@ constexpr uintptr_t kFnShowWidget = 0xc30a80;
 constexpr char kSigShowWidget[] = "40 57 48 83 EC 40 48 8B 05 ?? ?? ?? ?? 48 8B F9 48 89 5C 24 50 48 89 74 24 58 33 F6 4C 89 74 24 60";
 constexpr uintptr_t kWidgetFlags = 0x6c;
 constexpr uint32_t kWidgetNamesKey = 0x10000;
+
+// void(widget), every frame: the hints in the top left corner. The widget has a queue of them, each beginning with its
+// text (an FString), and a stage of the one on the screen: 0 nothing, 1 it comes, 2 it is there, 5 it goes.
+constexpr uintptr_t kFnHints = 0xc37bc0;
+constexpr char kSigHints[] = "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 83 EC 50 48 8B F9 0F 29 74 24 40 8B 89 7C 01 00 00";
+constexpr uintptr_t kHints = 0x190, kHintSize = 0x108, kHintLength = 0x8, kHintStage = 0x17c;
+constexpr int kHintSlots = 10;
 
 // The HUD's widget, every frame: void(this). Among other things it shows the stars of the local player's CWanted.
 constexpr uintptr_t kFnUpdateHud = 0x11e8200;
@@ -838,6 +905,56 @@ constexpr CodePatch kPedCameraIdeas[] = {
     {0x1108f30, "F3 0F 59 35 7C F5 AB 03", {0x0F, 0x57, 0xF6, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 8},
     {0x1108f38, "F3 44 0F 59 0D 73 F5 AB 03", {0x45, 0x0F, 0x57, 0xC9, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 9},
 };
+// Where the colours of a vehicle go to its paint: "and eax, 7Fh", with FF for 7F all eight bits pass.
+constexpr CodePatch kColourMasks[] = {
+    {0x13dcb33, "41 83 E0 7F E8 F4 F7 7E FF", {0x41, 0x83, 0xE0, 0xFF}, 4},
+    {0x13dcb4b, "41 83 E0 7F BA 01 00 00 00", {0x41, 0x83, 0xE0, 0xFF}, 4},
+    {0x13dcb68, "41 83 E0 7F BA 02 00 00 00", {0x41, 0x83, 0xE0, 0xFF}, 4},
+    {0x13dcb85, "41 83 E0 7F BA 03 00 00 00", {0x41, 0x83, 0xE0, 0xFF}, 4},
+    {0x13d557c, "83 E0 7F 48 89 7C 24", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d5591, "83 E0 7F 89 44 24 24", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d559f, "83 E0 7F 89 44 24 28", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d55ad, "83 E0 7F 89 44 24 2C", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d635a, "83 E0 7F 89 44 24 78", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d6368, "83 E0 7F 89 44 24 7C", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d6376, "83 E0 7F 89 84 24 80", {0x83, 0xE0, 0xFF}, 3},
+    {0x13d638a, "83 E0 7F 89 84 24 84", {0x83, 0xE0, 0xFF}, 3},
+    {0x13ddd4c, "83 E0 7F 4C 89 64 24", {0x83, 0xE0, 0xFF}, 3},
+    {0x13ddd62, "83 E0 7F 89 44 24 34", {0x83, 0xE0, 0xFF}, 3},
+    {0x13ddd70, "83 E0 7F 89 44 24 38", {0x83, 0xE0, 0xFF}, 3},
+    {0x13ddd81, "83 E0 7F 89 44 24 3C", {0x83, 0xE0, 0xFF}, 3},
+};
+
+// CAEAudioEnvironment::GetDistanceAttenuation(float metres, bool always): what a sound loses on the way, in dB. Without
+// `always` it is 0 here, Unreal does that for the sounds that have a place in the world. These have none: xor edx, edx ->
+// mov dl, 1.
+constexpr uintptr_t kFnFallOff = 0xffe890;
+constexpr char kSigFallOff[] = "48 83 EC 38 0F 29 74 24 20 0F 28 F0 84 D2 75 21 48 8B 0D";
+constexpr CodePatch kFallOffAsked[] = {
+    {0x100659b, "33 D2 F3 0F 10 4D 48", {0xB2, 0x01}, 2},              // an explosion, its distance / 12
+    {0x1030474, "33 D2 F3 0F 5C 35", {0xB2, 0x01}, 2},                 // a shot next to the camera
+    {0x10304a4, "33 D2 F3 0F 5C C8 0F 28 C3", {0xB2, 0x01}, 2},        // ... and a little further
+    {0xffdc78, "33 D2 F3 0F 10 44 24 20", {0xB2, 0x01}, 2},            // the ambience of a zone, its distance / 5
+    {0xffdcd7, "33 D2 F3 0F 10 44 24 20", {0xB2, 0x01}, 2},
+};
+
+// Two bodies that touch. The speed they have in common, (m1 v1 + m2 v2) / (m1 + m2), counts the second one's times the
+// length of the frame (and half of that for the model 521): mulss with it -> nop. The friction of two vehicles is divided
+// by the length too, before its limit.
+constexpr CodePatch kTouchSteps[] = {
+    // CPhysical::ApplyCollision(other, point, float* damage, float* its damage), 0x11642c0
+    {0x1164ad0, "F3 41 0F 59 F6 F3 0F 58 CD", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},     // two people
+    {0x116510d, "F3 41 0F 59 F6 0F 28 CB", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},        // one of them
+    {0x11654e9, "F3 41 0F 59 DE F3 0F 59 87", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},     // ... the other way round
+    {0x1165b1d, "F3 0F 59 65 C4 F3 0F 11 4D C8", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // none
+    // CPhysical::ApplySoftCollision(...), 0x1161480
+    {0x1161aea, "F3 41 0F 59 F4 41 0F 28 CA", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // two people
+    // CPhysical::ApplyFriction(other, float most, point), 0x1166960
+    {0x1166b81, "F3 41 0F 59 CC 45 0F 57 C0", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // two people
+    {0x1166f93, "F3 41 0F 59 D4 45 0F 57 E4", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // one of them
+    {0x1167398, "F3 41 0F 59 F4 45 0F 57 E4", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // ... the other way round
+    {0x116794a, "F3 41 0F 5E E4 F3 41 0F 59 D0", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // none: divss
+};
 
 // Draw::SetFOV: void(float degrees, bool cutscene). This game adds a little for a wide screen.
 constexpr uintptr_t kFnSetFov = 0x126fd30;
@@ -876,6 +993,21 @@ constexpr uintptr_t kColModelMiddle = 0x18;           // vec3, then float: the b
 constexpr uintptr_t kColModelRadius = 0x24;
 constexpr uintptr_t kFnVehicleLook = 0x13c7c40;       // int(CVehicle*): 1 car, 2 bike, 3 helicopter, 4 boat, 5 plane
 constexpr char kSigVehicleLook[] = "48 8B 81 B0 05 00 00 8B 88 CC 00 00 00 81 E1 00 00 00 0F 74";
+
+// The paint of vehicles. Its actor lists the materials that take each of the four colours of a vehicle.
+// void(AGTAVehicle*, int which, int colour, float clean): gives them one, clean < 0 leaves the shine as it is.
+constexpr uintptr_t kFnPaintVehicle = 0xbcc330;
+constexpr char kSigPaintVehicle[] = "48 89 5C 24 20 55 56 57 41 56 41 57 48 8D 6C 24 C9 48 81 EC F0 00 00 00 48 8B 01 41 8B F8 0F 29 B4 24";
+constexpr uintptr_t kFnPaintOfMaterial = 0xbcba30;    // int(AGTAVehicle*, UMaterialInterface*): which of them, -1 none
+constexpr char kSigPaintOfMaterial[] = "4C 8B DC 55 56 57 41 54 48 8B EC 48 83 EC 68 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E8 48 8B F2 48 8B F9 41 BC FF FF FF";
+constexpr uintptr_t kFnPaintjobMaterial = 0xbcb380;   // UMaterialInterface*(AGTAVehicle*): of the paintjob it has, 0 none
+constexpr char kSigPaintjobMaterial[] = "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B 93 A0 02 00 00 48 8B 8A 78 04 00 00 48 8B D0 48 83 C1 68";
+constexpr uintptr_t kActorPaintjob = 0x320;           // int32, -1 none
+constexpr uintptr_t kActorColours = 0x45c;            // uint8[4]: those it has now
+constexpr uintptr_t kWorldLevel = 0x30;               // UWorld: the ULevel of the whole time
+constexpr uintptr_t kLevelSettings = 0x270;           // ULevel: its AGTAWorldSettings
+constexpr uintptr_t kSettingsColours = 0x490;         // UGTAVehicleColorDB*
+constexpr uintptr_t kColourList = 0x30;               // TArray<GTAColorEntry>
 
 // Views of the world
 constexpr uintptr_t kFnCalcScreenCoords = 0x1284c60;  // see world.cpp
@@ -916,6 +1048,12 @@ constexpr uintptr_t kFnActionHeld = 0xbe5710;    // bool(int action, float* valu
 
 // Timer
 constexpr uintptr_t kTimeStep = 0x523a2d8;       // float: frame time in 1/50 s
+// Floats, constants of the code: gravity, 0.008 per 1/50 s, and what the compiler has made of it and another number.
+constexpr uintptr_t kGravity = 0x4bc7ffc;
+constexpr uintptr_t kGravityOfJump = 0x4bc7eec;    // 0.35 of it: the lift while the key is still down
+constexpr uintptr_t kGravityOfThrust = 0x4bc7ecc;  // 0.3: the jet pack to the side, a swimmer
+constexpr uintptr_t kGravityOfWater = 0x4bc7f1c;   // 0.4: boats and what flies
+constexpr uintptr_t kGravityOfFlight = 0x4bc7fd4;  // 0.9: aircraft at their greatest height
 constexpr uintptr_t kTimeScale = 0x523a2dc;      // float: the speed of the game, 1 = normal
 // CTimer::Update runs the game at a tenth of its speed while the wheel of the weapons or of the radio is open:
 // mulss xmm7, 0.1
@@ -955,6 +1093,18 @@ constexpr uintptr_t kFnLoadFileToArray = 0x1a315a0;
 constexpr char kSigLoadFileToArray[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 41 8B D8 48 8B FA 48 8B F1 E8";
 constexpr uintptr_t kFnMemoryFree = 0x19388c0;
 constexpr char kSigMemoryFree[] = "48 85 C9 74 2E 53 48 83 EC 20 48 8B D9 48 8B 0D";
+// The game's own settings: [[kGameEngine] + 0x280] + 0x28, what 0xb02cd0 returns, made when they are first asked for.
+constexpr uintptr_t kFnGameSettings = 0xb02cd0;
+constexpr char kSigGameSettings[] = "4C 8B DC 53 55 57 48 83 EC 60 48 8B 05 ?? ?? ?? ?? 0F B6 DA 41 0F B6 E8 0F B6 D1 48 8B B8 80 02 00 00 48 85 FF 0F 84 ?? ?? ?? ?? 48 8B 4F 28";
+constexpr uintptr_t kGameEngine = 0x57d7f70;
+constexpr uintptr_t kEngineSettings = 0x280, kSettingsMade = 0x28;
+constexpr uintptr_t kMusicVolume = 0x24c;  // float 0..10, behind the one of the sounds (GameterSettings.Audio)
+// The radio of the vehicles: CAERadioTrackManager and its state, 0..2 while a station comes or plays.
+constexpr uintptr_t kRadio = 0x5063d60, kRadioState = 0x5063dc8;
+constexpr uintptr_t kFnRadioStop = 0x10141b0;  // void(radio, tVehicleAudioSettings*, bool while_paused)
+constexpr char kSigRadioStop[] = "48 89 5C 24 10 56 48 83 EC 20 44 0F B6 1D ?? ?? ?? ?? 33 F6 83 3D ?? ?? ?? ?? 02 48 8B DA 44 0F B6 15";
+constexpr uintptr_t kFnMemoryNew = 0xe94810;  // void* operator new(size_t): FMemory::Malloc
+constexpr char kSigMemoryNew[] = "40 53 48 83 EC 20 48 8B D9 48 8B 0D ?? ?? ?? ?? 48 85 C9 75 0C E8";
 // SA's font metrics from DATA\FONTS.DAT (CFont::LoadFontValues 0x1271880): two fonts, 208 widths each, then the
 // replacement for '_' and the width of fixed-width text.
 constexpr uintptr_t kFontMetrics = 0x5277de0;
@@ -1008,6 +1158,8 @@ constexpr uintptr_t kFnPadMelee = 0x1159950;        // int8 CPad::GetMeleeAttack
 constexpr char kSigPadMelee[] = "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24";
 constexpr uintptr_t kFnPadBlock = 0x1159bf0;        // bool CPad::GetBlock(this)
 constexpr char kSigPadBlock[] = "40 53 48 83 EC 20 66 83 79 30 00 0F 85 B3";
+constexpr uintptr_t kFnPadEnterDown = 0x1159710;    // bool CPad::ExitVehicleJustDown(this, bool, CVehicle*, bool, vec3*)
+constexpr char kSigPadEnterDown[] = "48 89 5C 24 08 57 48 83 EC 40 66 83 79 30 00 45 0F B6 D1 0F 85";
 constexpr uintptr_t kFnPadJumpDown = 0x115a540;     // bool CPad::JumpJustDown(this)
 constexpr char kSigPadJumpDown[] = "48 83 EC 28 66 83 79 30 00 0F 85";
 constexpr uintptr_t kFnPadDuckDown = 0x115a1e0;     // bool CPad::DuckJustDown(this, CPed*)
@@ -1212,5 +1364,17 @@ constexpr char kSigAnimGroupsWeapons[] = "8D 47 FB 83 F8 02";  // lea eax, [rdi 
 constexpr char kAnimGroupsWeaponsJump[] = "\xEB\x5D\x90";   // jmp 0x1251cce (mov r9d, 0x36; jne; the model's group)
 
 constexpr uintptr_t kFnGetAnimationBlock = 0xff0fa0;  // CAnimManager::GetAnimationBlock(name), null = none
+
+// FRenderTargetPool::WaitForTransitionFence(this): the drawing thread waits until the RHI thread has come to the last change
+// of state, then the targets in the list are deleted. Asked at the start of every picture and by the pool's tick.
+constexpr uintptr_t kFnTargetsWait = 0x2aec8c0;
+constexpr char kSigTargetsWait[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 83 79 58 00 48 8B F1 74 1F 48 83 C1 58 E8 ?? ?? ?? ?? 48 8B 4E 58 48 C7 46 58 00 00 00 00";
+constexpr uintptr_t kTargetsWritableWait = 0x2aec5d1;  // its call in TransitionTargetsWritable
+constexpr char kSigTargetsWritableWait[] = "E8 ?? ?? ?? ?? 83 3D ?? ?? ?? ?? FF 75 20";
+constexpr uintptr_t kTargetsToDelete = 0x38;  // int32 in the pool: how many are in that list
+
+// LaunchWebURL(const FString& address, FString* error): starts the browser that Windows has for such addresses.
+constexpr uintptr_t kFnOpenPage = 0x1a93780;
+constexpr char kSigOpenPage[] = "4C 8B DC 49 89 53 10 49 89 4B 08 55 53 49 8D 6B A1 48 81 EC C8 00 00 00 49 89 7B E0 B8 00 02 00 00";
 
 }  // namespace sampde::off

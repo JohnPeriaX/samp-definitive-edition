@@ -144,7 +144,7 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Sync</b> (13 of 13)</summary>
+<summary><b>Sync</b> (14 of 14)</summary>
 
 - [x] On foot
 - [x] Driver
@@ -159,11 +159,12 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Bullets: `OnPlayerWeaponShot` and lag compensation shooting
 - [x] Unoccupied vehicles
 - [x] Trailers
+- [x] Players who stand on moving vehicles and objects (`GetPlayerSurfingVehicleID`, `GetPlayerSurfingObjectID`)
 
 </details>
 
 <details>
-<summary><b>Players</b> (21 of 25)</summary>
+<summary><b>Players</b> (23 of 25)</summary>
 
 - [x] Players appear and disappear with streaming, with names, colours, scores and pings
 - [x] `SetPlayerSkin`, the characters of the story and SA-MP's own skins included, with this game's own models
@@ -186,15 +187,15 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] Deaths (`OnPlayerDeath`)
 - [x] Walk styles per skin like SA-MP
 - [x] `SetPlayerTeam`: teammates cannot hurt each other
-- [ ] `PlayAudioStreamForPlayer`, `StopAudioStreamForPlayer`
-- [ ] `EnablePlayerCameraTarget` (`GetPlayerCameraTargetPlayer` and the like)
+- [x] `PlayAudioStreamForPlayer`, `StopAudioStreamForPlayer`: files and radio stations (MP3, OGG, WAV)
+- [x] `EnablePlayerCameraTarget` (`GetPlayerCameraTargetPlayer` and the like)
 - [ ] `SetPlayerShopName`
 - [ ] `PlayCrimeReportForPlayer`
 
 </details>
 
 <details>
-<summary><b>Vehicles</b> (10 of 12)</summary>
+<summary><b>Vehicles</b> (12 of 13)</summary>
 
 - [x] Vehicles appear and disappear with streaming, with colours, paintjobs, tuning parts and sirens
 - [x] `SetVehicleParamsEx`: engine, lights, alarm, doors, bonnet, boot, objective
@@ -206,13 +207,14 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `AttachTrailerToVehicle`, `DetachTrailerFromVehicle`
 - [x] Getting in and out, vehicle death, damage reports (`OnVehicleDamageStatusUpdate`)
 - [x] `DisableRemoteVehicleCollisions`
-- [ ] `SetVehicleNumberPlate`
+- [x] `SetVehicleNumberPlate`: in the letters of this game, any others in ones made to match
+- [x] Parts moved by their driver: Hydra nozzles, ramps, forks, beds, blades, tow hooks, hydraulics
 - [ ] Changes made in mod shops (`OnVehicleMod`, `OnVehiclePaintjob`, `OnVehicleRespray`)
 
 </details>
 
 <details>
-<summary><b>Objects and the world</b> (16 of 20)</summary>
+<summary><b>Objects and the world</b> (19 of 20)</summary>
 
 - [x] `CreateObject`, `CreatePlayerObject`, `DestroyObject`
 - [x] `MoveObject`, `StopObject`, `SetObjectPos`, `SetObjectRot`
@@ -230,33 +232,33 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 - [x] `SetWeather`, `SetWorldTime`, `SetGravity`
 - [x] Building entrances, `DisableInteriorEnterExits`
 - [x] Gang zones: `GangZoneShowForPlayer`, `GangZoneFlashForPlayer` and the rest, on the radar and the map
-- [ ] Menus: `CreateMenu`, `ShowMenuForPlayer`, `OnPlayerSelectedMenuRow`
-- [ ] `EditObject`, `EditPlayerObject`, `SelectObject`, `EditAttachedObject`
-- [ ] `SetObjectNoCameraCol`
+- [x] Menus: `CreateMenu`, `ShowMenuForPlayer`, `OnPlayerSelectedMenuRow`
+- [x] `EditObject`, `EditPlayerObject`, `SelectObject`, `EditAttachedObject`, `CancelEdit`
+- [x] `SetObjectNoCameraCol`
 - [ ] Bribe and other pickups picked up from a vehicle
 
 </details>
 
 <details>
-<summary><b>Camera</b> (4 of 5)</summary>
+<summary><b>Camera</b> (5 of 5)</summary>
 
 - [x] `SetPlayerCameraPos`, `SetPlayerCameraLookAt`, `SetCameraBehindPlayer`
 - [x] `InterpolateCameraPos`, `InterpolateCameraLookAt`
 - [x] `TogglePlayerWidescreen` (open.mp)
 - [x] The camera behind the player as in the original game: turns behind on its own, with inertia
-- [ ] `AttachCameraToObject`, `AttachCameraToPlayerObject`
+- [x] `AttachCameraToObject`, `AttachCameraToPlayerObject`
 
 </details>
 
 <details>
-<summary><b>Interface</b> (11 of 12)</summary>
+<summary><b>Interface</b> (12 of 12)</summary>
 
 - [x] Chat: SA-MP's layout, `{RRGGBB}` colours, timestamps, page and font size, input history, scroll bar and wheel; on top of it a click copies a line or a name, and commands typed in the Russian layout work (`.ьь` is `/mm`)
 - [x] `ShowPlayerDialog`: message box, input, list, password, tab list, tab list with headers
 - [x] Text draws and player text draws: all fonts, boxes, sprites, previews of models (with this game's own models)
 - [x] `SelectTextDraw`, `OnPlayerClickTextDraw`, `OnPlayerClickPlayerTextDraw`
 - [x] `GameTextForPlayer`
-- [ ] Kill list on the screen (`SendDeathMessage`)
+- [x] Kill list on the screen (`SendDeathMessage`)
 - [x] Score board (Tab) with search and `OnPlayerClickPlayer`
 - [x] Name tags with health and armour bars
 - [x] Players and vehicles on the radar and the map
@@ -267,30 +269,31 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 </details>
 
 <details>
-<summary><b>Server settings</b> (5 of 10)</summary>
+<summary><b>Server settings</b> (7 of 10)</summary>
 
 - [x] `ShowNameTags`, `SetNameTagDrawDistance`, `DisableNameTagLOS`
 - [x] `ShowPlayerMarkers`
 - [x] `ManualVehicleEngineAndLights`
 - [x] `UsePlayerPedAnims`
 - [x] `DisableInteriorEnterExits`
-- [ ] `EnableZoneNames`
+- [x] `EnableZoneNames`
 - [ ] `AllowInteriorWeapons`
-- [ ] `EnableVehicleFriendlyFire`
+- [x] `EnableVehicleFriendlyFire`
 - [ ] `EnableStuntBonusForAll`, `EnableStuntBonusForPlayer`
 - [ ] `SetDeathDropAmount`
 
 </details>
 
 <details>
-<summary><b>Keys and client commands</b> (4 of 6)</summary>
+<summary><b>Keys and client commands</b> (7 of 7)</summary>
 
 - [x] T and F6 (chat), Tab (score board), F5 (network), F7 (chat display), F8 (screenshot)
 - [x] `/q`, `/quit`, `/save`, `/rs`, `/fpslimit`, `/pagesize`, `/fontsize`, `/timestamp`
+- [x] `/fpsboost`: more frames per second without losing any of the picture
 - [x] `/dl`, `/mem`, `/interior`, `/nametagstatus`, `/rcon`
 - [x] F4 (class selection after the next death)
-- [ ] F9 (kill list on and off)
-- [ ] `/headmove`, `/audiomsg`, `/ctd`
+- [x] F9 (kill list on and off)
+- [x] `/headmove`, `/audiomsg`, `/ctd`
 
 </details>
 
@@ -321,8 +324,10 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | F5 | Network statistics |
 | F7 | Chat: dimmer or hidden |
 | F8 | Screenshot to `Documents\GTA San Andreas User Files\SAMP\screens` |
+| F9 | Kill list |
 | G | Get in as a passenger |
 | H as a passenger | Lean out of the window and shoot, H again to sit back |
+| Num 8, 2, 4, 6 in a vehicle | Move its ramp, forks, hook or nozzles, tilt it with hydraulics, as in SA |
 
 | Command | What it does |
 | --- | --- |
@@ -332,11 +337,15 @@ Ticked: works. Not ticked: not done yet. The names are the SA-MP scripting funct
 | `/fontsize` | Chat text size |
 | `/timestamp` | Times in front of chat lines |
 | `/fpslimit` | Frame rate limit |
+| `/fpsboost` | More frames per second, the picture stays the same; on by default |
 | `/nametagstatus` | Name tag icons |
 | `/dl` | Vehicle info labels |
 | `/mem` | Memory in use |
 | `/interior` | Your interior id |
 | `/rcon` | Server remote console |
+| `/audiomsg` | Messages about the music of the server |
+| `/ctd` | What the camera looks at |
+| `/headmove` | Heads of players turn to where they look |
 
 ## FAQ
 
@@ -411,11 +420,12 @@ With NSIS 3: `powershell -File installer\build.ps1 -Launcher <the launcher's set
 | `client/src/net` | The network: a RakNet-compatible transport and the SA-MP session (join, RPCs, sync) |
 | `client/src/game` | The game side: players, vehicles, objects, pickups and the world |
 | `client/src/ui` | Chat, dialogs, text draws, score board and name tags, drawn with Dear ImGui |
+| `client/src/sound` | The music of the servers: files and radio stations of the net |
 | `client/res` | What is built into the client: the logos of the loading screen, the license texts, the world script |
 | `client/scm` | The generator of the script SA-MP's world runs on (`build_scm.py client/res/world_main.bin`) |
 | `launcher` | The open.mp launcher with the Definitive Edition in it (its own license: MPL 2.0, open.mp's branding kept) |
 | `installer` | The setup (NSIS): finds and checks the game, installs and checks the client, keeps another mod's `version.dll` |
-| `third_party` | MinHook (BSD 2-Clause), Dear ImGui (MIT), FreeType (FreeType License), stb_image (MIT) |
+| `third_party` | MinHook (BSD 2-Clause), Dear ImGui (MIT), FreeType (FreeType License), stb_image (MIT), libogg and libvorbis (BSD 3-Clause), minimp3 (CC0) |
 | `docs` | The logo and the screenshots |
 
 ## License
@@ -444,7 +454,8 @@ Code and logos of others keep their licenses: see [THIRD_PARTY_NOTICES.md](THIRD
 - The [open.mp](https://open.mp) team, for the launcher.
 - The SA-MP team, whose client and protocol this one follows.
 - [FreeType](https://freetype.org), [Dear ImGui](https://github.com/ocornut/imgui),
-  [MinHook](https://github.com/TsudaKageyu/minhook) and [stb](https://github.com/nothings/stb).
+  [MinHook](https://github.com/TsudaKageyu/minhook), [stb](https://github.com/nothings/stb),
+  [libogg, libvorbis](https://xiph.org/vorbis/) and [minimp3](https://github.com/lieff/minimp3).
 
 ## Disclaimer
 

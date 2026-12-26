@@ -33,6 +33,9 @@ bool has_parts(uintptr_t car) {
 
 bool two_wheeler(uintptr_t car) { return kind(car) == Kind::Bike || kind(car) == Kind::Bmx; }
 
+// The parts of a car's model that are its bonnet, boot and doors.
+constexpr int kDoorNode[6] = {0x10, 0x11, 0xa, 0x8, 0xb, 0x9};
+
 // Bit of SA-MP's tyre status for each wheel of the game: front left, rear left, front right, rear right.
 constexpr int kTyreBit[4] = {3, 2, 1, 0};
 
@@ -187,6 +190,12 @@ void set_siren(uintptr_t car, bool on) {
     b = static_cast<uint8_t>(on ? b | 0x80 : b & 0x7f);
 }
 
+void set_alarm(uintptr_t car, bool on) {
+    constexpr uint16_t kSoundsMs = 20000;  // samp.dll 0xe4f2
+    set_siren(car, on);
+    field<uint16_t>(car, off::kVehicleAlarm) = on ? kSoundsMs : 0;
+}
+
 bool gear_up(uintptr_t car) { return kind(car) == Kind::Plane && field<float>(car, off::kPlaneGearUp) > 0.5f; }
 
 bool locked(uintptr_t car) { return field<int32_t>(car, off::kVehicleDoorLock) == 2; }
@@ -202,7 +211,7 @@ Damage damage(uintptr_t car) {
     if (!has_parts(car)) return d;
     d.panels = field<uint32_t>(car, off::kDamagePanels);
     memcpy(&d.doors, &field<uint8_t>(car, off::kDamageDoors), sizeof(d.doors));
-    d.lights = static_cast<uint8_t>(field<uint32_t>(car, off::kDamageLights));
+    d.lights = lights_told(field<uint32_t>(car, off::kDamageLights));
     for (int k = 0; k < 4; ++k) {
         if (field<uint8_t>(car, off::kDamageTyres + static_cast<uintptr_t>(k)) != 0)
             d.tyres = static_cast<uint8_t>(d.tyres | 1 << kTyreBit[k]);
@@ -230,12 +239,12 @@ void set_damage(uintptr_t car, const Damage& d, bool arrives) {
     if (!has_parts(car)) return;
     const Damage before = damage(car);
     // Strobe lights of scripts break and mend the lights several times a second, and nothing else.
-    field<uint32_t>(car, off::kDamageLights) = d.lights;
+    field<uint32_t>(car, off::kDamageLights) = lights_kept(d.lights);
     if (before.panels == d.panels && before.doors == d.doors && before.tyres == d.tyres) return;
     if (mends(before, d)) fix(car);
     field<uint32_t>(car, off::kDamagePanels) = d.panels;
     memcpy(&field<uint8_t>(car, off::kDamageDoors), &d.doors, sizeof(d.doors));
-    field<uint32_t>(car, off::kDamageLights) = d.lights;
+    field<uint32_t>(car, off::kDamageLights) = lights_kept(d.lights);
     for (int k = 0; k < 4; ++k)
         field<uint8_t>(car, off::kDamageTyres + static_cast<uintptr_t>(k)) = (d.tyres >> kTyreBit[k]) & 1;
     g_shown = car;
@@ -243,6 +252,19 @@ void set_damage(uintptr_t car, const Damage& d, bool arrives) {
     g_arrives = arrives;
     mem::fn<void(__fastcall*)(uintptr_t)>(off::kFnRefreshDamage)(car);
     g_shown = 0;
+}
+
+void set_door(uintptr_t car, int door, bool open) {
+    if (kind(car) != Kind::Automobile || door < 0 || door > 5) return;
+    const uintptr_t vtable = field<uintptr_t>(car, 0);
+    if (field<bool(__fastcall*)(uintptr_t, int)>(vtable, off::kVtDoorGone)(car, door)) return;
+    using OpenFn = void(__fastcall*)(uintptr_t, uintptr_t ped, int node, int door, float ratio, bool sound);
+    field<OpenFn>(vtable, off::kVtOpenDoor)(car, 0, kDoorNode[door], door, open ? 1.0f : 0.0f, true);
+}
+
+void set_window(uintptr_t car, int door, bool open) {
+    if (kind(car) != Kind::Automobile || door < 2 || door > 5) return;
+    mem::fn<void(__fastcall*)(uintptr_t, uint8_t, bool)>(off::kFnSetWindow)(car, static_cast<uint8_t>(kDoorNode[door]), open);
 }
 
 void set_proof(uintptr_t car, bool proof) {

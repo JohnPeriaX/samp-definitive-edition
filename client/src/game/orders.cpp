@@ -13,6 +13,7 @@
 
 #include "game/acting.h"
 #include "game/car.h"
+#include "game/gravity.h"
 #include "game/localplayer.h"
 #include "game/memory.h"
 #include "game/native.h"
@@ -25,6 +26,7 @@
 #include "game/skins.h"
 #include "game/walkstyle.h"
 #include "game/worn.h"
+#include "hooks.h"
 #include "log.h"
 
 namespace sampde::orders {
@@ -526,19 +528,19 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         if (!m.read(in)) return true;
         const msg::Explosion x = m;
         order("explosion", [x](uintptr_t, int32_t) {
-            native::Command(0x020C).f(x.pos.x).f(x.pos.y).f(x.pos.z).i(static_cast<int32_t>(x.type)).run();  // add_explosion
+            // add_explosion_variable_shake: samp.dll shakes the camera by the radius the server gives
+            native::Command(0x0948).f(x.pos.x).f(x.pos.y).f(x.pos.z).i(static_cast<int32_t>(x.type)).f(x.radius).run();
             return true;
         });
         return true;
     }
-    case msg::Gravity::kId:
-    case msg::VirtualWorld::kId: {
-        static bool told[2] = {};
-        bool& once = told[id == msg::Gravity::kId ? 0 : 1];
-        if (!once) SLOG("orders: %s: nothing to do here", msg::describe(id, in).c_str());
-        once = true;
+    case msg::Gravity::kId: {
+        msg::Gravity m;
+        if (m.read(in)) gravity::set(m.gravity);
         return true;
     }
+    case msg::VirtualWorld::kId:  // the server's own business: it sends what there is in it
+        return true;
     default:
         return false;
     }
@@ -656,6 +658,12 @@ void set_skill(int skill, int level) {
 }
 
 void play_sound(int sound) { sound_at(sound, {}); }
+
+void menu_sound(int sound) {
+    using SoundFn = void(__fastcall*)(uintptr_t audio, int event, float louder, float speed);
+    static const bool there = hooks::check("CAEFrontendAudioEntity::AddAudioEvent", &mem::at<uint8_t>(off::kFnFrontendSound), off::kSigFrontendSound);
+    if (there) mem::fn<SoundFn>(off::kFnFrontendSound)(mem::g_base + off::kFrontendAudio, sound, 0, 1);
+}
 
 void hold_still() {
     order("class selection", [](uintptr_t me, int32_t handle) {

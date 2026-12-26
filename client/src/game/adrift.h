@@ -30,6 +30,7 @@ State read(const net::TrailerSync& s);
 constexpr float kWithin = 90.0f;         // metres from our player
 constexpr uint64_t kEveryMs = 100;
 constexpr float kFarthestJump = 12.0f;   // metres from where the server has it: more looks like a teleport to it
+constexpr float kAstray = 0.5f, kAstrayAfloat = 4.0f;  // metres: as far off the server's place it is left where it is
 
 // Whether our player is the one to tell about a vehicle nobody sits in. `others`: where the other players are.
 template <typename Places>
@@ -54,12 +55,17 @@ public:
     void rolls_on();  // somebody has left the wheel, or let go of the trailer
     // Every frame while it is free to move; floats: a boat is never quite still.
     bool look(const State& now, bool floats, uint64_t now_ms);
+    void unheard();  // it moves, and the server does not hear of it from us
+    // Once after that, when it rests: it has moved in this game alone and goes back to where the server has it. The
+    // next one to get in would tell of a place far off, and the server would take the vehicle back with the player on it.
+    bool astray(const Vec3& here, const Vec3& known, bool floats);
 
 private:
     enum class Mode : uint8_t { kSettles, kRests, kRolls } mode_ = Mode::kSettles;
     State rest_;
     uint64_t since_ = 0;  // in this mode
     uint64_t still_ = 0;  // since when it has not moved, 0 = it does
+    bool unheard_ = false;
 };
 
 // The speed to tell of a vehicle with passengers only. One that gets faster with nobody at the wheel passes for a cheat

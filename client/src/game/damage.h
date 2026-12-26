@@ -23,4 +23,8 @@ struct Report {
 bool install();
 void take(std::vector<Report>& out);  // what has come since the last call
 
+// EnableVehicleFriendlyFire, whose name says the opposite of what it does: the vehicle this player drives takes no harm
+// from players of its own team (samp.dll 0.3.7-R1 0xa0500).
+void spare_vehicles(bool on);
+
 }  // namespace sampde::damage

@@ -10,6 +10,7 @@
 #include "game/camera.h"
 #include "game/vehicles.h"
 #include "game/world.h"
+#include "keynames.h"
 #include "log.h"
 #include "net/messages.h"
 #include "settings.h"
@@ -172,7 +173,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     if (id == LabelShow::kId) {
         Label label;
         if ((ok = label.info.read(in))) {
-            label.lines = labels::prepare(label.info.text, label.info.colour >> 8);
+            label.lines = labels::prepare(keynames::insert(label.info.text), label.info.colour >> 8);
             g_labels[label.info.id] = std::move(label);
         }
     } else if (id == LabelHide::kId) {
@@ -197,6 +198,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
 
 struct Note {
     std::string text;
+    uint32_t rgb = 0;
     std::shared_ptr<const labels::Lines> lines;
 };
 std::map<int, Note> g_notes;  // parsed /dl texts
@@ -206,9 +208,10 @@ void add_vehicles(std::vector<labels::Item>& items, const std::vector<VehicleNot
         world::ScreenPoint at;
         if (!world::to_screen(v.position, at)) continue;
         Note& n = g_notes[v.id];
-        if (!n.lines || n.text != v.text) {
+        if (!n.lines || n.text != v.text || n.rgb != v.rgb) {
             n.text = v.text;
-            n.lines = labels::prepare(v.text, 0xFFFFFF);
+            n.rgb = v.rgb;
+            n.lines = labels::prepare(v.text, v.rgb);
         }
         labels::Item item;
         item.x = at.x;

@@ -70,6 +70,7 @@ struct Object {
 
     bool own = false;     // a model of SA-MP's own
     bool original = false;  // one of this game's models, drawn with SA's mesh: it has a text, or this game's is off
+    bool no_camera = false;  // the server's: the camera goes through it
     int carrier = -1;     // what it was made with, see sampmodels
     float distance = 0;   // the server's, 0 = the model's
     materials::Own mesh;
@@ -129,6 +130,7 @@ materials::Facing facing_of(uintptr_t object) {
 
 // SA-MP draws a server's texts on SA's mesh of the model, and its maps fit SA's meshes: an object of a model whose
 // mesh this game made otherwise, and any with a text, shows SA's mesh (with this game's materials where it has them).
+// So does one that this game draws with several parts, once the server changes its materials: they are SA's.
 void dress(int id, Object& o, uintptr_t object, uintptr_t actor, int& dressed) {
     bool original = o.own;
     if (!original) {
@@ -136,7 +138,8 @@ void dress(int id, Object& o, uintptr_t object, uintptr_t actor, int& dressed) {
         if (geometry == materials::Geometry::waiting) {
             if (++o.dress_tries <= 600) return;
         } else {
-            original = geometry == materials::Geometry::differs || (geometry == materials::Geometry::same && has_text(o));
+            original = geometry == materials::Geometry::differs || (geometry == materials::Geometry::same && has_text(o)) ||
+                       (geometry == materials::Geometry::parts && !o.materials.empty());
         }
     }
     if (!original && o.materials.empty()) {  // this game's mesh as it is
@@ -294,6 +297,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         o.pos = vec(m.pos);
         o.rot = vec(m.rot);
         o.distance = m.distance;
+        o.no_camera = m.no_camera_collision != 0;
         o.vehicle = m.vehicle;
         o.base = m.object;
         o.offset = vec(m.offset);
@@ -310,6 +314,13 @@ bool on_rpc(uint8_t id, net::BitStream in) {
             it->second.materials[m.material.index] = m.material;
             it->second.redress = true;
         }
+        return true;
+    }
+    case msg::ObjectNoCamera::kId: {
+        msg::ObjectNoCamera m;
+        if (!m.read(in)) return true;
+        auto it = g_objects.find(m.object);
+        if (it != g_objects.end()) it->second.no_camera = true;
         return true;
     }
     case msg::ObjectDestroy::kId: {
@@ -530,6 +541,41 @@ bool place(int id, Place& out) {
     return true;
 }
 
+bool stands(int id, Place& out) {
+    const uintptr_t object = find(id), matrix = object ? mem::field<uintptr_t>(object, off::kEntityMatrix) : 0;
+    if (!matrix) return false;
+    out.basis = {mem::field<Vec3>(matrix, 0), mem::field<Vec3>(matrix, 0x10), mem::field<Vec3>(matrix, 0x20)};
+    out.position = mem::field<Vec3>(matrix, 0x30);
+    return true;
+}
+
+bool turned(int id, Vec3& at, Vec3& degrees) {
+    const auto it = g_objects.find(id);
+    if (it == g_objects.end()) return false;
+    at = it->second.pos;
+    degrees = it->second.rot;
+    return true;
+}
+
+void edit(int id, const Vec3& at, const Vec3& degrees) {
+    const auto it = g_objects.find(id);
+    if (it == g_objects.end()) return;
+    Object& o = it->second;
+    o.pos = at;
+    o.rot = degrees;
+    o.moving = o.placed = false;
+    // Also in the world at once: the handles go with it.
+    if (const uintptr_t object = o.handle >= 0 && !o.attached ? object_of(o.handle) : 0) {
+        put(o, object);
+        o.placed = true;
+    }
+}
+
+int model_of(int id) {
+    const auto it = g_objects.find(id);
+    return it == g_objects.end() ? -1 : it->second.model;
+}
+
 void hurry(bool on) { g_hurry = on; }
 
 int made() {
@@ -544,6 +590,16 @@ void standing(std::vector<Standing>& out) {
         if (o.handle < 0 || o.moving || !o.placed || o.vehicle != msg::kNobody || o.player != msg::kNobody || o.base != msg::kNobody)
             continue;
         if (const uintptr_t object = object_of(o.handle)) out.push_back({id, object});
+    }
+}
+
+void walls(const ped::Vec3& from, float reach, std::vector<uintptr_t>& out) {
+    out.clear();
+    for (const auto& [id, o] : g_objects) {
+        if (o.handle < 0 || o.no_camera || o.vehicle != msg::kNobody || o.player != msg::kNobody) continue;
+        const float dx = o.pos.x - from.x, dy = o.pos.y - from.y, dz = o.pos.z - from.z;
+        if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
+        if (const uintptr_t object = object_of(o.handle)) out.push_back(object);
     }
 }
 
@@ -562,10 +618,19 @@ bool waiting_near(const ped::Vec3& p, float radius) {
 }
 
 int id_of(uintptr_t object) {
-    for (const auto& [id, o] : g_objects) {
-        if (o.handle >= 0 && object_of(o.handle) == object) return id;
+    const auto id = g_by_handle.find(pool::handle_of(mem::at<pool::Pool*>(off::kObjectPool), kObjectSize, object));
+    return id == g_by_handle.end() ? -1 : id->second;
+}
+
+bool goes(int id) {  // samp.dll 0xa2e60
+    const auto it = g_objects.find(id);
+    if (it == g_objects.end()) return false;
+    const Object& o = it->second;
+    if (o.base != msg::kNobody) {
+        const auto base = g_objects.find(o.base);
+        return base != g_objects.end() && base->second.moving;
     }
-    return -1;
+    return o.vehicle != msg::kNobody || o.moving;
 }
 
 }  // namespace sampde::objects

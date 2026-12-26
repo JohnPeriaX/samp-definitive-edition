@@ -33,6 +33,7 @@ void hold_still();  // the game has just put it back after a death
 void show_class(int skin);
 
 void play_sound(int sound);  // one of SA's, where the player is
+void menu_sound(int sound);  // one of its menus: 1 select, 2 back, 3 highlight, 4 error
 
 // For any ped by its handle, also the ones of other players.
 void animate(int32_t ped, const net::msg::ActorAnimation& a);

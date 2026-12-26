@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "game/camera.h"
 #include "game/materials.h"
@@ -13,7 +14,6 @@
 #include "game/ue.h"
 #include "hooks.h"
 #include "log.h"
-#include "ui/png.h"
 #include "ui/txd.h"
 
 namespace sampde::roomsky {
@@ -103,7 +103,7 @@ pictures::Picture picture(const Colours& c) {
         const Colour p = row(c, y);
         for (int x = 0; x < image.width; ++x) image.data.insert(image.data.end(), {p.b, p.g, p.r, 255});
     }
-    return {png::encode(image), false, image.width, image.height};
+    return {std::move(image), false};
 }
 
 // Flat above and below, straight walls between: along them the colours change evenly with the slope, as in SA.

@@ -5,6 +5,7 @@
 #include "game/offsets.h"
 #include "game/online.h"
 #include "game/ped.h"
+#include "game/surfing.h"
 #include "hooks.h"
 #include "log.h"
 
@@ -15,12 +16,16 @@ using mem::field;
 
 constexpr float kOfAHit = 0.33f;  // what the game lets a hit take off a player; samp.dll sends as much
 constexpr int kTorso = 3, kHead = 9;
+constexpr int kFall = 54;
 constexpr size_t kMost = 64;
 
 std::vector<Report> g_reports;
 
 using DamageFn = void(__fastcall*)(uintptr_t calculator, uintptr_t ped, uintptr_t response, uint8_t speak);
 DamageFn o_damage = nullptr;
+using VehicleFn = void(__fastcall*)(uintptr_t vehicle, uintptr_t by, int weapon, float amount, const ped::Vec3* place);
+VehicleFn o_vehicle = nullptr;
+bool g_spares = false;
 
 // What scripts know as the reason of damage. The game has a few numbers more (55 "unidentified", ...).
 bool known(int weapon) {
@@ -52,6 +57,9 @@ bool judge(uintptr_t calculator, uintptr_t on) {
     if (!me || !on || !online::in_session()) return false;
     const uintptr_t by = field<uintptr_t>(calculator, off::kDamageBy);
     if (on == me) {
+        // What it stands on does not hurt it, nor do the bumps of that: samp.dll 0x9eee1.
+        const uintptr_t under = surfing::thing();
+        if (under && (by == under || field<int32_t>(calculator, off::kDamageWeapon) == kFall)) return true;
         const int who = online::player_of(by);
         tell(Report::Kind::Taken, who >= 0 ? who : kNobody, calculator);
         return who >= 0 && online::same_team(who);
@@ -74,9 +82,21 @@ void __fastcall hk_damage(uintptr_t calculator, uintptr_t ped, uintptr_t respons
     o_damage(calculator, ped, response, speak);
 }
 
+void __fastcall hk_vehicle(uintptr_t vehicle, uintptr_t by, int weapon, float amount, const ped::Vec3* place) {
+    if (g_spares && by && field<uintptr_t>(vehicle, off::kVehicleDriver) == ped::local() && online::in_session()) {
+        const int who = online::player_of(by);
+        if (who >= 0 && online::same_team(who)) return;
+    }
+    o_vehicle(vehicle, by, weapon, amount, place);
+}
+
 }  // namespace
 
+void spare_vehicles(bool on) { g_spares = on; }
+
 bool install() {
+    hooks::attach("CVehicle::InflictDamage", &mem::at<uint8_t>(off::kFnVehicleHurt), off::kSigVehicleHurt,
+                  reinterpret_cast<void*>(&hk_vehicle), reinterpret_cast<void**>(&o_vehicle));
     return hooks::attach("CPedDamageResponseCalculator::ComputeDamageResponse", &mem::at<uint8_t>(off::kFnDamageResponse),
                          off::kSigDamageResponse, reinterpret_cast<void*>(&hk_damage),
                          reinterpret_cast<void**>(&o_damage));

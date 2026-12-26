@@ -13,6 +13,7 @@
 #include <string>
 
 #include "debuglog.h"
+#include "keynames.h"
 #include "lang.h"
 #include "net/aimrate.h"
 #include "net/bitstream.h"
@@ -191,9 +192,10 @@ bool read_foot_sync(BitStream& in, uint16_t& player, FootSync& s) {
         return false;
     s.weapon &= 0x3F;
     if (has) {
-        uint16_t on = 0;
-        float offset = 0;
-        if (!in.read_u16(on) || !in.read_float(offset) || !in.read_float(offset) || !in.read_float(offset)) return false;
+        Surf& f = s.surf;
+        if (!in.read_u16(f.on) || !in.read_float(f.x) || !in.read_float(f.y) || !in.read_float(f.z)) return false;
+        const auto sane = [](float v) { return v > -100.0f && v < 100.0f; };  // samp.dll 0x11130
+        if (f.on >= Surf::kEnd || !sane(f.x) || !sane(f.y) || !sane(f.z)) f = {};
     }
     if (!in.read_bit(has)) return false;
     return !has || (in.read_u16(s.anim_id) && in.read_u16(s.anim_flags));
@@ -295,8 +297,8 @@ BitStream foot_packet(const LocalState& local) {
     s.write_u8(weapon_byte(local));
     s.write_u8(local.special_action);
     for (float v : {local.vx, local.vy, local.vz}) s.write_float(v);
-    for (int k = 0; k < 3; ++k) s.write_float(0.0f);  // surfing offset
-    s.write_u16(0);  // surfing id
+    for (float v : {local.surf.x, local.surf.y, local.surf.z}) s.write_float(v);
+    s.write_u16(local.surf.on);
     s.write_u16(local.anim_id);
     s.write_u16(local.anim_flags);
     return s;
@@ -722,6 +724,45 @@ void Session::send_textdraw_click(int textdraw) {
     queue_rpc(rpc::kTextDrawClick, std::move(bs));
 }
 
+namespace {
+void write(BitStream& bs, const msg::Vec& v) {
+    for (const float f : {v.x, v.y, v.z}) bs.write_float(f);
+}
+}  // namespace
+
+void Session::send_edited(int answer, bool player_object, int object, const msg::Vec& at, const msg::Vec& degrees) {
+    BitStream bs;
+    bs.write_bit(player_object);
+    bs.write_u16(static_cast<uint16_t>(object));
+    bs.write_u32(static_cast<uint32_t>(answer));
+    write(bs, at);
+    write(bs, degrees);
+    queue_rpc(msg::EditObject::kId, std::move(bs));
+}
+
+void Session::send_edited(int answer, int slot, const msg::AttachedObject& w) {
+    BitStream bs;
+    bs.write_u32(static_cast<uint32_t>(answer));
+    bs.write_u32(static_cast<uint32_t>(slot));
+    bs.write_u32(w.model);
+    bs.write_u32(w.bone);
+    write(bs, w.offset);
+    write(bs, w.rot);
+    write(bs, w.scale);
+    bs.write_u32(w.colour1);
+    bs.write_u32(w.colour2);
+    queue_rpc(msg::EditWorn::kId, std::move(bs));
+}
+
+void Session::send_chosen(int object, int model, const msg::Vec& at) {
+    BitStream bs;
+    bs.write_u32(0);  // samp.dll always says so, also of an object only this player has
+    bs.write_u16(static_cast<uint16_t>(object));
+    bs.write_u32(static_cast<uint32_t>(model));
+    write(bs, at);
+    queue_rpc(msg::kObjectSelect, std::move(bs));
+}
+
 void Session::request_scores() { queue_rpc(rpc::kScores, BitStream()); }
 
 void Session::send_click_player(int player, int source) {
@@ -899,7 +940,7 @@ void Session::run() {
                       in.read_bit(no_markers) && in.read_bit(tags_need_sight) && in.read_bit(info.manual_engine) &&
                       in.read_u32(info.classes) && in.read_u16(my_id) && in.read_bit(info.name_tags) &&
                       in.read_u32(info.player_markers) &&
-                      in.read_u8(hour) && in.read_u8(weather) && in.read_float(f) && in.read_bit(b) &&
+                      in.read_u8(hour) && in.read_u8(weather) && in.read_float(info.gravity) && in.read_bit(b) &&
                       in.read_u32(u) && in.read_bit(b) && in.read_u32(info.foot_rate) && in.read_u32(info.car_rate) &&
                       in.read_u32(info.weapon_rate) && in.read_u32(u) && in.read_u32(info.lag_comp) &&
                       in.read_str8(server_name);
@@ -961,7 +1002,7 @@ void Session::run() {
                 NLOG("chat: %s", text.c_str());
                 GameEvent e = event(GameEvent::Kind::Chat);
                 e.colour = colour >> 8;
-                e.text = std::move(text);
+                e.text = keynames::insert(text);
                 push(std::move(e));
             }
             break;
@@ -1107,7 +1148,10 @@ void Session::run() {
         }
         case rpc::kCameraLookAt: {
             GameEvent e = event(GameEvent::Kind::CameraLookAt);
-            if (in.read_float(e.f[0]) && in.read_float(e.f[1]) && in.read_float(e.f[2])) push(std::move(e));
+            uint8_t cut = 0;
+            if (!in.read_float(e.f[0]) || !in.read_float(e.f[1]) || !in.read_float(e.f[2])) break;
+            if (in.read_u8(cut)) e.i[0] = cut;  // CAMERA_MOVE, CAMERA_CUT
+            push(std::move(e));
             break;
         }
         case rpc::kSetFacing:
@@ -1258,6 +1302,22 @@ void Session::run() {
                         publish_players();
                     }
                     break;  // the game needs nothing else from it
+                } else if (rpc_id == msg::DeathMessage::kId) {
+                    msg::DeathMessage m;
+                    if (!m.read(in)) break;
+                    // The names now: who has just left is not there any more when the game gets to it.
+                    GameEvent e = event(GameEvent::Kind::Kill);
+                    e.i[0] = m.reason;
+                    if (const auto it = players.find(m.killer); it != players.end()) {
+                        e.strings[0] = it->second.name;
+                        e.colour = it->second.colour;
+                    }
+                    if (const auto it = players.find(m.player); it != players.end()) {
+                        e.strings[1] = it->second.name;
+                        e.i[1] = static_cast<int32_t>(it->second.colour);
+                    }
+                    push(std::move(e));
+                    break;
                 }
                 GameEvent e = event(GameEvent::Kind::World);
                 e.i[0] = rpc_id;

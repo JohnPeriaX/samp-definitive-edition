@@ -3,6 +3,44 @@
 What changed in each release. The launcher installs new releases by itself; the newest one is on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [1.2.0](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.2.0) - 2026-12-25
+
+**Players**
+
+- **Getting into vehicles is seen.** Others walk to the door, open it and sit down. Many of them used to appear in the seat at once, because their own packets broke off the walk.
+- **On a moving vehicle everybody keeps their place:** in the bed of a pickup, on a boat, a trailer or a moving platform, at any speed. Ten people on a fast pickup used to fly about it by metres. You are held there too as long as you do not walk, and what you stand on does not hurt you.
+- **Fist fights as in San Andreas.** One blow for a click. While you aim, F makes the special moves of your fighting style and the jump key blocks.
+- **Nobody is thrown away** when they land on another player.
+- **Players who have not moved since you came** sit in their vehicles instead of standing in them.
+- **Heads** follow where players look, or not: `/headmove`.
+
+**Vehicles**
+
+- **All 256 colours of SA-MP.** The game knew only half of them and showed another one for the rest. Tuning parts take the colour of the vehicle under a paintjob too.
+- **Number plates of the server** (`SetVehicleNumberPlate`), in the letters of this game.
+- **Doors, bonnet, boot, windows, locks, alarms and sirens** as the server sets them, strobe lights on both sides, and a torn-off bonnet stays off after a visit to an interior.
+- **Vehicles that touch drive on.** The game slowed or threw them by the length of a frame, so it was worse with more frames per second.
+- **What other drivers move is seen:** the nozzles of a Hydra, ramps, forks, beds, blades and tow hooks, hydraulics, and how far a bike leans. The number pad moves yours, as in San Andreas.
+- **A motorbike no longer slides away** while somebody gets on.
+
+**Screen and sound**
+
+- **Music of the server** (`PlayAudioStreamForPlayer`): MP3, OGG, WAV, radio stations and play lists, as loud as the music in the settings of the game. `/audiomsg` turns its messages off.
+- **SA-MP's menus** (`CreateMenu`), **the kill list** (F9 hides it), camera moves that glide, and cameras on objects.
+- **Objects of the server, their textures and signs** appear much sooner.
+- **Shots and explosions far away are silent.** They were heard over the whole map. Explosions shake the camera as the server says.
+- **Names of keys** in the server's messages: `~k~~CONVERSATION_YES~` is the key you really have there.
+- **The editor of objects and accessories** (`EditObject`, `EditAttachedObject`, `SelectObject`): drag an axis to move, turn or scale, save with the tick, cancel with Esc. Hold the sprint key to look around.
+- **No hints of the story** in the corner any more.
+
+**The game**
+
+- **More frames per second,** with the same picture: a new one is begun without waiting for the last one to be shown. `/fpsboost` or F3 turns it off.
+- **Gravity of the server** (`SetGravity`).
+- **Steam sees that the game is closed.** It could say for ever that the game is running, once a page had been opened from the game's menu.
+
+**Not there yet:** changes made in mod shops, stunt bonuses and the crime reports of the police radio.
+
 ## [1.1.0](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.1.0) - 2026-12-24
 
 Everything the client can do so far, in one list. The numbers start anew here: this is build 0.93 with nothing changed but its number.

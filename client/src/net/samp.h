@@ -11,12 +11,25 @@
 
 namespace sampde::net {
 
+namespace msg {  // net/messages.h
+struct Vec;
+struct AttachedObject;
+}  // namespace msg
+
 struct SpawnInfo {
     uint8_t team = 255;
     uint32_t skin = 0;
     float x = 0, y = 0, z = 0, rot = 0;
     uint32_t weapons[3] = {};
     uint32_t ammo[3] = {};
+};
+
+// What somebody on foot stands on when that moves, and where there: whoever sees them puts them at that place on it.
+struct Surf {
+    static constexpr uint16_t kObjects = 2000;  // from here on objects, below it vehicles
+    static constexpr uint16_t kEnd = 3000;
+    uint16_t on = 0;                            // 0 = on nothing of the kind
+    float x = 0, y = 0, z = 0;                  // from its middle to the right, to the front and up
 };
 
 // Another player's on-foot state, as the server relays it (packet 207).
@@ -29,6 +42,7 @@ struct FootSync {
     uint16_t keys = 0;
     int16_t left_right = 0, up_down = 0;
     uint16_t anim_id = 0, anim_flags = 0;
+    Surf surf;
 
     // Degrees, 0 = north, counter-clockwise like the game. SA-MP's quaternions are conjugated: a turn by h
     // about Z is (cos h/2, 0, 0, -sin h/2), see refs/open.mp/SDK/include/gtaquat.hpp.
@@ -139,6 +153,7 @@ struct ServerInfo {
     bool manual_engine = false;       // the server switches engines and lights
     uint32_t foot_rate = 30, car_rate = 30, weapon_rate = 30;  // ms between syncs
     uint32_t lag_comp = 1;  // the server's lagcompmode, SA-MP's ShotCompMode
+    float gravity = 0.008f;              // SetGravity
     bool vehicle_friendly_fire = false;  // EnableVehicleFriendlyFire: SA-MP's name for it, it PROTECTS: see damage.h
 };
 
@@ -183,6 +198,7 @@ struct GameEvent {
         PlayerShot,    // i[0] = id, shot
         PlayerSkin,    // i[0] = id, i[1] = skin
         World,         // any other RPC of net/messages.h: i[0] = its id, data = its payload
+        Kill,          // a line of the kill list: i[0] = the reason, strings = killer, victim, colour and i[1] = theirs 0xRRGGBBAA
         Markers,       // packet ID_MARKERS_SYNC: data = what follows its id
     };
     Kind kind = Kind::Chat;
@@ -217,6 +233,7 @@ struct LocalState {
     uint8_t special_action = 0;  // SPECIAL_ACTION_*, 1 = crouching
     uint8_t extra_key = 0;       // 1 = Y, 2 = N, 3 = H
     uint16_t anim_id = 0, anim_flags = 0;  // the animation it plays, see net/animations.h
+    Surf surf;
     AimSync aim;
     bool has_aim = false;
     bool turret = false;         // it drives one with a gun of its own: its aim goes out with every packet
@@ -309,6 +326,10 @@ public:
     void send_click_map(float x, float y, float z);  // the mark the player put on the map of the menu
     void send_menu_row(int row);  // chosen in the server's menu
     void send_menu_left();        // or the menu was left without
+    // What became of an object or of something worn in the editor: 0 = cancelled, 1 = saved, 2 = on the way.
+    void send_edited(int answer, bool player_object, int object, const msg::Vec& at, const msg::Vec& degrees);
+    void send_edited(int answer, int slot, const msg::AttachedObject& worn);
+    void send_chosen(int object, int model, const msg::Vec& at);  // clicked after SelectObject
     void send_camera_target(const CameraTarget& target);  // what the camera looks at, for a server that has asked
     void send_rcon(const std::string& command);       // CP1251
     NetSummary net_summary();

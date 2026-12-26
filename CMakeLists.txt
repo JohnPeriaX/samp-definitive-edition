@@ -40,10 +40,27 @@ target_include_directories(imgui SYSTEM PUBLIC third_party/imgui third_party/img
 target_compile_definitions(imgui PUBLIC
   IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_WIN32_FUNCTIONS IMGUI_ENABLE_FREETYPE)
 
+# What the music of a server comes as: MP3 (minimp3, a header) and Ogg Vorbis, the parts that decode.
+file(GLOB SAMPDE_VORBIS CONFIGURE_DEPENDS third_party/vorbis/lib/*.c)
+add_library(vorbis STATIC third_party/ogg/src/bitwise.c third_party/ogg/src/framing.c ${SAMPDE_VORBIS})
+target_include_directories(vorbis SYSTEM PUBLIC third_party/ogg/include third_party/vorbis/include)
+target_include_directories(vorbis PRIVATE third_party/vorbis/lib)
+target_compile_options(vorbis PRIVATE /W0)
+add_library(samp_sound STATIC
+  client/src/sound/decode.cpp
+  client/src/sound/download.cpp
+  client/src/sound/player.cpp)
+target_include_directories(samp_sound PUBLIC client/src)
+target_include_directories(samp_sound SYSTEM PRIVATE third_party/minimp3)
+target_compile_definitions(samp_sound PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+target_compile_options(samp_sound PRIVATE /W4 /permissive- /utf-8 /EHsc)
+target_link_libraries(samp_sound PRIVATE vorbis ws2_32 winhttp ole32)
+
 # SA-MP network code (RakNet-compatible transport + SA-MP session), shared by the
 # client DLL and the console probe.
 add_library(samp_net STATIC
   client/src/debuglog.cpp
+  client/src/keynames.cpp
   client/src/lang.cpp
   client/src/net/animations.cpp
   client/src/net/auth.cpp
@@ -92,7 +109,11 @@ add_library(samp_client SHARED
   client/src/game/films.cpp
   client/src/game/bridge.cpp
   client/src/game/camera.cpp
+  client/src/game/music.cpp
+  client/src/game/platerules.cpp
+  client/src/game/plates.cpp
   client/src/game/car.cpp
+  client/src/game/carpaint.cpp
   client/src/game/commands.cpp
   client/src/game/crowd.cpp
   client/src/game/driveby.cpp
@@ -100,6 +121,7 @@ add_library(samp_client SHARED
   client/src/game/streamer.cpp
   client/src/game/footing.cpp
   client/src/game/acting.cpp
+  client/src/game/ahead.cpp
   client/src/game/pillion.cpp
   client/src/game/poses.cpp
   client/src/game/shots.cpp
@@ -134,6 +156,7 @@ add_library(samp_client SHARED
   client/src/game/matrules.cpp
   client/src/game/slots.cpp
   client/src/game/pictures.cpp
+  client/src/game/textures.cpp
   client/src/game/runmesh.cpp
   client/src/game/sampmodels.cpp
   client/src/ui/png.cpp
@@ -152,12 +175,22 @@ add_library(samp_client SHARED
   client/src/game/radar.cpp
   client/src/game/radarmap.cpp
   client/src/game/gangzones.cpp
+  client/src/game/gravity.cpp
+  client/src/game/aboard.cpp
+  client/src/game/edit.cpp
+  client/src/game/surfing.cpp
+  client/src/game/carriage.cpp
   client/src/game/route.cpp
   client/src/game/mapmark.cpp
   client/src/game/modeltable.cpp
   client/src/game/shapes.cpp
   client/src/game/walkstyle.cpp
   client/src/game/world.cpp
+  client/src/game/heads.cpp
+  client/src/game/links.cpp
+  client/src/game/contact.cpp
+  client/src/game/farsounds.cpp
+  client/src/game/cameratarget.cpp
   client/src/game/worldmap.cpp
   client/src/game/roomlight.cpp
   client/src/game/roomsky.cpp
@@ -167,7 +200,10 @@ add_library(samp_client SHARED
   client/src/ui/chat.cpp
   client/src/ui/chatwords.cpp
   client/src/ui/classselect.cpp
+  client/src/ui/servermenu.cpp
+  client/src/ui/kills.cpp
   client/src/ui/dialog.cpp
+  client/src/ui/editor.cpp
   client/src/ui/keyboard.cpp
   client/src/ui/labels.cpp
   client/src/ui/txd.cpp
@@ -190,6 +226,8 @@ add_library(samp_client SHARED
   client/src/ui/overlay.cpp
   client/src/ui/menu.cpp
   client/src/ui/netstats.cpp
+  client/src/ui/nowplaying.cpp
+  client/src/ui/platetext.cpp
   client/src/ui/palette.cpp
   client/src/ui/router.cpp
   client/src/ui/scoreboard.cpp
@@ -204,7 +242,7 @@ set_source_files_properties(client/res/samp_de.rc PROPERTIES OBJECT_DEPENDS
   "${CMAKE_SOURCE_DIR}/client/res/nullcode.png;${CMAKE_SOURCE_DIR}/client/res/nvidia.png;${CMAKE_SOURCE_DIR}/client/res/unreal.png;${CMAKE_SOURCE_DIR}/client/res/openmp.png;${CMAKE_SOURCE_DIR}/client/res/plate.png;${CMAKE_SOURCE_DIR}/LICENSE;${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md;${CMAKE_SOURCE_DIR}/client/res/world_main.bin")
 target_compile_definitions(samp_client PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_compile_options(samp_client PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /EHsc>)
-target_link_libraries(samp_client PRIVATE minhook imgui samp_net user32 ole32 shell32 windowscodecs)
+target_link_libraries(samp_client PRIVATE minhook imgui samp_net samp_sound user32 ole32 shell32 windowscodecs)
 # RelWithDebInfo links for the debugger unless told otherwise: padded, every call through a table, all unused code kept.
 target_link_options(samp_client PRIVATE /INCREMENTAL:NO /OPT:REF /OPT:ICF)
 

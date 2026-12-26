@@ -16,7 +16,7 @@ struct Image {
     int width = 0, height = 0;
     uint32_t pitch = 0;         // bytes per row of 4x4 blocks (BCn) or of pixels
     std::vector<uint8_t> data;  // the first mip level
-    std::vector<std::vector<uint8_t>> levels;  // BCn: the smaller mip levels the file has, each half as large
+    std::vector<std::vector<uint8_t>> levels;  // the smaller mip levels, each half as large: those the file has (BCn)
     bool alpha = false;         // the dictionary says it has alpha (BC1: cut out where it is 0)
 };
 
@@ -29,5 +29,8 @@ bool to_bgra(Image& image);
 
 // Halves a BGRA8 image (2x2 boxes) while it is larger than `side` either way.
 void shrink_to(Image& image, int side);
+
+// Makes the smaller levels of a BGRA8 image, down to one pixel (2x2 boxes, a colour counts as much as its alpha).
+void add_levels(Image& image);
 
 }  // namespace sampde::txd

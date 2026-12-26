@@ -14,7 +14,6 @@
 #include <utility>
 
 #include "log.h"
-#include "ui/png.h"
 #include "ui/rwmodel.h"
 #include "ui/sprites.h"
 
@@ -29,9 +28,14 @@ struct Kept {
     std::shared_ptr<const T> what;  // null when ready: there is none
 };
 
+// Jobs for one thread or more, done in the order they come.
+struct Line {
+    std::deque<std::function<void(rwmodel::Library*)>> jobs;
+    std::condition_variable wake;
+};
+
 std::mutex g_mutex;
-std::condition_variable g_wake;
-std::deque<std::function<void(rwmodel::Library*)>> g_jobs;  // these four under g_mutex
+Line g_reading, g_drawing;  // these five under g_mutex: for the thread that has the files; for those that need none
 std::map<int, Kept<runmesh::Mesh>> g_meshes;
 std::map<std::string, Kept<Picture>> g_textures;
 std::map<std::string, Kept<Picture>> g_texts;
@@ -40,22 +44,42 @@ std::atomic<bool> g_settled{false};
 bool g_started = false;
 
 std::shared_ptr<const Picture> picture_of(txd::Image image) {
-    if (image.format != txd::Format::BGRA8 && !txd::to_bgra(image)) return nullptr;
     auto p = std::make_shared<Picture>();
-    p->width = image.width;
-    p->height = image.height;
-    const size_t pitch = image.pitch ? image.pitch : static_cast<size_t>(image.width) * 4;
-    for (int y = 0; y < image.height && !p->alpha; ++y)
-        for (int x = 0; x < image.width; ++x) {
+    txd::Image plain;
+    if (image.format != txd::Format::BGRA8) {
+        plain = image;
+        if (!txd::to_bgra(plain)) return nullptr;
+        if (!image.levels.empty()) p->image = std::move(image);  // stays compressed
+    } else {
+        plain = std::move(image);
+    }
+    const size_t pitch = plain.pitch ? plain.pitch : static_cast<size_t>(plain.width) * 4;
+    for (int y = 0; y < plain.height && !p->alpha; ++y)
+        for (int x = 0; x < plain.width; ++x) {
             const size_t at = static_cast<size_t>(y) * pitch + static_cast<size_t>(x) * 4 + 3;
-            if (at < image.data.size() && image.data[at] < 250) {
+            if (at < plain.data.size() && plain.data[at] < 250) {
                 p->alpha = true;
                 break;
             }
         }
-    p->png = png::encode(image);
-    if (p->png.empty()) return nullptr;
-    return p;
+    if (p->image.data.empty()) {
+        txd::add_levels(plain);
+        p->image = std::move(plain);
+    }
+    return p->image.data.empty() ? nullptr : p;
+}
+
+void work_off(Line& line, rwmodel::Library* library) {
+    for (;;) {
+        std::function<void(rwmodel::Library*)> job;
+        {
+            std::unique_lock<std::mutex> lock(g_mutex);
+            line.wake.wait(lock, [&line] { return !line.jobs.empty(); });
+            job = std::move(line.jobs.front());
+            line.jobs.pop_front();
+        }
+        job(library);
+    }
 }
 
 void work() {
@@ -68,21 +92,17 @@ void work() {
     }
     g_library = library;
     g_settled = true;
-    for (;;) {
-        std::function<void(rwmodel::Library*)> job;
-        {
-            std::unique_lock<std::mutex> lock(g_mutex);
-            g_wake.wait(lock, [] { return !g_jobs.empty(); });
-            job = std::move(g_jobs.front());
-            g_jobs.pop_front();
-        }
-        job(library);
-    }
+    work_off(g_reading, library);
+}
+
+void draw() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    work_off(g_drawing, nullptr);
 }
 
 // What is kept under that key, or the job to get it.
 template <typename Map, typename T>
-State ask(Map& map, const typename Map::key_type& key, std::shared_ptr<const T>& out,
+State ask(Line& line, Map& map, const typename Map::key_type& key, std::shared_ptr<const T>& out,
           std::function<std::shared_ptr<const T>(rwmodel::Library*)> make) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const auto it = map.find(key);
@@ -91,13 +111,20 @@ State ask(Map& map, const typename Map::key_type& key, std::shared_ptr<const T>&
         return !it->second.ready ? State::waiting : out ? State::ready : State::none;
     }
     map[key] = {};
-    g_jobs.push_back([&map, key, make = std::move(make)](rwmodel::Library* library) {
+    line.jobs.push_back([&map, key, make = std::move(make)](rwmodel::Library* library) {
         std::shared_ptr<const T> made = make(library);
         std::lock_guard<std::mutex> inner(g_mutex);
         map[key] = {true, std::move(made)};
     });
-    g_wake.notify_one();
+    line.wake.notify_one();
     return State::waiting;
+}
+
+template <typename Map>
+void forget(Map& map, const typename Map::key_type& key) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const auto it = map.find(key);
+    if (it != map.end() && it->second.ready) map.erase(it);
 }
 
 }  // namespace
@@ -106,6 +133,8 @@ void start() {
     if (g_started) return;
     g_started = true;
     std::thread(work).detach();
+    const int more = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 4, 1, 3);
+    for (int i = 0; i < more; ++i) std::thread(draw).detach();
 }
 
 bool settled() { return g_settled; }
@@ -121,7 +150,7 @@ bool known_model(int id) {
 }
 
 State mesh(int model, std::shared_ptr<const runmesh::Mesh>& out) {
-    return ask<decltype(g_meshes), runmesh::Mesh>(g_meshes, model, out, [model](rwmodel::Library* library) {
+    return ask<decltype(g_meshes), runmesh::Mesh>(g_reading, g_meshes, model, out, [model](rwmodel::Library* library) {
         auto made = std::make_shared<runmesh::Mesh>();
         rwmodel::Model read;
         std::string why = "no original game";
@@ -144,18 +173,18 @@ State mesh(int model, std::shared_ptr<const runmesh::Mesh>& out) {
     });
 }
 
-void forget_mesh(int model) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    const auto it = g_meshes.find(model);
-    if (it != g_meshes.end() && it->second.ready) g_meshes.erase(it);
-}
+void forget_mesh(int model) { forget(g_meshes, model); }
 
 State texture(const std::string& txd, const std::string& name, std::shared_ptr<const Picture>& out) {
-    return ask<decltype(g_textures), Picture>(g_textures, txd + ":" + name, out, [txd, name](rwmodel::Library* library) {
+    return ask<decltype(g_textures), Picture>(g_reading, g_textures, txd + ":" + name, out, [txd, name](rwmodel::Library* library) {
         const txd::Image* image = library ? library->picture(txd, name) : nullptr;
         return image ? picture_of(*image) : std::shared_ptr<const Picture>();
     });
 }
+
+void forget_texture(const std::string& txd, const std::string& name) { forget(g_textures, txd + ":" + name); }
+
+void forget_text(const signtext::Text& text) { forget(g_texts, key_of(text)); }
 
 std::string key_of(const signtext::Text& t) {
     char head[96];
@@ -169,7 +198,7 @@ State text(const signtext::Text& t, std::shared_ptr<const Picture>& out) {
         if (g_texts.size() > kMostTexts)
             for (auto it = g_texts.begin(); it != g_texts.end();) it = it->second.ready ? g_texts.erase(it) : std::next(it);
     }
-    return ask<decltype(g_texts), Picture>(g_texts, key_of(t), out, [t](rwmodel::Library*) {
+    return ask<decltype(g_texts), Picture>(g_drawing, g_texts, key_of(t), out, [t](rwmodel::Library*) {
         txd::Image image;
         return signtext::draw(t, image) ? picture_of(std::move(image)) : std::shared_ptr<const Picture>();
     });

@@ -33,9 +33,24 @@ struct Slot {
     materials::Wearing what;
     materials::Worn worn;
     int tries = 0, wait = 0;
+    msg::AttachedObject told;
 };
 std::map<int, std::array<Slot, kPlaces>> g_players;  // by the server's id
 bool g_reset = false;
+int g_me = -1;  // our player's id
+
+rot::Worn place_of(const msg::AttachedObject& m) {
+    const float offset[3] = {m.offset.x, m.offset.y, m.offset.z}, degrees[3] = {m.rot.x, m.rot.y, m.rot.z},
+                scale[3] = {m.scale.x, m.scale.y, m.scale.z};
+    return rot::worn_on_bone(offset, degrees, scale);
+}
+
+Slot* own(int slot) {
+    const auto it = g_players.find(g_me);
+    if (slot < 0 || slot >= kSlots || it == g_players.end()) return nullptr;
+    Slot& s = it->second[static_cast<size_t>(slot)];
+    return s.on ? &s : nullptr;
+}
 
 void take_off_all(std::array<Slot, kPlaces>& slots) {
     for (Slot& s : slots) materials::take_off(s.worn);
@@ -59,9 +74,33 @@ bool on_rpc(uint8_t id, const net::BitStream& data) {
     s.on = true;
     s.what.model = static_cast<int>(m.model);
     s.what.bone = kBones[m.bone];
-    const float offset[3] = {m.offset.x, m.offset.y, m.offset.z}, degrees[3] = {m.rot.x, m.rot.y, m.rot.z},
-                scale[3] = {m.scale.x, m.scale.y, m.scale.z};
-    s.what.place = rot::worn_on_bone(offset, degrees, scale);
+    s.what.place = place_of(m);
+    s.told = m;
+    return true;
+}
+
+bool look(int slot, msg::AttachedObject& out) {
+    const Slot* s = own(slot);
+    if (s) out = s->told;
+    return s != nullptr;
+}
+
+void edit(int slot, const msg::AttachedObject& changed) {
+    Slot* s = own(slot);
+    if (!s) return;
+    s->told.offset = changed.offset, s->told.rot = changed.rot, s->told.scale = changed.scale;
+    s->what.place = place_of(s->told);
+    materials::put(s->worn, s->what.place);
+}
+
+bool where(int slot, ped::Vec3& at, ped::Vec3 (&bone)[3], ped::Vec3 (&itself)[3]) {
+    const Slot* s = own(slot);
+    rot::Quat turn;
+    float place[3];
+    if (!s || !materials::where(s->worn, turn, place)) return false;
+    at = {place[0] / 100, -place[1] / 100, place[2] / 100};
+    rot::unreal_axes(turn, itself);
+    rot::unreal_axes(rot::normalized(rot::product(turn, rot::conjugate(s->what.place.rotation))), bone);
     return true;
 }
 
@@ -78,6 +117,7 @@ void hold(int player, const acting::Thing* thing) {
 }
 
 void update(int me, PlayerHandle handle_of) {
+    g_me = me;
     if (g_reset) {
         g_reset = false;
         for (auto& [id, slots] : g_players) take_off_all(slots);

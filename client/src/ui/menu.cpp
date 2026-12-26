@@ -11,6 +11,7 @@
 #include "settings.h"
 #include "ui/chat.h"
 #include "ui/classselect.h"
+#include "ui/kills.h"
 #include "ui/loading.h"
 #include "ui/netstats.h"
 #include "ui/overlay.h"
@@ -53,6 +54,7 @@ constexpr HelpRow kHelp[] = {
     {nullptr, Id::key_network, Id::help_network, VK_F5},
     {"F7", {}, Id::help_fade, VK_F7},
     {"F8", {}, Id::help_screenshot, VK_F8},
+    {"F9", {}, Id::help_kills, VK_F9},
     {"PageUp, PageDown", {}, Id::help_scroll, 0},
     {nullptr, Id::key_history, Id::help_history, 0},
     {"G", {}, Id::help_passenger, 0},
@@ -70,8 +72,11 @@ constexpr CommandRow kCommands[] = {
     {"/fontsize", Id::command_fontsize, Key::FontStep},
     {"/pagesize", Id::command_pagesize, Key::ChatLines},
     {"/fpslimit", Id::command_fpslimit, Key::FpsLimit},
+    {"/fpsboost", Id::command_fpsboost, Key::FpsBoost},
     {"/nametagstatus", Id::command_nametagstatus, Key::PausedSign},
+    {"/headmove", Id::command_headmove, Key::HeadMove},
     {"/dl", Id::command_dl, Key::VehicleLabels},
+    {"/ctd", Id::command_ctd, Key::CameraTarget},
     {"/save", Id::command_save, Key::Count},
     {"/rs", Id::command_rs, Key::Count},
     {"/interior", Id::command_interior, Key::Count},
@@ -95,13 +100,15 @@ constexpr SettingRow kSettings[] = {
     {Id::setting_name_tags, Key::NameTags},
     {Id::setting_paused_sign, Key::PausedSign},
     {Id::setting_fps_limit, Key::FpsLimit},
+    {Id::setting_fps_boost, Key::FpsBoost},
     {Id::setting_reset, Key::Count},
 };
 
 constexpr int kChatSteps[] = {100, 60, 30, 0};
 
 bool is_switch(Key key) {
-    return key == Key::Timestamp || key == Key::NameTags || key == Key::PausedSign || key == Key::VehicleLabels;
+    return key == Key::Timestamp || key == Key::NameTags || key == Key::PausedSign || key == Key::VehicleLabels ||
+           key == Key::HeadMove || key == Key::CameraTarget || key == Key::FpsBoost;
 }
 
 std::vector<int> choices(Key key) {
@@ -275,6 +282,7 @@ void press(int key) {
     }
     case VK_F4: classselect::ask_again(); break;
     case VK_F8: screenshot::request(); break;
+    case VK_F9: kills::toggle(); break;
     case VK_TAB: scoreboard::open(); break;
     case 'T': chat::open(); break;
     default: break;
@@ -297,7 +305,7 @@ bool handle_message(const MSG& msg) {
     }
     if (msg.message != WM_KEYDOWN || !overlay::active() || !overlay::hud_visible() || !loading::finished() || chat::typing()) return false;
     const Page page = page_of(key);
-    if (page == Page::None && key != VK_F4 && key != VK_F5 && key != VK_F7 && key != VK_F8) return false;
+    if (page == Page::None && key != VK_F4 && key != VK_F5 && key != VK_F7 && key != VK_F8 && key != VK_F9) return false;
     g_swallowed.set(key);
     if (msg.lParam & 0x40000000) return true;  // held
     if (page != Page::None && palette::is_open()) {

@@ -8,6 +8,7 @@
 #include "game/memory.h"
 #include "game/offsets.h"
 #include "game/remote.h"
+#include "game/surfing.h"
 #include "hooks.h"
 #include "log.h"
 
@@ -158,9 +159,17 @@ bool go_through(uintptr_t a, uintptr_t b) {
     return same_level(ped::position(a), ped::position(b));
 }
 
+// Another player who goes with something meets nobody, only the local player if that stands on the same thing.
+bool goes_by(uintptr_t a, uintptr_t b) {
+    const int first = remote::carried(a), second = remote::carried(b);
+    if (!first && !second) return false;
+    const uintptr_t me = ped::local();
+    return !surfing::on() || !((a == me && second == surfing::on()) || (b == me && first == surfing::on()));
+}
+
 void __fastcall hk_pre_collision(uintptr_t ped, uintptr_t other, bool shift, bool* no_collision, bool* ignored, bool* fixed,
                                  bool* stuck) {
-    if (go_through(ped, other)) {
+    if (goes_by(ped, other) || go_through(ped, other)) {
         *no_collision = true;
         return;
     }
@@ -192,6 +201,7 @@ void update(bool in_world) {
     const ped::Vec3 at = ped::position(me);
     remote::peds(peds);
     for (const uintptr_t other : peds) {
+        if (goes_by(me, other)) continue;
         const ped::Vec3 p = ped::position(other);
         if (flat(at, p) < 3) around.push_back({other, p});
     }

@@ -15,16 +15,21 @@
 #include "config.h"
 #include "game/arrival.h"
 #include "game/bridge.h"
+#include "game/carriage.h"
+#include "game/contact.h"
 #include "game/crowd.h"
 #include "game/driveby.h"
 #include "game/damage.h"
 #include "game/films.h"
+#include "game/farsounds.h"
 #include "game/firstsight.h"
 #include "game/footing.h"
 #include "game/gamefiles.h"
 #include "game/grass.h"
+#include "game/heads.h"
 #include "game/gunwalk.h"
 #include "game/limits.h"
+#include "game/links.h"
 #include "game/mapactors.h"
 #include "game/mapmark.h"
 #include "game/memory.h"
@@ -33,6 +38,7 @@
 #include "game/online.h"
 #include "game/pillion.h"
 #include "game/acting.h"
+#include "game/ahead.h"
 #include "game/remote.h"
 #include "game/shots.h"
 #include "game/sacamera.h"
@@ -41,10 +47,12 @@
 #include "game/singleplayer.h"
 #include "game/sky.h"
 #include "game/socialclub.h"
+#include "game/surfing.h"
 #include "game/ue.h"
 #include "game/vehicles.h"
 #include "game/worldmap.h"
 #include "hooks.h"
+#include "input.h"
 #include "lang.h"
 #include "langfiles.h"
 #include "log.h"
@@ -456,12 +464,14 @@ void install(HMODULE exe, HMODULE self) {
     hooks::attach("CRunningScript::Process", at(off::kFnRunningScriptProcess), off::kSigRunningScriptProcess,
                   reinterpret_cast<void*>(&hk_script_process), reinterpret_cast<void**>(&o_script_process));
     socialclub::install();
+    links::install();
     limits::install();
     shapes::install();
     worldmap::install();
     arrival::install();
     singleplayer::remove();
     remote::install();
+    carriage::install(&remote::running_keys, [] { return input::extra_keys(true); });
     pillion::install();
     driveby::install();
     acting::install();
@@ -469,12 +479,17 @@ void install(HMODULE exe, HMODULE self) {
     gunwalk::install();
     vehicles::install();
     crowd::install();
+    contact::install();
+    surfing::install();
+    farsounds::install();
     seats::install();
     footing::install();
     damage::install();
+    heads::install();
     firstsight::install();
     sky::install();
     mapactors::install();
+    ahead::install();
     grass::install();
     sacamera::install();
 }

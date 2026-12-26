@@ -17,6 +17,10 @@ enum class Key {
     NameTags,       // over the players
     PausedSign,     // /nametagstatus
     VehicleLabels,  // /dl; off again in the next game
+    HeadMove,       // /headmove
+    CameraTarget,   // /ctd; off again in the next game
+    MusicMessages,  // /audiomsg
+    FpsBoost,       // /fpsboost
     Count
 };
 

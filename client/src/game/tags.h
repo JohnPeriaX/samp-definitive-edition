@@ -26,6 +26,7 @@ struct VehicleNote {
     int id = 0;
     ped::Vec3 position;  // where the text stands
     std::string text;    // CP1251
+    uint32_t rgb = 0xFFFFFF;
 };
 
 // How far over that bone samp.dll puts a text, by the distance to the camera: farther ones float higher.

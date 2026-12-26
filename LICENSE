@@ -89,8 +89,8 @@ fix it within 30 days after You first learn of it, Your rights come back, unless
 
 Parts of this repository are by others and keep their own licenses, listed in THIRD_PARTY_NOTICES.md: among them the
 open.mp launcher in the folder launcher/ (Mozilla Public License 2.0 with open.mp's trademark supplement, see
-launcher/LICENSE), FreeType, Dear ImGui, MinHook and stb. Logos of others shown by the Software (open.mp, Unreal
-Engine, NVIDIA) belong to their owners. Nothing in this license changes or limits those licenses.
+launcher/LICENSE), FreeType, Dear ImGui, MinHook, stb, libogg, libvorbis and minimp3. Logos of others shown by the
+Software (open.mp, Unreal Engine, NVIDIA) belong to their owners. Nothing in this license changes or limits those licenses.
 
 
 7. Contributions

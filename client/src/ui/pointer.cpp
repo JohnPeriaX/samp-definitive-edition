@@ -39,6 +39,8 @@ HCURSOR g_game_cursor = nullptr;  // the one it wants shown, and the count of Sh
 int g_game_shows = 0;
 bool g_arrow = false;             // the calls that show it are hooked
 std::bitset<kButtons> g_swallowed;  // pressed on our UI, so the game must not see the release either
+std::atomic<bool> g_grabbed{false};  // see grab()
+POINT g_held_at = {};
 
 struct Event {
     enum Kind : uint8_t { kMove, kButton, kWheel } kind = kMove;
@@ -208,6 +210,32 @@ void take(bool on) {
     o_set_cursor_pos(g_game_position.x, g_game_position.y);
 }
 
+void grab() {
+    if (g_grabbed || !g_ours || !o_get_cursor_pos(&g_held_at)) return;
+    g_grabbed = true;
+    if (g_arrow) o_set_cursor(nullptr);
+}
+
+bool way(float& dx, float& dy) {
+    const HWND window = g_window;
+    POINT at;
+    if (!g_grabbed || !g_ours || !window || GetForegroundWindow() != window || !o_get_cursor_pos(&at)) return false;
+    dx = static_cast<float>(at.x - g_held_at.x);
+    dy = static_cast<float>(at.y - g_held_at.y);
+    if (dx != 0 || dy != 0) o_set_cursor_pos(g_held_at.x, g_held_at.y);
+    return true;
+}
+
+void let_go(float x, float y) {
+    if (!g_grabbed.exchange(false) || !g_ours) return;
+    if (g_arrow) o_set_cursor(arrow());
+    const HWND window = g_window;
+    RECT client;
+    POINT at = {static_cast<LONG>(x), static_cast<LONG>(y)};
+    if (window && GetForegroundWindow() == window && GetClientRect(window, &client) && PtInRect(&client, at) && ClientToScreen(window, &at))
+        o_set_cursor_pos(at.x, at.y);
+}
+
 bool handle_message(const MSG& msg) {
     switch (msg.message) {
     case WM_LBUTTONUP:
@@ -292,7 +320,7 @@ void before_frame(float width, float height) {
         inside = locate(width, height, x, y);
         io.AddMousePosEvent(inside ? x : -FLT_MAX, inside ? y : -FLT_MAX);
     }
-    io.MouseDrawCursor = inside && !system_cursor_visible();
+    io.MouseDrawCursor = inside && !g_grabbed && !system_cursor_visible();
 }
 
 }  // namespace sampde::pointer

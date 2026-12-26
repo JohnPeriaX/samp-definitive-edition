@@ -11,9 +11,11 @@
 #include "game/actors.h"
 #include "game/adrift.h"
 #include "game/car.h"
+#include "game/carriage.h"
 #include "game/damage.h"
 #include "game/driveby.h"
 #include "game/footing.h"
+#include "game/heads.h"
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/objects.h"
@@ -25,6 +27,7 @@
 #include "game/riders.h"
 #include "game/seats.h"
 #include "game/shots.h"
+#include "game/surfing.h"
 #include "game/vehicles.h"
 #include "game/wreck.h"
 #include "debuglog.h"
@@ -38,7 +41,6 @@ namespace {
 constexpr ULONGLONG kWaitForVehicleMs = 10000;  // the server may put us into one that is still loading
 constexpr ULONGLONG kExitKeyMs = 60;            // the game lets only drivers out by itself
 constexpr ULONGLONG kDamageEveryMs = 500;
-constexpr int kParachute = 46;
 constexpr float kOverFeet = 1.0f, kOverHead = 1.0f;  // metres from a ped's middle to its feet, and to a little above it
 constexpr uint16_t kActionKey = 0x1, kKeyHorn = 0x2, kKeyEnterExit = 0x10;
 
@@ -195,7 +197,6 @@ void passenger_key(uintptr_t me, net::Session& server) {
     DLOG("localplayer: passenger's key: vehicle %d%s%s%s", id, c && car::locked(c) ? ", locked" : "",
          c && riders::free_passenger_seat(c) < 0 ? ", no seat free" : "", g_into ? ", getting in already" : "");
     if (id < 0) return;
-    if (ped::weapon(me) == kParachute) native::Command(0x01B9).i(ped::handle_of(me)).i(0).run();  // set_current_char_weapon
     riders::enter(me, c, riders::kNearestSeat);
     server.send_enter_vehicle(id, true);
 }
@@ -271,6 +272,7 @@ void report_damage(uintptr_t me, net::Session& server) {
     if (d == g_damage) return;
     g_damage = d;
     server.send_vehicle_damage(id, d.panels, d.doors, d.lights, d.tyres);
+    DLOG("localplayer: vehicle %d now has panels %08X doors %08X lights %02X tyres %02X", id, d.panels, d.doors, d.lights, d.tyres);
 }
 
 float g_life = -1.0f;  // health + armour after the last frame, -1 = not known
@@ -317,6 +319,8 @@ bool g_holding = false;
 bool g_gave_up = false;  // where it waited in vain it does not wait again, until the player is far from there
 ped::Vec3 g_gave_up_at{};
 bool g_look_under = false;  // the server has just put the player here
+ULONGLONG g_put_since = 0;
+constexpr ULONGLONG kSettlesMs = 5000;
 
 // This game's ground is not SA's everywhere. A ped comes up on a floor that is below its middle; where it is higher than
 // that at the place the server gave, the player is put on it instead of falling through the world.
@@ -334,12 +338,15 @@ void out_of_the_ground(uintptr_t me) {
 
 void hold_until_ground(uintptr_t me) {
     const ped::Vec3 p = ped::position(me);
-    if (ped::vehicle(me)) {
+    if (ped::vehicle(me) || surfing::on()) {
         g_holding = false;
         return;
     }
-    const bool ready = car::ground_loaded(me) && !objects::waiting_near(p, kObjectsAround);
+    // The server's objects may be what the player is to stand on where it has just been put. Who walks on is not stopped
+    // for those that come later.
     const ULONGLONG now = GetTickCount64();
+    const bool may_fall = g_look_under || (now - g_put_since < kSettlesMs && !ped::standing(me));
+    const bool ready = car::ground_loaded(me) && !(may_fall && objects::waiting_near(p, kObjectsAround));
     if (g_gave_up) {
         const float dx = p.x - g_gave_up_at.x, dy = p.y - g_gave_up_at.y;
         if (dx * dx + dy * dy < 100.0f * 100.0f) return;
@@ -520,6 +527,7 @@ void stay_out() {
 void put_at(const ped::Vec3& at) {
     const uintptr_t me = ped::local();
     if (!me) return;
+    surfing::let_go();
     if (ped::vehicle(me)) {
         driveby::sit_back(me);
         car::take_out(me, at);
@@ -527,19 +535,28 @@ void put_at(const ped::Vec3& at) {
         ped::teleport(me, at);
     }
     g_hold_at = at;  // if it waits for the world to load, then there
-    g_hold_since = GetTickCount64();
+    g_hold_since = g_put_since = GetTickCount64();
     g_look_under = true;
     DLOG("localplayer: put at %.2f %.2f %.2f", at.x, at.y, at.z);
 }
 
 void spawning(const net::SpawnInfo& s) {
+    surfing::let_go();
     g_put_in = g_trusted = 0;
+    g_put_since = GetTickCount64();
     g_look_under = true;
     const uintptr_t me = ped::local();
     const uintptr_t c = me ? ped::vehicle(me) : 0;
     if (!c) return;
     car::take_out(me, {s.x, s.y, s.z});
     SLOG("localplayer: out of vehicle %d for the spawn%s", vehicles::id_of(c), ped::vehicle(me) ? ", but still in it" : "");
+}
+
+// The head goes along with the camera.
+void look_ahead(uintptr_t me) {
+    static uint32_t told_at = 0;
+    const uintptr_t cam = std::min<uint8_t>(mem::at<uint8_t>(off::kCameraActiveCam), 2) * off::kCamSize;
+    heads::look(me, mem::at<ped::Vec3>(off::kCamFront + cam), heads::kOwnMs, acting::action_of(orders::doing()), told_at);
 }
 
 void update(bool in_world, net::Session& server) {
@@ -571,6 +588,7 @@ void update(bool in_world, net::Session& server) {
     exit_key(me);
     lean_key(me);
     report_damage(me, server);
+    look_ahead(me);
 }
 
 // Where we look and aim (packet 203).
@@ -642,6 +660,7 @@ void fill(net::LocalState& s) {
             d.getting_out = g_out_of != 0;
             s.special_action = acting::action_of(d);
             acting::own_animation(me, s.anim_id, s.anim_flags);
+            s.surf = surfing::told();
         }
         fill_aim(me, s);
     }
@@ -671,6 +690,8 @@ void fill(net::LocalState& s) {
     s.car.car_health = car::health(c);
     s.car.siren = car::siren(c);
     s.car.gear_up = car::gear_up(c);
+    s.car.special = carriage::told(c);
+    s.keys |= carriage::keys(c);
     const uintptr_t pulled = car::trailer(c);
     const int trailer = vehicles::id_of(pulled);
     if (trailer <= 0) return;

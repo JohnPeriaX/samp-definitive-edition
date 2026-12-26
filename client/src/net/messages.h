@@ -161,7 +161,8 @@ struct VehicleParams {
     uint16_t id = 0;
     uint8_t engine = kUnset, lights = kUnset, alarm = kUnset, doors = kUnset, bonnet = kUnset, boot = kUnset;
     uint8_t objective = kUnset, siren = kUnset;
-    uint8_t door[4] = {}, window[4] = {};  // driver, passenger, back left, back right
+    uint8_t door[4] = {kUnset, kUnset, kUnset, kUnset};    // driver, passenger, back left, back right
+    uint8_t window[4] = {kUnset, kUnset, kUnset, kUnset};  // 0 is an open one
     bool read(BitStream& in);
 };
 struct VehicleForPlayer {  // SetVehicleParamsForPlayer
@@ -199,6 +200,12 @@ struct VehicleTuning {
 struct VehicleComponentGone {
     static constexpr uint8_t kId = 57;
     uint16_t id = 0, component = 0;
+    bool read(BitStream& in);
+};
+struct VehiclePlate {  // SetVehicleNumberPlate
+    static constexpr uint8_t kId = 123;
+    uint16_t id = 0;
+    std::string text;
     bool read(BitStream& in);
 };
 struct VehicleCollisions {  // DisableRemoteVehicleCollisions
@@ -562,6 +569,15 @@ struct AttachedObject {  // SetPlayerAttachedObject
     uint32_t colour1 = 0, colour2 = 0;  // 0xAABBGGRR
     bool read(BitStream& in);
 };
+struct AudioStream {  // PlayAudioStreamForPlayer
+    static constexpr uint8_t kId = 41;
+    std::string url;
+    Vec pos;
+    float distance = 0;   // from pos, then it is not heard any more
+    uint8_t around = 0;   // only there; else everywhere
+    bool read(BitStream& in);
+};
+constexpr uint8_t kAudioStreamStop = 42;  // StopAudioStreamForPlayer
 struct MenuCreate {  // CreateMenu and all that belongs to it, sent before the menu is shown
     static constexpr uint8_t kId = 76;
     static constexpr int kRows = 12, kColumns = 2;
@@ -599,6 +615,19 @@ struct ObjectNoCamera {  // SetObjectNoCameraCol
 struct CameraTargeting {  // EnablePlayerCameraTarget: the server wants to know what the camera looks at
     static constexpr uint8_t kId = 170;
     bool on = false;
+    bool read(BitStream& in);
+};
+constexpr uint8_t kObjectSelect = 27;  // SelectObject, nothing in it; the client answers with the same number
+constexpr uint8_t kEditCancel = 28;    // CancelEdit
+struct EditWorn {  // EditAttachedObject, and with what became of it the client's answer
+    static constexpr uint8_t kId = 116;
+    int32_t slot = 0;
+    bool read(BitStream& in);
+};
+struct EditObject {  // EditObject, EditPlayerObject, the same
+    static constexpr uint8_t kId = 117;
+    bool player_object = false;
+    uint16_t object = 0;
     bool read(BitStream& in);
 };
 struct TextDrawSelect {  // SelectTextDraw / CancelSelectTextDraw

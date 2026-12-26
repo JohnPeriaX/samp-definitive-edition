@@ -3,6 +3,7 @@
 #include "ui/chat.h"
 #include "ui/classselect.h"
 #include "ui/dialog.h"
+#include "ui/editor.h"
 #include "ui/keyboard.h"
 #include "ui/menu.h"
 #include "ui/overlay.h"
@@ -31,12 +32,12 @@ bool handle_message(const MSG& msg) {
     const bool search = scoreboard::is_open() && !chat::typing();
     return (search ? scoreboard::handle_message(msg) || chat::handle_message(msg)
                    : chat::handle_message(msg) || scoreboard::handle_message(msg)) ||
-           classselect::handle_message(msg) || textdraws::handle_message(msg) || passenger_key(msg);
+           classselect::handle_message(msg) || editor::handle_message(msg) || textdraws::handle_message(msg) || passenger_key(msg);
 }
 
 bool wants_pointer() {
     return (dialog::wants_pointer() || palette::wants_pointer() || scoreboard::is_open() || chat::typing() ||
-            textdraws::selecting() || classselect::wants_pointer()) &&
+            textdraws::selecting() || editor::wants_pointer() || classselect::wants_pointer()) &&
            overlay::hud_visible();
 }
 

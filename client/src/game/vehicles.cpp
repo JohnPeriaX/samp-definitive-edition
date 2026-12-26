@@ -12,7 +12,9 @@
 
 #include "game/adrift.h"
 #include "game/car.h"
+#include "game/carpaint.h"
 #include "game/carparts.h"
+#include "game/carriage.h"
 #include "game/follow.h"
 #include "game/footing.h"
 #include "game/gangzones.h"
@@ -22,8 +24,10 @@
 #include "game/objects.h"
 #include "game/offsets.h"
 #include "game/online.h"
+#include "game/plates.h"
 #include "game/pool.h"
 #include "game/radarmap.h"
+#include "game/remote.h"
 #include "game/riders.h"
 #include "game/route.h"
 #include "game/seats.h"
@@ -61,14 +65,17 @@ constexpr ULONGLONG kFlyingMs = 2000;        // a helicopter whose pilot's first
 constexpr float kMostTurn = 0.02f;           // of a followed vehicle, per tick and axis
 constexpr float kUnderWheels = 0.5f;         // metres: the ground its driver is on
 constexpr float kLongest = 50.0f;            // metres: no part of a vehicle is farther from its middle
+constexpr float kSeatFromMiddle = 8.0f;      // and no seat farther than this
 constexpr int kFirstComponent = 1000, kLastComponent = 1193;
 constexpr int kNitro5 = 1008, kNitro10 = 1010;  // and 1009 with two boosts between them
 constexpr uint64_t kPartsUs = 3000;             // for the parts of one vehicle in a frame
+constexpr float kReaches = 45.0f;               // ticks: a packet of somebody on a vehicle is hardly more behind it
+constexpr float kRollsAlone = 0.1f;             // per tick: a parked one that the player on it pushes does not go so fast
 
 // What the server has changed since the last update.
 enum Change : uint32_t {
     kPosition = 1, kAngle = 2, kHealth = 4, kColour = 8, kPaintjob = 16, kInterior = 32, kDamage = 64, kParams = 128,
-    kSpeed = 256, kTrailer = 512
+    kSpeed = 256, kTrailer = 512, kLock = 1024, kPlate = 2048
 };
 
 struct Vehicle {
@@ -110,8 +117,13 @@ struct Vehicle {
     adrift::State towed;        // behind another player's vehicle
     bool towed_fresh = false;
 
+    std::string number;         // on its plates, as the server has sent it; empty: SA-MP's own
+    plates::Shown plate;
+
     int32_t blip = -1;          // its marker on the radar
     int blip_kind = 0;          // kNoMarker, kScanned or kObjective
+
+    aboard::Trail trail;        // where it has been in the last second or two
 };
 
 // SA-MP's markers of vehicles (samp.dll CVehicle::ProcessMarkers): the server's objective gets a big yellow one, with the
@@ -152,6 +164,7 @@ void remove(Vehicle& v) {
     v.blip_kind = kNoMarker;
     if (v.handle >= 0) g_doomed.push_back(v.handle);
     v.handle = -1;
+    v.trail.clear();
 }
 
 void delete_doomed() {
@@ -238,21 +251,23 @@ void paint(const Vehicle& v) {
     native::Command(0x0229).i(v.handle).i(v.info.colour1).i(v.info.colour2).run();  // change_car_colour
 }
 
+void apply_lock(const Vehicle& v) { native::Command(0x020A).i(v.handle).i(v.params.doors == 1 ? 2 : 1).run(); }  // lock_car_doors
+
+// In the order of samp.dll 0xe3d0. Whatever is neither 0 nor 1 stays as it is.
 void apply_params(Vehicle& v, uintptr_t c) {
     const msg::VehicleParams& p = v.params;
-    const auto set = [](uint8_t value) { return value != msg::VehicleParams::kUnset; };
-    native::Command(0x020A).i(v.handle).i(p.doors == 1 ? 2 : 1).run();  // lock_car_doors
+    const auto set = [](uint8_t value) { return value <= 1; };
+    apply_lock(v);
     const int lights = p.lights == 1 ? 2 : (set(p.lights) || g_server.manual_engine) ? 1 : 0;
     native::Command(0x067F).i(v.handle).i(lights).run();  // force_car_lights: 0 = by the time of day, 1 = off, 2 = on
+    if (set(p.boot)) car::set_door(c, 1, p.boot == 1);
+    if (set(p.bonnet)) car::set_door(c, 0, p.bonnet == 1);
+    if (set(p.alarm)) car::set_alarm(c, p.alarm == 1);
     if (set(p.siren)) car::set_siren(c, p.siren == 1);
-    if (car::kind(c) == car::Kind::Automobile) {
-        const uint8_t state[] = {p.bonnet, p.boot};
-        for (int door = 0; door < 2; ++door) {
-            if (!set(state[door])) continue;
-            const int open = state[door] == 1 ? 1 : 0;
-            native::Command(0x095E).i(v.handle).i(door).i(open).i(open).run();  // control_car_door
-        }
-    }
+    for (int k = 0; k < 4; ++k)
+        if (set(p.door[k])) car::set_door(c, 2 + k, p.door[k] == 1);
+    for (int k = 0; k < 4; ++k)
+        if (set(p.window[k])) car::set_window(c, 2 + k, p.window[k] == 0);  // 0 is an open one
 }
 
 // What keep_engine wants, by the vehicle's slot in the pool: the sound of a vehicle asks for it (engine_wish).
@@ -376,11 +391,13 @@ void apply_changes(Vehicle& v, uintptr_t c) {
     if (changes & kDamage) car::set_damage(c, {v.info.panels, v.info.doors, v.info.lights, v.info.tyres}, v.arrives);
     v.arrives = false;
     if (changes & kParams) apply_params(v, c);
+    else if (changes & kLock) apply_lock(v);
     if (changes & kSpeed) {
         if (v.has_turn_speed) car::set_turn_speed(c, v.turn_speed);
         else car::set_speed(c, v.speed);
     }
     if (changes & (kPosition | kSpeed) && !v.frozen) car::wake(c);
+    if (changes & kPlate) plates::put(mem::field<uintptr_t>(c, off::kEntityRwObject), v.number, v.plate);
     if (changes & kTrailer) {
         const Vehicle* t = v.trailer >= 0 ? get(v.trailer) : nullptr;
         const uintptr_t now = car::trailer(c), wanted = t ? car_of(*t) : 0;
@@ -457,10 +474,11 @@ bool create(int id, Vehicle& v) {
     v.made_at = GetTickCount64();
     v.wreck = {};
     v.loose.settles();
+    v.trail.clear();
     v.arrives = true;
     v.proof = -1;
     v.parts.on_a_new_copy();
-    v.changes = kHealth | kColour | kPaintjob | kInterior | kDamage | kParams | (v.trailer >= 0 ? kTrailer : 0u);
+    v.changes = kHealth | kColour | kPaintjob | kInterior | kDamage | kParams | kPlate | (v.trailer >= 0 ? kTrailer : 0u);
     return true;
 }
 
@@ -550,6 +568,10 @@ bool is_others(uintptr_t c) {
 
 void __fastcall hk_pre_collision(uintptr_t vehicle, uintptr_t other, bool shift, bool* no_collision, bool* ignored, bool* fixed,
                                  bool* stuck) {
+    if (remote::carried(other)) {
+        *no_collision = true;
+        return;
+    }
     if ((mem::field<uint8_t>(other, off::kEntityStatus) & 7) == off::kEntityIsVehicle && cab_of(vehicle) != other &&
         cab_of(other) != vehicle) {
         const bool pass = g_no_crashes && car::sitting(vehicle, 0) && car::sitting(other, 0);  // samp.dll 0xa0dd0
@@ -588,6 +610,7 @@ void follow_driver(int id, Vehicle& v, uintptr_t c, uint64_t now) {
         if (car::siren(c) != s.siren) car::set_siren(c, s.siren);
         if (car::kind(c) == car::Kind::Plane && car::gear_up(c) != s.gear_up)
             native::Command(0x08E6).i(v.handle).i(s.gear_up ? 1 : 0).run();  // set_plane_undercarriage_up
+        carriage::hear(c, s.special);
         const int trailer = s.trailer ? s.trailer : -1;
         const bool lost = trailer >= 0 && car::trailer(c) != find(trailer) && GetTickCount64() - v.hitched_at > kHitchAgainMs;
         if (trailer != v.trailer || lost) {
@@ -765,6 +788,12 @@ bool on_rpc(uint8_t id, net::BitStream in) {
             if (Vehicle* v = change(m.id, kParams)) v->params = m;
         break;
     }
+    case VehiclePlate::kId: {
+        VehiclePlate m;
+        if ((ok = m.read(in)))
+            if (Vehicle* v = change(m.id, kPlate)) v->number = m.text;
+        break;
+    }
     case VehicleCollisions::kId: {
         VehicleCollisions m;
         if ((ok = m.read(in))) g_no_crashes = m.off;
@@ -773,7 +802,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     case VehicleForPlayer::kId: {
         VehicleForPlayer m;
         if (!(ok = m.read(in))) break;
-        if (Vehicle* v = change(m.id, kParams)) {
+        if (Vehicle* v = change(m.id, kLock)) {
             v->params.doors = m.locked ? 1 : 0;
             v->params.objective = m.objective;
         }
@@ -906,6 +935,7 @@ bool gliding(uintptr_t vehicle) { return std::find(g_gliding.begin(), g_gliding.
 
 void install() {
     car::install();
+    carpaint::install();
     radarmap::install();
     gangzones::install();
     route::install();
@@ -974,6 +1004,7 @@ void update(bool in_world) {
         }
         v.ours = ours || pulled;
         if (ours && !(v.changes & kTrailer)) v.trailer = id_of(car::trailer(c));  // our own game knows best what hangs there
+        v.trail.add({static_cast<double>(now) / kTickUs, car::position(c), car::rotation(c)});
         const Vec3 me_at = me ? ped::position(me) : Vec3{};
         mark(v, c, me ? &me_at : nullptr);
     }
@@ -981,7 +1012,7 @@ void update(bool in_world) {
     remove_strangers(me);
 }
 
-void tell(const std::vector<Vec3>& others, net::Session& server) {
+void tell(const std::vector<Vec3>& others, net::Session& server, bool heard) {
     const uintptr_t me = ped::local();
     if (!me) return;
     const Vec3 me_at = ped::position(me);
@@ -995,14 +1026,28 @@ void tell(const std::vector<Vec3>& others, net::Session& server) {
             v.loose.settles();
             continue;
         }
-        const adrift::State here = state_of(c);
-        const float x = here.position.x - me_at.x, y = here.position.y - me_at.y, z = here.position.z - me_at.z;
-        if (x * x + y * y + z * z > adrift::kWithin * adrift::kWithin) continue;
         // samp.dll 0x6bc0: one with a driver, on a hook or with a trailer of its own is somebody else's matter.
         if (car::sitting(c, 0) || car::towed(c) || car::trailer(c) || car::wrecked(c)) continue;
-        if (!v.loose.look(here, car::floats(c), now)) {
+        const adrift::State here = state_of(c);
+        const Vec3 known = {v.info.pos.x, v.info.pos.y, v.info.pos.z};
+        const bool floats = car::floats(c);
+        const auto goes_back = [&v = v] {
+            v.changes |= kPosition | kAngle;
+            v.loose.settles();
+        };
+        if (!v.loose.look(here, floats, now)) {
             if (std::exchange(v.telling, false))
                 DLOG("vehicles: vehicle %d has come to rest at %.1f %.1f %.1f", id, here.position.x, here.position.y, here.position.z);
+            if (v.loose.astray(here.position, known, floats)) {
+                SLOG("vehicles: vehicle %d (model %u) went %.1f m in our game alone: back it goes to %.1f %.1f %.1f", id, v.info.model,
+                     std::hypot(here.position.x - known.x, here.position.y - known.y), known.x, known.y, known.z);
+                goes_back();
+            }
+            continue;
+        }
+        const float x = here.position.x - me_at.x, y = here.position.y - me_at.y, z = here.position.z - me_at.z;
+        if (!heard || x * x + y * y + z * z > adrift::kWithin * adrift::kWithin) {
+            v.loose.unheard();
             continue;
         }
         if (now - v.told_at < adrift::kEveryMs || told >= kToldPerFrame) continue;
@@ -1014,17 +1059,17 @@ void tell(const std::vector<Vec3>& others, net::Session& server) {
             if (who == me) seat = k;
             else somebody = who && online::player_of(who) >= 0;
         }
-        if (somebody || (!seat && ((inside && car::sitting(inside, 0) != me) || !adrift::is_nearest(here.position, me_at, others))))
+        if (somebody || (!seat && ((inside && car::sitting(inside, 0) != me) || !adrift::is_nearest(here.position, me_at, others)))) {
+            v.loose.unheard();
             continue;
+        }
         // One that falls through this game's ground goes back, see check_ground(); the server need not know.
         float floor = 0;
-        if (!car::floats(c) && !footing::floor_under(here.position, kDeep, floor, c)) continue;
-        const Vec3 known = {v.info.pos.x, v.info.pos.y, v.info.pos.z};
+        if (!floats && !footing::floor_under(here.position, kDeep, floor, c)) continue;
         const float off = std::hypot(here.position.x - known.x, here.position.y - known.y, here.position.z - known.z);
         if (off > adrift::kFarthestJump) {  // it rolled while nobody could tell: for all the others it is still there
             SLOG("vehicles: vehicle %d (model %u) has rolled %.0f m and the server does not know: back it goes", id, v.info.model, off);
-            v.changes |= kPosition | kAngle;
-            v.loose.settles();
+            goes_back();
             continue;
         }
         const bool goes_on = now - v.told_at < 1000;
@@ -1096,6 +1141,20 @@ bool point(int id, const Vec3& offset, Vec3& where) {
     return c != 0;
 }
 
+int with_seat_at(const Vec3& where, int& seat) {
+    for (const auto& [id, v] : g_vehicles) {
+        // The place the server knows counts: here it may have settled on its wheels since.
+        const Vec3 d = {where.x - v.info.pos.x, where.y - v.info.pos.y, where.z - v.info.pos.z};
+        if (std::fabs(d.x) > kSeatFromMiddle || std::fabs(d.y) > kSeatFromMiddle || std::fabs(d.z) > kSeatFromMiddle) continue;
+        const uintptr_t c = car_of(v);
+        if (!c || v.led || car::wrecked(c)) continue;
+        const Vec3 middle = car::position(c);
+        seat = seats::guess(c, car::offset(c, {middle.x + d.x, middle.y + d.y, middle.z + d.z}));
+        if (seat >= 0) return id;
+    }
+    return -1;
+}
+
 uintptr_t to_ride(const Vec3& from) {
     uintptr_t best = 0;
     float least = 0;
@@ -1128,6 +1187,62 @@ bool lost(int id) {
     const Vec3 p = car::position(c), at = ped::position(me);
     const float x = p.x - at.x, y = p.y - at.y, z = p.z - at.z;
     return x * x + y * y + z * z < kSinksNear * kSinksNear;
+}
+
+bool pass_each_other() { return g_no_crashes; }
+
+bool was(int id, double ticks, aboard::Pose& then) {
+    const Vehicle* v = get(id);
+    if (!v || !car_of(*v) || !v->trail.count()) return false;
+    then = v->trail.before(static_cast<float>(std::max(v->trail[0].time - ticks, 0.0)));
+    return true;
+}
+
+bool carries(int id) {
+    const Vehicle* v = get(id);
+    if (!v || !car_of(*v) || !v->trail.count()) return false;
+    if (v->driven || v->ours) return aboard::carries(v->trail);
+    const Vec3 speed = v->trail.speed(0);
+    return std::hypot(speed.x, speed.y, speed.z) > kRollsAlone;
+}
+
+namespace {
+
+// How high the vehicle is at that place, looked at from above; all from its middle.
+bool roof_at(uintptr_t c, float right, float front, const aboard::Size& size, float& up) {
+    // bool CWorld::ProcessLineOfSight(a, b, CColPoint& hit, CEntity*& what, buildings, vehicles, ...), see footing.cpp
+    using Fn = bool(__fastcall*)(const Vec3*, const Vec3*, float*, uintptr_t*, bool, bool, bool, bool, bool, bool, bool, bool,
+                                 uintptr_t);
+    alignas(16) float hit[32] = {};
+    uintptr_t what = 0;
+    const Vec3 from = car::point(c, {right, front, size.high.z + 0.5f}), to = car::point(c, {right, front, size.low.z});
+    if (!mem::fn<Fn>(off::kFnProcessLineOfSight)(&from, &to, hit, &what, false, true, false, false, false, false, false, false, 0) ||
+        what != c)
+        return false;
+    up = car::offset(c, {hit[0], hit[1], hit[2]}).z;
+    return true;
+}
+
+}  // namespace
+
+void boarded(aboard::Stand& s, const aboard::Packet& p, bool driverless) {
+    static std::vector<aboard::Carrier> near_it;
+    near_it.clear();
+    for (const auto& [id, v] : g_vehicles) {
+        const uintptr_t c = car_of(v);
+        if (driverless && (v.driven || (c && car::sitting(c, 0)))) continue;
+        const float* const box = c && v.trail.count() ? mem::fn<const float*(__fastcall*)(uintptr_t)>(off::kFnEntityBox)(c) : nullptr;
+        if (!box) continue;
+        const aboard::Size size = {{box[0], box[1], box[2]}, {box[3], box[4], box[5]}};
+        const Vec3 at = v.trail[0].position, speed = v.trail.speed(0);
+        const float reach = std::max(std::hypot(size.low.x, size.low.y), std::hypot(size.high.x, size.high.y)) + 3 +
+                            kReaches * std::hypot(speed.x, speed.y);
+        if (std::hypot(at.x - p.place.x, at.y - p.place.y) > reach) continue;
+        near_it.push_back({id, &v.trail, size, [c, size](float right, float front, float& up) {
+                               return roof_at(c, right, front, size, up);
+                           }});
+    }
+    aboard::tell(s, near_it, p);
 }
 
 std::vector<Nearby> around(const Vec3& from, float within) {

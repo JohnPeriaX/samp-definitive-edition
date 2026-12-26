@@ -14,10 +14,13 @@
 #include <utility>
 #include <vector>
 
+#include "game/aboard.h"
 #include "game/car.h"
 #include "game/crowd.h"
 #include "game/enginesound.h"
+#include "game/fists.h"
 #include "game/follow.h"
+#include "game/heads.h"
 #include "game/legs.h"
 #include "game/rotor.h"
 #include "game/memory.h"
@@ -26,10 +29,12 @@
 #include "game/ped.h"
 #include "game/pillion.h"
 #include "game/skins.h"
+#include "game/surfing.h"
 #include "game/vehicles.h"
 #include "hooks.h"
 #include "input.h"
 #include "log.h"
+#include "net/animations.h"
 #include "net/clock.h"
 
 namespace sampde::remote {
@@ -80,6 +85,9 @@ struct Player {
     uint64_t received_us = 0;
     follow::Track track;      // its way on foot
     bool stops = false;       // it has let go of the keys that move it
+    aboard::Stand stand;      // on something that moves,
+    bool says = false;        // its packets tell when it does,
+    int carried = 0;          // and with that it goes in this frame, see carried()
     bool have_sync = false;
     bool riding = false;      // the last packet came from inside a vehicle
     uint16_t out_keys = 0;    // the keys of one who leans out of it
@@ -100,6 +108,7 @@ struct Player {
     gunvoice::Gun gun;
     legs::Key sprint;
     alignas(16) uint8_t data[off::kPlayerDataSize] = {};  // its CPlayerPedData, the ped points here
+    uint32_t looked_at = 0;   // when its head was told where, see heads.h
 };
 
 namespace {
@@ -118,11 +127,13 @@ constexpr float kHealth = 1000.0f;
 constexpr float kPi = 3.14159265f;
 
 std::vector<Player*> g_players;
+std::vector<Player*> g_carried;  // of them
 Player* g_active = nullptr;  // whose ProcessControl runs right now, or the one of their vehicle
 bool g_installed = false;
 LocalInput g_local;
 uint64_t g_local_at = 0;     // when it was read
 uint16_t g_held_back = 0;    // see hold_back
+bool g_blow_held = false;    // the local player's key for a blow, at the end of the last frame
 legs::Key g_sprint[off::kSprintKinds];
 
 // --- the game's functions ---------------------------------------------------------------------
@@ -134,6 +145,7 @@ using SprintFn = uint8_t(__fastcall*)(uintptr_t pad, int32_t layer, uint8_t flag
 using SprintButtonFn = float(__fastcall*)(uintptr_t ped, int32_t what, uint8_t no_key);
 using PadBoolFn = uint8_t(__fastcall*)(uintptr_t pad);
 using MeleeFn = int32_t(__fastcall*)(uintptr_t pad, uint8_t flag);
+using EnterDownFn = uint8_t(__fastcall*)(uintptr_t pad, uint8_t on_foot, uintptr_t vehicle, uint8_t arg, const void* place);
 using DuckFn = uint8_t(__fastcall*)(uintptr_t pad, uintptr_t ped);
 using TaskControlFn = void(__fastcall*)(uintptr_t task, uintptr_t ped);
 using PadAxisFn = int32_t(__fastcall*)(uintptr_t pad);  // int16 in the low half
@@ -153,6 +165,7 @@ ControlFn o_bunny_hop = nullptr;
 PadBoolFn o_pad_hop = nullptr;
 PadBoolFn o_target = nullptr;
 MeleeFn o_melee = nullptr;
+EnterDownFn o_enter_down = nullptr;
 PadBoolFn o_block = nullptr;
 PadBoolFn o_jump_down = nullptr;
 DuckFn o_duck_down = nullptr;
@@ -330,8 +343,29 @@ follow::Walk target_now(const Player& p, uint64_t now, bool falling) {
     return follow::walk(p.track, static_cast<double>(now) / kTickUs, p.stops, falling);
 }
 
+void set_carried(Player& p, int by) {
+    if (!by) p.stand.shows = false;
+    if (p.carried == by) return;
+    if (!p.carried) g_carried.push_back(&p);
+    if (!by) g_carried.erase(std::remove(g_carried.begin(), g_carried.end(), &p), g_carried.end());
+    p.carried = by;
+}
+
+// It has left the ground, by the animation it plays.
+bool aloft(const net::FootSync& s) {
+    static const int kSuch[] = {net::animations::find("PED", "JUMP_LAUNCH"), net::animations::find("PED", "JUMP_LAUNCH_R"),
+                                net::animations::find("PED", "JUMP_GLIDE"), net::animations::find("PED", "FALL_GLIDE"),
+                                net::animations::find("PED", "FALL_FALL")};
+    return s.anim_id && std::find(std::begin(kSuch), std::end(kSuch), s.anim_id) != std::end(kSuch);
+}
+
+float aimed_heading(const Player& p, uint64_t now) {
+    return follow::face(ped::heading(p.ped), p.track, static_cast<double>(now) / kTickUs, at<float>(off::kTimeStep), true);
+}
+
 void before_control(Player& p, uint64_t now) {
     if (p.dead) {
+        set_carried(p, 0);
         p.on_foot = false;
         p.walk.set(0, p.prev_keys, 0, 0);
         return;
@@ -353,6 +387,12 @@ void before_control(Player& p, uint64_t now) {
     field<float>(p.ped, off::kPedArmour) = 0;
     *reinterpret_cast<float*>(p.data + off::kPlayerDataSprint) = 1000.0f;  // its owner runs out of breath, not it
 
+    set_carried(p, p.on_foot && surfing::carries(p.stand) ? p.stand.on : 0);
+    if (p.carried) {
+        p.placed = true;
+        if (p.walk.keys & kKeyAim) ped::set_heading(p.ped, aimed_heading(p, now));
+        return;
+    }
     if (!p.on_foot) return;
     const follow::Walk t = target_now(p, now, !ped::standing(p.ped));
     const Vec3 pos = ped::position(p.ped);
@@ -373,6 +413,10 @@ void before_control(Player& p, uint64_t now) {
 // The walk animation has just set the ped's speed; what moves it this frame is the synced speed instead.
 void after_control(Player& p, uint64_t now) {
     if (!p.on_foot) return;
+    if (p.carried) {
+        ped::set_speed(p.ped, surfing::speed_at(p.stand, ped::position(p.ped)));
+        return;
+    }
     const bool standing = ped::standing(p.ped);
     const follow::Walk t = target_now(p, now, !standing);
     const Vec3 pos = ped::position(p.ped);
@@ -426,11 +470,23 @@ bool action_held(int32_t action) {
     return mem::fn<uint8_t(__fastcall*)(int32_t, float*)>(off::kFnActionHeld)(action, nullptr) != 0;
 }
 
+template <typename T>
+T weapon_info(int weapon, uintptr_t offset) {
+    return at<T>(off::kWeaponInfos + static_cast<uintptr_t>(weapon) * off::kWeaponInfoSize + offset);
+}
+
+bool without_gun(int weapon) { return weapon_info<int32_t>(weapon, off::kWeaponInfoFires) == 0; }
+
+constexpr int kTaskGetsInBeside = 700, kTaskGetsIn = 701;  // TASK_COMPLEX_ENTER_CAR_AS_PASSENGER, ..._DRIVER
+
+bool gets_in(uintptr_t ped) { return ped::task_running(ped, kTaskGetsIn) || ped::task_running(ped, kTaskGetsInBeside); }
+
 // UE input actions of the game, see tools/re/actions.py
 constexpr int32_t kActionFire = 0x1;
 constexpr int32_t kActionJump = 0x3;
 constexpr int32_t kActionCrouch = 0x4;
 constexpr int32_t kActionEnterExit = 0x5;
+constexpr int32_t kActionBlow = 0x68;  // without a gun; the same key as to fire, but on a gamepad
 constexpr int32_t kActionWalk = 0x6d;
 
 void read_local_driving(uintptr_t pad) {
@@ -480,7 +536,9 @@ void read_local_input(uintptr_t ped) {
     };
     g_local.left_right = stick(o_walk_lr);
     g_local.up_down = stick(o_walk_ud);
-    if (action_held(kActionFire)) g_local.keys |= kKeyFire;
+    const bool fire = action_held(kActionFire), blow = action_held(kActionBlow);
+    g_blow_held = fire || blow;
+    if (fire || (blow && without_gun(ped::weapon(ped)))) g_local.keys |= kKeyFire;
     if (!(g_held_back & kKeySprint) && (o_sprint(pad, 0, 0) & 1)) g_local.keys |= kKeySprint;
     if (action_held(kActionJump)) g_local.keys |= kKeyJump;
     if (action_held(kActionCrouch)) g_local.keys |= kKeyCrouch;
@@ -539,6 +597,8 @@ void __fastcall hk_process_control(uintptr_t ped) {
     pillion::after(ped, marks);
     after_control(*p, now);
     poses::bend(ped, p->pose);
+    if (p->aimed && !p->dead)
+        heads::look(ped, {p->aim.fx, p->aim.fy, p->aim.fz}, heads::kTheirsMs, p->riding ? 0 : p->last.special_action, p->looked_at);
 }
 
 // Where a gun fires, some time after the control of its ped.
@@ -854,15 +914,48 @@ uint8_t __fastcall hk_target(uintptr_t pad) {
     return (g_active->walk.keys & kKeyAim) ? 1 : 0;
 }
 
+// Whoever fights without a gun: with the keys as in San Andreas, see fists.h.
+fists::Keys fist_keys(const Input& in) {
+    fists::Keys k;
+    k.aim = (in.keys & kKeyAim) != 0;
+    k.jump = (in.keys & kKeyJump) != 0;
+    k.fire_held = (in.keys & kKeyFire) != 0;
+    k.fire = (in.pressed & kKeyFire) != 0;
+    k.enter = (in.pressed & kKeyEnterExit) != 0;
+    return k;
+}
+
 int32_t __fastcall hk_melee(uintptr_t pad, uint8_t flag) {
-    if (!g_active) return o_melee(pad, flag);
-    if (!(g_active->walk.keys & kKeyFire)) return 0;
-    return (g_active->walk.keys & kKeyAim) ? 2 : 1;
+    fists::Keys k;
+    uintptr_t ped = 0;
+    if (g_active) {
+        ped = g_active->ped;
+        k = fist_keys(g_active->walk);
+    } else {
+        // The game has more to say than its keys: no blows while one gets into a vehicle or has the hands full.
+        const int32_t held = o_melee(pad, flag);
+        ped = ped::local();
+        if (!ped || first_pad_off()) return held;
+        k.aim = o_target(pad) & 1;
+        k.jump = action_held(kActionJump);
+        k.fire_held = held != fists::kNothing;
+        k.fire = k.fire_held && !g_blow_held;
+        k.enter = action_held(kActionEnterExit) && !(g_local.keys & kKeyEnterExit) && !gets_in(ped);
+    }
+    const int weapon = ped::weapon(ped);
+    return fists::blow(k, weapon, (weapon_info<uint32_t>(weapon, off::kWeaponInfoFlags) & off::kWeaponIsHeavy) != 0);
 }
 
 uint8_t __fastcall hk_block(uintptr_t pad) {
     if (!g_active) return o_block(pad);
-    return (g_active->walk.keys & kKeyAim) && (g_active->walk.keys & kKeyJump) ? 1 : 0;
+    return fists::blocks(fist_keys(g_active->walk)) ? 1 : 0;
+}
+
+// San Andreas does not look for a vehicle when one who aims presses the enter/exit key (0x5702B6): it is a move there.
+uint8_t __fastcall hk_enter_down(uintptr_t pad, uint8_t on_foot, uintptr_t vehicle, uint8_t arg, const void* place) {
+    const uintptr_t me = g_active ? 0 : ped::local();
+    if (me && !ped::in_vehicle(me) && (o_target(pad) & 1)) return 0;
+    return o_enter_down(pad, on_foot, vehicle, arg, place);
 }
 
 uint8_t __fastcall hk_jump_down(uintptr_t pad) {
@@ -1148,6 +1241,7 @@ bool install() {
     ok &= hook("CPad::GetTarget", off::kFnPadTarget, off::kSigPadTarget, &hk_target, o_target);
     ok &= hook("CPad::GetMeleeAttack", off::kFnPadMelee, off::kSigPadMelee, &hk_melee, o_melee);
     ok &= hook("CPad::GetBlock", off::kFnPadBlock, off::kSigPadBlock, &hk_block, o_block);
+    hook("CPad::ExitVehicleJustDown", off::kFnPadEnterDown, off::kSigPadEnterDown, &hk_enter_down, o_enter_down);
     ok &= hook("CPad::JumpJustDown", off::kFnPadJumpDown, off::kSigPadJumpDown, &hk_jump_down, o_jump_down);
     ok &= hook("CPad::DuckJustDown", off::kFnPadDuckDown, off::kSigPadDuckDown, &hk_duck_down, o_duck_down);
     ok &= hook("PlayerControlDucked", off::kFnControlDucked, off::kSigControlDucked, &hk_control_ducked,
@@ -1191,6 +1285,8 @@ bool install() {
 }
 
 bool available() { return g_installed; }
+
+const uint16_t* running_keys() { return g_active ? &g_active->drive.keys : nullptr; }
 
 namespace {
 bool remove_ped_safely(Player* p);
@@ -1272,6 +1368,7 @@ bool remove_ped_safely(Player* p) {
 
 void destroy(Player* p) {
     if (!p) return;
+    set_carried(*p, 0);
     g_players.erase(std::remove(g_players.begin(), g_players.end(), p), g_players.end());
     bool still_there = false;
     if (alive(p)) {
@@ -1353,7 +1450,27 @@ void peds(std::vector<uintptr_t>& out) {
 
 bool may_fall(uintptr_t ped) {
     const Player* p = find(ped);
-    return !p || p->dead || !p->on_foot || p->last.vz < kFalls;
+    return !p || p->dead || !p->on_foot || (!p->carried && p->last.vz < kFalls);
+}
+
+int carried(uintptr_t ped) {
+    for (const Player* p : g_carried)
+        if (p->ped == ped) return p->carried;
+    return 0;
+}
+
+void carry() {
+    for (Player* p : g_carried) {
+        if (!alive(p) || p->broken || !surfing::carries(p->stand)) continue;
+        const aboard::Place to = surfing::place(p->stand, ped::position(p->ped));
+        ped::set_position(p->ped, to.position);
+        ped::set_speed(p->ped, to.speed);
+        ped::set_heading(p->ped, p->walk.keys & kKeyAim ? ped::heading(p->ped) : to.heading);
+        // For the game there is nothing under it. It stands all the same, until its owner jumps.
+        uint32_t& flags = field<uint32_t>(p->ped, off::kPedFlags);
+        flags = aloft(p->last) ? flags & ~off::kPedStanding : flags | off::kPedStanding;
+        ped::update_actor(p->ped);
+    }
 }
 
 void sync(Player* p, const net::FootSync& s, uint64_t received_us) {
@@ -1365,6 +1482,7 @@ void sync(Player* p, const net::FootSync& s, uint64_t received_us) {
     const float half = sync_heading(*p) / 2;
     follow::add(p->track, {{s.x, s.y, s.z}, {std::cos(half), 0, 0, std::sin(half)}, {s.vx, s.vy, s.vz}},
                 static_cast<double>(received_us) / kTickUs, follow::kWalks);
+    surfing::packet(p->stand, p->says, s, 2 * half, p->track.due, std::fmod(static_cast<float>(p->handle) * 0.618f, 1.0f));
     p->riding = p->out = false;
     p->received_us = received_us;
     p->have_sync = true;
@@ -1378,6 +1496,7 @@ void sync_inside(Player* p, const Sync& s, uint64_t received_us) {
     p->last = net::FootSync();
     p->track = {};
     p->stops = false;
+    p->stand = {};
     p->last.x = s.x;
     p->last.y = s.y;
     p->last.z = s.z;

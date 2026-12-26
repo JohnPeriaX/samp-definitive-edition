@@ -33,6 +33,7 @@ Result apply(uintptr_t actor, int model, const std::map<int, net::msg::ObjectMat
 // the server's materials change.
 struct Own {
     ue::Ref actor, mesh, root;
+    std::vector<ue::Ref> parts;  // of an actor of several: those hidden for it
     uint64_t pushed = 0;  // its sections with a text, moved out a little (see apply_own)
     uint64_t shown = 0;   // its sections that are drawn at all
 };
@@ -61,7 +62,8 @@ bool pickup_size(uintptr_t actor, float scale);
 
 // Whether this game's mesh of a model (the one on the actor) is SA's in shape: where the two boxes around them are
 // more than a few centimetres apart, an object of it is drawn with SA's mesh (apply_own), as SA-MP's maps were made
-// on that one. Asked once per model. parts: this game draws it with an actor of several parts, which stays as it is.
+// on that one. Asked once per model. parts: this game draws it with an actor of several parts (its trees, plants, tags
+// and car parts), which stays as it is until the server changes how it looks: only SA's mesh has the materials it means.
 enum class Geometry { waiting, same, differs, parts };
 Geometry geometry(uintptr_t actor, int model);
 bool known_to_differ(int model);  // without looking: false as long as geometry() has not told
@@ -78,6 +80,12 @@ struct Wearing {
 };
 Result wear(uintptr_t actor, const Wearing& what, Worn& worn);
 void take_off(Worn& worn);
+bool put(Worn& worn, const rot::Worn& place);                            // elsewhere on its bone
+bool where(const Worn& worn, rot::Quat& turn, float (&centimetres)[3]);  // in Unreal's world
+
+// A material of its own on a component's first slot: `parent` with other textures, by the names of its parameters.
+// 0: it cannot be made.
+uintptr_t dress(uintptr_t component, uintptr_t parent, const std::vector<std::pair<const char*, uintptr_t>>& textures);
 
 // A mesh behind everything that shines by itself in the colours of a picture, whatever the light is. It is hung on an
 // actor and goes with it, but stands at a place of its own (Unreal's centimetres).

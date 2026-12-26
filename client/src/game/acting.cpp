@@ -245,8 +245,10 @@ using BlendFn = uintptr_t(__fastcall*)(uintptr_t actor, int32_t group, int32_t i
 AddFn o_add = nullptr;
 BlendFn o_blend = nullptr;
 
+// The blend is that of the last one that was blended in, whatever was added since (samp.dll 0x9f4e0 and 0x9f550): running
+// after a sprint is told with the 2 of the sprint.
 uintptr_t __fastcall hk_add(uintptr_t actor, int32_t group, int32_t id) {
-    note(actor, group, id, 0);
+    note(actor, group, id, g_started.blend);
     return o_add(actor, group, id);
 }
 

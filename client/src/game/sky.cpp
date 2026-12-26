@@ -55,8 +55,10 @@ void __fastcall hk_player_info(uintptr_t hud, int32_t money, int32_t hour, int32
     o_player_info(hud, money, g_shown ? hour : 99, g_shown ? minute : 0, colour);
 }
 
-void tell(const char* what) {
-    static int told = 0;
+// Each kind has lines of its own: a server whose clock runs sends the time every minute.
+int g_told_time = 0, g_told_weather = 0, g_told_clock = 0;
+
+void tell(const char* what, int& told) {
     if (told < 40 && ++told)
         SLOG("sky: %s: %02d:%02d, weather %d, the clock %s", what, g_hour, g_minute, g_weather, g_runs ? "runs" : "stands");
 }
@@ -83,20 +85,20 @@ void set_time(int hour, int minute) {
     g_hour = hour;
     g_minute = minute;
     g_new_time = true;
-    if (!same) tell("the server sets the time");
+    if (!same) tell("the server sets the time", g_told_time);
 }
 
 void set_hour(int hour) {
     if (g_runs || hour == g_hour) return;
     g_hour = hour;
-    tell("the server sets the hour");
+    tell("the server sets the hour", g_told_time);
 }
 
 void set_weather(int id) {
     const bool same = id == g_weather;
     g_weather = id;
     g_new_weather = true;
-    if (!same) tell("the server sets the weather");
+    if (!same) tell("the server sets the weather", g_told_weather);
 }
 
 void let_run(bool runs) {
@@ -108,7 +110,7 @@ void let_run(bool runs) {
     g_runs = runs;
     let_clock_go(runs);
     if (o_player_info) show_clock(runs);
-    tell("the server switches the clock");
+    tell("the server switches the clock", g_told_clock);
 }
 
 void update() {

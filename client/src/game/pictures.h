@@ -7,10 +7,11 @@
 
 #include "game/runmesh.h"
 #include "ui/signtext.h"
+#include "ui/txd.h"
 
 // What SA-MP has and this game has not: the meshes of SA-MP's own objects, the pictures of its own textures, and
-// the pictures of object texts. Read and made on a thread of its own from the original game's files; asking for one
-// starts it. Game thread only.
+// the pictures of object texts. Read on a thread of its own from the original game's files, the texts drawn on others;
+// asking for one starts it. Game thread only.
 namespace sampde::pictures {
 
 void start();
@@ -21,9 +22,8 @@ bool known_model(int id);               // the original's IDE files (SA-MP's too
 enum class State { waiting, none, ready };
 
 struct Picture {
-    std::vector<uint8_t> png;
+    txd::Image image;    // with its smaller levels
     bool alpha = false;  // has pixels that are not solid
-    int width = 0, height = 0;
 };
 
 State mesh(int model, std::shared_ptr<const runmesh::Mesh>& out);
@@ -31,5 +31,8 @@ void forget_mesh(int model);  // once read, as it is not wanted: read again when
 State texture(const std::string& txd, const std::string& name, std::shared_ptr<const Picture>& out);  // lower case
 State text(const signtext::Text& text, std::shared_ptr<const Picture>& out);
 std::string key_of(const signtext::Text& text);
+// Once Unreal has its own copy (a sign has megabytes): read or drawn again when asked.
+void forget_texture(const std::string& txd, const std::string& name);
+void forget_text(const signtext::Text& text);
 
 }  // namespace sampde::pictures

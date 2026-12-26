@@ -90,6 +90,8 @@ struct Walk {
 };
 Walk walk(const Track& track, double time, bool stops, bool falling);
 
+void set_gravity(float per_tick);  // the server has changed how fast things fall
+
 // Where it looks in this frame, radians; now: in the last one. aims: only where the last packet says.
 float face(float now, const Track& track, double time, float ticks, bool aims);
 
