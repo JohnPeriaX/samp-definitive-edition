@@ -63,6 +63,9 @@ game with its story.
 
 ## Install
 
+**Step by step, into a game with mods, and what to do when something does not work:
+[the install guide](docs/INSTALL.md).** In short:
+
 1. **Get the game.** Install the Definitive Edition from Steam. Start it once from Steam, sign in to the Rockstar
    Games Launcher it opens, and quit the game.
 2. **Download** `samp-de-<version>-setup.exe` from the
@@ -77,6 +80,9 @@ game with its story.
    script instead of the story, empty streets) from your own game's files; it takes a moment.
 
 To play the story, start the game from Steam as usual: without the launcher it is the plain game.
+
+**A game with mods?** Graphics mods in `~mods` can stay. If you have an ASI loader called `version.dll`, rename it to
+`winmm.dll` before you run the setup: the client needs that name ([more about modpacks](docs/INSTALL.md#into-a-game-with-mods-a-modpack)).
 
 **Updates are automatic.** The launcher installs a new client when one comes out (at its start, and again before
 you join), and updates itself the same way.
