@@ -19,7 +19,7 @@ import { startDefinitive } from "./definitive";
 import { Log } from "./logger";
 import { PING_TIMEOUT_VALUE } from "./query";
 import { sc } from "./sizeScaler";
-import { SAMPDLLVersions, Server } from "./types";
+import { isDefinitive, SAMPDLLVersions, Server } from "./types";
 
 const showOkModal = (title: string, description: string) => {
   const { showMessageBox, hideMessageBox } = useMessageBox.getState();
@@ -94,7 +94,7 @@ export const startGame = async (
     return;
   }
 
-  if (sampVersion === "definitive") {
+  if (isDefinitive(sampVersion)) {
     if (!nickname) {
       showOkModal(
         t("nickname_modal_name_not_set_title"),
@@ -104,7 +104,8 @@ export const startGame = async (
       setServer(server);
       return;
     }
-    return startDefinitive(server, nickname, password);
+    const release = sampVersion.split("-")[1] ?? ""; // "r5" of "definitive-r5"
+    return startDefinitive(server, nickname, password, release.toUpperCase());
   }
 
   if (!gtasaPath) {

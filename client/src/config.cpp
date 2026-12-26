@@ -24,9 +24,10 @@ const char kDefaultIni[] =
     "port=7777\r\n"
     "name=Player\r\n"
     "password=\r\n"
-    "; SA-MP 0.3.7 version reported to the server: R5 (default), R2 or R3\r\n"
+    "; the release of SA-MP 0.3.7 the server is told, R1 to R5: some servers let only a newer one in\r\n"
     "client_version=R5\r\n"
-    "; server text encoding: 0 = automatic, 874 = Thai, 1251 = Cyrillic, 65001 = UTF-8\r\n"
+    "; code page of the server's texts: 0 = by itself (1251, on a Thai Windows 874), or its number: 1250, 1252, 1254,\r\n"
+    "; 65001 for UTF-8 ...\r\n"
     "text_code_page=0\r\n"
     "\r\n"
     "[boot]\r\n"
@@ -77,6 +78,14 @@ int read_int(const wchar_t* path, const wchar_t* section, const wchar_t* key, in
     return static_cast<int>(GetPrivateProfileIntW(section, key, def, path));
 }
 
+// The release of SA-MP in a setting; `otherwise` when there is none, or no such release.
+int release_in(const std::string& text, int otherwise, const char* where) {
+    if (text.empty()) return otherwise;
+    if (const int release = net::release_of(text)) return release;
+    SLOG("config: no SA-MP 0.3.7 '%s' (%s), it stays %s", text.c_str(), where, net::version_name(otherwise).c_str());
+    return otherwise;
+}
+
 // The value of "-key=value" on the command line, "" when it is not there. A value with spaces goes in quotes.
 std::wstring command_line_value(const wchar_t* key) {
     const std::wstring line = GetCommandLineW();
@@ -121,6 +130,7 @@ bool take_ticket(Config& c) {
     got.port = read_int(p, L"launch", L"port", 7777);
     got.name = read_string(p, L"launch", L"name", c.name);
     got.password = read_string(p, L"launch", L"password", "");
+    got.samp_release = release_in(read_string(p, L"launch", L"version", ""), c.samp_release, "the launcher");
     const long long age = static_cast<long long>(std::time(nullptr)) - time;
     if (host.empty() || age < -60 || age > kTicketSeconds) {
         DeleteFileW(p);  // the next start of the game by itself is the plain game
@@ -187,18 +197,11 @@ void load_config(const std::wstring& dir, int instance) {
     c.port = read_int(p, L"server", L"port", c.port);
     c.name = read_string(p, L"server", L"name", c.name);
     c.password = read_string(p, L"server", L"password", c.password);
-    c.text_code_page = read_int(p, L"server", L"text_code_page", 0);
-    if (c.text_code_page < 0 || (c.text_code_page != 0 && !IsValidCodePage(static_cast<UINT>(c.text_code_page)))) {
-        SLOG("config: invalid text_code_page %d, using automatic", c.text_code_page);
+    c.samp_release = release_in(read_string(p, L"server", L"client_version", ""), c.samp_release, "samp-de.ini");
+    c.text_code_page = read_int(p, L"server", L"text_code_page", c.text_code_page);
+    if (c.text_code_page && (c.text_code_page < 0 || !IsValidCodePage(static_cast<UINT>(c.text_code_page)))) {
+        SLOG("config: this Windows has no code page %d for the server's texts", c.text_code_page);
         c.text_code_page = 0;
-    }
-    c.client_version = read_string(p, L"server", L"client_version", c.client_version);
-    if (_stricmp(c.client_version.c_str(), "R2") == 0) c.client_version = "R2";
-    else if (_stricmp(c.client_version.c_str(), "R3") == 0) c.client_version = "R3";
-    else if (_stricmp(c.client_version.c_str(), "R5") == 0) c.client_version = "R5";
-    else {
-        SLOG("config: unknown client_version %s, using R5", c.client_version.c_str());
-        c.client_version = "R5";
     }
     c.skip_intro = read_int(p, L"boot", L"skip_intro", c.skip_intro) != 0;
     c.autostart = read_int(p, L"boot", L"autostart", c.autostart) != 0;
@@ -229,6 +232,8 @@ void load_config(const std::wstring& dir, int instance) {
     if (const std::wstring v = command_line_value(L"samp-host"); !v.empty()) c.host = log::utf8(v.c_str());
     if (const std::wstring v = command_line_value(L"samp-port"); !v.empty()) c.port = _wtoi(v.c_str());
     if (const std::wstring v = command_line_value(L"samp-password"); !v.empty()) c.password = log::utf8(v.c_str());
+    if (const std::wstring v = command_line_value(L"samp-version"); !v.empty())
+        c.samp_release = release_in(log::utf8(v.c_str()), c.samp_release, "the command line");
     if (const std::wstring v = command_line_value(L"samp-name"); !v.empty()) {
         c.name = log::utf8(v.c_str());
     } else if (instance > 1) {
@@ -240,6 +245,7 @@ void load_config(const std::wstring& dir, int instance) {
     SLOG("config: server=%s:%d name=%s skip_intro=%d autostart=%d fallback_ms=%d fast_start_ms=%d", c.host.c_str(),
          c.port, c.name.c_str(), c.skip_intro, c.autostart, c.autostart_fallback_ms, c.fast_start_ms);
     SLOG("config: %s", c.online ? ("online, started by the " + c.launched_by).c_str() : "offline: the plain game");
+    if (c.online) SLOG("config: SA-MP %s for the server, code page %d", net::version_name(c.samp_release).c_str(), c.text_code_page);
 }
 
 const Config& config() { return g_config; }

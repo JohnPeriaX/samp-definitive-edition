@@ -172,6 +172,7 @@ void load_fonts(UINT height, double now) {
     ImFontGlyphRangesBuilder builder;
     builder.AddRanges(servers);
     if (thai) builder.AddRanges(thai_letters);
+    for (const char16_t c : text::letters_of_servers()) builder.AddChar(static_cast<ImWchar>(c));
     for (const char16_t c : letters) builder.AddChar(static_cast<ImWchar>(c));
     ranges.clear();
     builder.BuildRanges(&ranges);

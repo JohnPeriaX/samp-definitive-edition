@@ -1,6 +1,6 @@
 # Installing SA-MP: Definitive Edition, step by step
 
-[Русский](INSTALL.ru.md) · [back to the project](../README.md)
+[Back to the project](../README.md)
 
 - [What you need](#what-you-need)
 - [The usual way: the setup](#the-usual-way-the-setup)
@@ -37,17 +37,46 @@
    `version.dll`, next to `SanAndreas.exe`. The files of the game stay as they are.
 7. **Leave *Start the open.mp launcher* ticked** and press *Finish*.
 
+<p align="center">
+  <img src="install/setup-parts.png" alt="The setup: both parts are ticked" width="49%">
+  <img src="install/setup-folder.png" alt="The setup: the folder of the game" width="49%">
+</p>
+
 ## First time on a server
 
-1. **In the open.mp launcher open *Settings → General → Default game*** and choose
-   *GTA: San Andreas - The Definitive Edition*. The line below must say *"The game is found. samp-de client … is installed."* If it
-   does not, press *Find automatically*, or choose the folder with *Browse*.
-2. **Close the settings and find a server** in the *Internet* list, or add its address with *Add Server*: it is then among
-   your *Favorites*.
-3. **Double-click the server** (or select it and press the *Play* button). Type your nickname, for example `Carl_Johnson`,
-   check that *SA-MP Version* says *Definitive Edition*, and press *Connect*.
-4. **The game starts through Steam and joins the server by itself.** The first time it takes longer: the client makes
-   SA-MP's world (no story, empty streets) out of the files of your own game.
+**Choose the game.** You do this once:
+
+1. Open the settings of the open.mp launcher with the **gear**.
+2. Under *General* choose **GTA: San Andreas - The Definitive Edition** as the default game.
+3. The folder of the game stands below. If the field is empty, press **Find automatically**, or choose the folder with
+   *Browse*. Then close the settings.
+
+<p align="center">
+  <img src="install/launcher-game.png" alt="The settings of the launcher with the Definitive Edition chosen" width="88%">
+</p>
+
+**Join a server:**
+
+1. Find it in the *Internet* list, or add its address with the green **+**: it is then among your *Favorites*.
+2. **Double-click** the server.
+3. Type your **nickname**, for example `Carl_Johnson`.
+4. **SA-MP Version** has to say **Definitive Edition**.
+5. Press **Connect**.
+
+<p align="center">
+  <img src="install/launcher-join.png" alt="The window for joining a server" width="88%">
+</p>
+
+The game starts through Steam and joins the server by itself. The first time it takes longer: the client makes SA-MP's
+world (no story, empty streets) out of the files of your own game.
+
+**A server lets only another release of SA-MP in?** The client says it is 0.3.7-R2. For such a server choose
+*Definitive Edition R5* (or R1, R3, R4) as the SA-MP version: the list goes on when you turn the mouse wheel, and the
+launcher keeps the choice for this server.
+
+<p align="center">
+  <img src="install/launcher-version.png" alt="The list of SA-MP versions with Definitive Edition R1, R3, R4 and R5" width="40%">
+</p>
 
 **The story is still there:** start the game from Steam as always. The client is only active when the launcher started
 the game for a server.
@@ -85,8 +114,8 @@ GTA San Andreas - The Definitive Edition
 4. **Never put in a `SanAndreas.exe` from a modpack.** The client works with the code of the Steam version, and the setup
    warns you when the file is another one. *Steam → right click → Properties → Installed files → Verify integrity* brings
    the right one back (mods in `~mods` stay).
-5. **Not every mod was tried with the client.** Does the game crash only with mods? Move `~mods` and the `.asi` files to another folder and join a server. If that works, put
-   them back one at a time until you find the one.
+5. **Not every mod was tried with the client.** Does the game crash only with mods? Move `~mods` and the `.asi` files to
+   another folder and join a server. If that works, put them back one at a time until you find the one.
 
 **You make a modpack yourself?** Do not put the client into it, it would soon be an old one: name your ASI loader
 `winmm.dll`, link to this page and let people run the setup. The [license](../LICENSE) says what else counts.
@@ -114,6 +143,8 @@ online=always
 
 For the story again write `online=launcher`: then only the launcher starts the game for a server.
 
+A server that asks for another release of SA-MP than 0.3.7-R2: add `client_version=R5` (or R1, R3, R4) under `[server]`.
+
 ## Is it installed right?
 
 - `version.dll` lies next to `SanAndreas.exe` and is several megabytes large (a file of some kilobytes is not the
@@ -133,6 +164,7 @@ For the story again write `online=launcher`: then only the launcher starts the g
 | The launcher asks for `gta_sa.exe` | It wants to start the original game. *Settings → General → Default game → The Definitive Edition* |
 | The game starts and closes at once | Start it once from Steam: when that does not work either, verify its files. When only the server start fails, take the mods out (see [above](#into-a-game-with-mods-a-modpack)) |
 | *Connecting…* for ever | The server is off or full, or the address is wrong. Try another one. Allow the game in the firewall |
+| *Incorrect Version*, or the server asks for another version of SA-MP | Choose *Definitive Edition R5* (or R1, R3, R4) as the SA-MP version in the join window |
 | *Wrong password* | The server is private: type its password in the join window |
 
 Still stuck? Open an [issue](https://github.com/PainFrenemy2/samp-definitive-edition/issues/new/choose): what you did,

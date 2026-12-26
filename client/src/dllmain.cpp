@@ -14,6 +14,7 @@
 #include "langfiles.h"
 #include "log.h"
 #include "proxy_version.h"
+#include "servertext.h"
 #include "version.h"
 #include "worldmod.h"
 #include "ui/pointer.h"
@@ -92,6 +93,7 @@ void on_attach(HMODULE self) {
     SLOG("cmdline: %s", sampde::log::utf8(GetCommandLineW()).c_str());
 
     sampde::load_config(dir, instance);
+    sampde::text::use_code_page(static_cast<unsigned>(sampde::config().text_code_page));
     if (sampde::config().debug_log) {
         sampde::debuglog::open((dir + (instance == 1 ? std::wstring(L"\\samp-de.debug.log")
                                                      : L"\\samp-de." + std::to_wstring(instance) + L".debug.log"))

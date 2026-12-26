@@ -13,14 +13,14 @@
 
 #include "hooks.h"
 #include "log.h"
+#include "sound/player.h"
 #include "ui/loading.h"
 #include "ui/overlay.h"
 
 namespace sampde::audio {
 namespace {
 
-std::atomic<bool> g_in_world{false};
-std::atomic<bool> g_server_audio{false};
+std::atomic<bool> g_in_world{false}, g_server_audio{false}, g_server_plays{false};
 
 // While the game loads every buffer of sound it hands to Windows is marked silent (AUDCLNT_BUFFERFLAGS_SILENT): none of
 // it is heard, whichever session or device it plays on. A mute of its sessions was not enough, the spray can of the
@@ -31,7 +31,7 @@ using ReleaseBufferFn = HRESULT(STDMETHODCALLTYPE*)(IAudioRenderClient*, UINT32,
 ReleaseBufferFn o_release_buffer = nullptr;
 
 HRESULT STDMETHODCALLTYPE hk_release_buffer(IAudioRenderClient* self, UINT32 frames, DWORD flags) {
-    if (frames && g_silent.load(std::memory_order_relaxed)) {
+    if (frames && g_silent.load(std::memory_order_relaxed) && !sound::is_music()) {
         flags |= AUDCLNT_BUFFERFLAGS_SILENT;
         g_silenced.fetch_add(1, std::memory_order_relaxed);
     }
@@ -184,6 +184,7 @@ void run() {
         // Until the player is in the world, 1.5 s more: the spray can of the game's loading was still heard after
         // the picture of ours went. 90 s at most after it (a long login).
         if (in_world && now - in_world > 1500) break;
+        if (g_server_plays && covered && !covering) break;
         if (shown && now - shown > 90000) break;
         if (!covered && now - start > 20000) break;                       // no loading screen came
         if (covered && !overlay::active() && now - start > 30000) break;  // nothing draws
@@ -228,6 +229,13 @@ void in_the_world() { g_in_world = true; }
 void server_audio() {
     g_server_audio = true;
     g_silent = false;
+}
+
+void server_plays() {
+    if (g_server_plays) return;
+    if (loading::covering()) return;
+    g_server_plays = true;
+    g_silent = false;  // at once, not when the thread looks next
 }
 
 }  // namespace sampde::audio

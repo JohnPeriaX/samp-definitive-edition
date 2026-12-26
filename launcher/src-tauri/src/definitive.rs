@@ -241,7 +241,14 @@ fn access_or_io(e: std::io::Error) -> String {
 }
 
 // %LOCALAPPDATA%\samp-de\launch.ini, UTF-16 with its BOM so that the client reads any nickname as it is.
-fn write_ticket(name: &str, ip: &str, port: i32, password: &str) -> Result<(), String> {
+// release: the one of SA-MP that the server is told, "R5" say; without one the client takes its own setting.
+fn write_ticket(
+    name: &str,
+    ip: &str,
+    port: i32,
+    password: &str,
+    release: &str,
+) -> Result<(), String> {
     let base = dirs::data_local_dir().ok_or_else(|| "io:no local app data folder".to_string())?;
     let folder = base.join("samp-de");
     std::fs::create_dir_all(&folder).map_err(|e| format!("io:{}", e))?;
@@ -250,7 +257,7 @@ fn write_ticket(name: &str, ip: &str, port: i32, password: &str) -> Result<(), S
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let text = format!(
+    let mut text = format!(
         "[launch]\r\ntime={}\r\nhost={}\r\nport={}\r\nname={}\r\npassword={}\r\n",
         time,
         clean(ip),
@@ -258,6 +265,9 @@ fn write_ticket(name: &str, ip: &str, port: i32, password: &str) -> Result<(), S
         clean(name),
         clean(password)
     );
+    if !release.is_empty() {
+        text += &format!("version={}\r\n", clean(release));
+    }
     let mut bytes = vec![0xFF, 0xFE];
     for unit in text.encode_utf16() {
         bytes.extend_from_slice(&unit.to_le_bytes());
@@ -285,6 +295,7 @@ pub fn run_definitive(
     port: i32,
     password: String,
     path: String,
+    release: String,
 ) -> Result<(), String> {
     let dir = win64_of(&path).ok_or_else(|| "not_found".to_string())?;
     if !dir.join(CLIENT_DLL).is_file() || !has_client_mark(&dir.join(CLIENT_DLL)) {
@@ -293,7 +304,7 @@ pub fn run_definitive(
     if game_running() {
         return Err("game_running".to_string());
     }
-    write_ticket(&name, &ip, port, &password)?;
+    write_ticket(&name, &ip, port, &password, &release)?;
     if let Some(app) = steam_app_of(&dir) {
         return std::process::Command::new("explorer.exe")
             .arg(format!("steam://rungameid/{}", app))

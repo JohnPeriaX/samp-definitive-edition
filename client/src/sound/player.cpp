@@ -23,10 +23,21 @@ constexpr UINT32 kMostPieces = 50;   // ten seconds ahead at most: a station sen
 constexpr UINT32 kFirstPieces = 5;   // so much has to be here before it is heard, and again after it ran dry
 constexpr size_t kMostList = 64 * 1024;
 
-HMODULE xaudio() {  // Windows 10 has 2.9, 8 had 2.8; both speak alike
+// The game's own engine is the same code of Windows in the end, so the callers of a buffer do not tell the two apart. The
+// thread does: an engine makes its pass and hands the result to Windows on one.
+thread_local bool t_pass = false;
+
+struct Passes : IXAudio2EngineCallback {
+    void STDMETHODCALLTYPE OnProcessingPassStart() override { t_pass = true; }
+    void STDMETHODCALLTYPE OnProcessingPassEnd() override {}
+    void STDMETHODCALLTYPE OnCriticalError(HRESULT) override {}
+} g_passes;
+
+HMODULE xaudio() {  // Windows 10 has 2.9, 8 had 2.8; both speak alike. The game has one of its own (XAudio2_9redist)
     static const HMODULE dll = [] {
-        for (const wchar_t* name : {L"XAudio2_9.dll", L"XAudio2_8.dll"})
+        for (const wchar_t* name : {L"XAudio2_9.dll", L"XAudio2_8.dll"}) {
             if (const HMODULE h = LoadLibraryExW(name, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) return h;
+        }
         return HMODULE{};
     }();
     return dll;
@@ -97,6 +108,7 @@ struct Player::Music : Sink {
             SLOG("music: no sound device");
             return false;
         }
+        engine->RegisterForCallbacks(&g_passes);
         WAVEFORMATEX f = {};
         f.wFormatTag = WAVE_FORMAT_PCM;
         f.nChannels = static_cast<WORD>(count);
@@ -177,23 +189,10 @@ struct Player::Music : Sink {
                     if (!n) break;
                     text.append(reinterpret_cast<const char*>(part), n);
                 }
-                const std::string entry = first_of_playlist(text);
-                if (entry.empty()) {
+                at = resolve(from.address(), first_of_playlist(text));
+                if (at.empty()) {
                     SLOG("music: a list without an address");
                     return;
-                }
-                if (entry.find("://") != std::string::npos) {
-                    at = entry;
-                } else {
-                    Address base;
-                    if (!parse(at, base)) return;
-                    const std::string root = std::string(base.secure ? "https://" : "http://") + base.host + ":" + std::to_string(base.port);
-                    if (entry.compare(0, 2, "//") == 0) at = std::string(base.secure ? "https:" : "http:") + entry;
-                    else if (entry[0] == '/') at = root + entry;
-                    else {
-                        const std::string path = base.path.substr(0, base.path.find('?'));
-                        at = root + path.substr(0, path.rfind('/') + 1) + entry;
-                    }
                 }
                 continue;
             }
@@ -233,6 +232,12 @@ struct Player::Music : Sink {
         m->over = true;
     }
 };
+
+bool is_music() {
+    const bool was = t_pass;
+    t_pass = false;  // the thread may be Windows' own and serve another engine next
+    return was;
+}
 
 Player::Player() = default;
 

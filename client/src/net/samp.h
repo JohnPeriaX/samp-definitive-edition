@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "net/bitstream.h"
+#include "net/sampversion.h"
 
 namespace sampde::net {
 
@@ -274,7 +275,7 @@ struct SessionConfig {
     uint16_t port = 7777;
     std::string name = "Player";
     std::string password;
-    std::string client_version = "R5";
+    int release = kUsualRelease;  // of SA-MP 0.3.7, what the server is told: see net/sampversion.h
     bool auto_spawn = false;  // nobody is there to choose a class (tools): take the first one
 };
 

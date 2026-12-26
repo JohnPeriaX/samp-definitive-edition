@@ -471,6 +471,11 @@ constexpr int kStatusRemote = 8;                 // a toy, driven from outside
 constexpr uintptr_t kHeliFlags = 0xd10;           // uint8
 constexpr uintptr_t kHeliRotorSpeed = 0xbb4;      // float, comes up to
 constexpr float kHeliRotorFull = 0.22f;           // this in about ten seconds
+// void(CHeli*, uint8 pad): its four inputs, floats from -1 to 1 (pilot.h), out of the player's keys.
+constexpr uintptr_t kFnHeliInputs = 0x13b15a0;
+constexpr char kSigHeliInputs[] = "48 8B C4 56 57 48 81 EC A8 00 00 00 48 89 68 18 48 8B F9 4C 89 70 20";
+constexpr uintptr_t kHeliYaw = 0xd14, kHeliPitch = 0xd18, kHeliRoll = 0xd1c, kHeliLift = 0xd20;
+constexpr float kHeliFalls = 250.0f;              // with less health it turns round and sinks
 // CAutomobile::m_damageManager, see car::Damage
 constexpr uintptr_t kDamageTyres = 0x8ad;        // uint8[4]: front left, rear left, front right, rear right
 constexpr uintptr_t kDamageDoors = 0x8b1;        // uint8[6]: bonnet, boot, then the doors
@@ -916,6 +921,9 @@ constexpr int32_t kCamModeBehindCar = 0x12;
 // void(CCam*, const CVector& target, float orientation, float speed, float wanted, bool keep the angles at a reset)
 constexpr uintptr_t kFnFollowPed = 0x1108480;
 constexpr char kSigFollowPed[] = "F3 0F 11 5C 24 20 F3 0F 11 54 24 18 4C 8B DC 49 89 53 10 55 53 57";
+// CCam::Process_AimWeapon, the view over the shoulder: void(CCam*, const CVector& target, float, float, float)
+constexpr uintptr_t kFnAimView = 0x1107110;
+constexpr char kSigAimView[] = "4C 8B DC 55 53 57 41 54 49 8D AB 38 FF FF FF 48 81 EC A8 01 00 00";
 constexpr uintptr_t kFnFollowCar = 0x110acb0;
 constexpr char kSigFollowCar[] = "4C 8B DC 55 56 57 49 8D AB 88 F7 FF FF 48 81 EC 60 09 00 00";
 
@@ -1139,6 +1147,11 @@ constexpr char kSigGameSettings[] = "4C 8B DC 53 55 57 48 83 EC 60 48 8B 05 ?? ?
 constexpr uintptr_t kGameEngine = 0x57d7f70;
 constexpr uintptr_t kEngineSettings = 0x280, kSettingsMade = 0x28;
 constexpr uintptr_t kMusicVolume = 0x24c;  // float 0..10, behind the one of the sounds (GameterSettings.Audio)
+// CAEWeatherAudioEntity::UpdateParameters(sound, int16 played), SA 0x505a00: what is heard of the wind, the rain and a city.
+constexpr uintptr_t kFnWeatherSound = 0x10323a0;
+constexpr char kSigWeatherSound[] = "4C 8B DC 55 56 57 49 8D AB 18 FF FF FF 48 81 EC D0 01 00 00 41 0F 29 7B C8 45 0F 29 43 B8";
+// CAEAmbienceTrackManager's track of a mission, -1: none. An unknown one is not played (0x1001ae8).
+constexpr uintptr_t kAmbienceTrack = 0x5063c8c;
 // The radio of the vehicles: CAERadioTrackManager and its state, 0..2 while a station comes or plays.
 constexpr uintptr_t kRadio = 0x5063d60, kRadioState = 0x5063dc8;
 constexpr uintptr_t kFnRadioStop = 0x10141b0;  // void(radio, tVehicleAudioSettings*, bool while_paused)

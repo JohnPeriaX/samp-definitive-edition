@@ -26,6 +26,7 @@ using mem::field;
 constexpr float kFov = 70, kWidest = 100;    // degrees; a fast car widens the view
 constexpr float kFovSpeed = 0.4f;            // metres in 1/50 s
 constexpr float kFovBack = 0.98f;
+constexpr float kFullTurn = 6.2831853f;
 constexpr float kTurn = -0.002f;             // radians for a step of the mouse, on foot and at 70 degrees
 constexpr float kTiltOfGame = 4.0f / 3;      // up and down the game takes only three quarters of that
 constexpr float kInVehicle = 0.8f;           // and in a vehicle the old game turns so much slower
@@ -48,6 +49,8 @@ using GathersFn = bool(__fastcall*)(const Ball* from, const Ball* to);
 using GathersOneFn = bool(__fastcall*)(const Ball* from, const Ball* to, uintptr_t entity);
 
 FollowFn o_ped = nullptr, o_car = nullptr;
+using AimFn = void(__fastcall*)(uintptr_t cam, const Vec* target, float orientation, float speed_var, float speed_wanted);
+AimFn o_aim = nullptr;
 FovFn o_fov = nullptr;
 GathersFn o_gathers = nullptr;
 bool g_online = false, g_car_off = false;
@@ -311,6 +314,24 @@ void __fastcall hk_ped(uintptr_t cam, const Vec* target, float orientation, floa
     for (size_t i = 0; i < std::size(kByItself); ++i) row[kByItself[i]] = kept[i];
 }
 
+// San Andreas turns the body of the player who aims to the cross in the same moment (0x522BA0). This game only says
+// where it is to look, and with one's back to the cross that took a quarter of a second.
+void __fastcall hk_aim(uintptr_t cam, const Vec* target, float orientation, float speed_var, float speed_wanted) {
+    const uintptr_t me = g_online ? ped::local() : 0;
+    if (!me || ped::in_vehicle(me)) {
+        o_aim(cam, target, orientation, speed_var, speed_wanted);
+        return;
+    }
+    float& wanted = field<float>(me, off::kPedHeadingTarget);
+    const float before = wanted, marked = before + kFullTurn;  // the same way: it shows whether the game says anything
+    wanted = marked;
+    o_aim(cam, target, orientation, speed_var, speed_wanted);
+    if (wanted == marked)
+        wanted = before;
+    else
+        ped::set_heading(me, std::remainder(wanted, kFullTurn));
+}
+
 void __fastcall hk_fov(float fov, bool cutscene) {
     if (g_online && !cutscene && at<float>(off::kAspect) > 0)
         at<float>(off::kFov) = followcam::wide_angle(fov, at<float>(off::kAspect));
@@ -380,6 +401,8 @@ void install() {
                       reinterpret_cast<void*>(&hk_ped), reinterpret_cast<void**>(&o_ped)))
         for (const off::CodePatch& p : off::kPedCameraIdeas)
             hooks::patch("camera on foot", &at<uint8_t>(p.rva), p.signature, p.bytes, p.size);
+    hooks::attach("CCam::Process_AimWeapon", &at<uint8_t>(off::kFnAimView), off::kSigAimView,
+                  reinterpret_cast<void*>(&hk_aim), reinterpret_cast<void**>(&o_aim));
     if (hooks::check("camera: collision with one thing", &at<uint8_t>(off::kFnCamGathersEntity), off::kSigCamGathersEntity))
         hooks::attach("CCollision::BuildCacheOfCameraCollision", &at<uint8_t>(off::kFnCamGathers), off::kSigCamGathers,
                       reinterpret_cast<void*>(&hk_gathers), reinterpret_cast<void**>(&o_gathers));
