@@ -101,6 +101,14 @@ void clear_out(uintptr_t level, const std::string& map) {
         const uintptr_t cls = actors[i] ? ue::class_of(actors[i]) : 0;
         if (!cls) continue;
         const std::string& kind = ue::name_of(cls);
+        if (map == "int_gen_lahotel" && ue::name_of(actors[i]) == "SM_frame_clip") {
+            float at[3] = {};
+            if (ue::actor_position(actors[i], at) && std::fabs(at[0] - 1729.90f) < 0.5f &&
+                std::fabs(at[1] + 1670.20f) < 0.5f && std::fabs(at[2] - 23.84f) < 0.5f) {
+                set<uint8_t>(actors[i], "SetActorHiddenInGame", 1);
+                SLOG("roomlight: hid the extra picture at the hotel stairs");
+            }
+        }
         const bool haze = kind.rfind("BP_HeightFog_", 0) == 0;
         const bool baked = kind.rfind("BP_InteriorFillLight", 0) == 0 || (kind == "SkyLight" && map.rfind("int_", 0) == 0);
         if (!haze && !baked) continue;
