@@ -184,6 +184,12 @@ struct VehicleDamage {
     uint8_t lights = 0, tyres = 0;
     bool read(BitStream& in);
 };
+struct VehicleTires {  // SetVehicleTires
+    static constexpr uint8_t kId = 98;
+    uint16_t id = 0;
+    uint8_t tyres = 0;
+    bool read(BitStream& in);
+};
 struct VehicleSpeed {  // of the vehicle this client's player drives
     static constexpr uint8_t kId = 91;
     uint8_t turn = 0;  // 1 = the turn speed
