@@ -24,6 +24,8 @@ const char kDefaultIni[] =
     "port=7777\r\n"
     "name=Player\r\n"
     "password=\r\n"
+    "; server text encoding: 0 = automatic, 874 = Thai, 1251 = Cyrillic, 65001 = UTF-8\r\n"
+    "text_code_page=0\r\n"
     "\r\n"
     "[boot]\r\n"
     "; 1 = stop the Rockstar intro movie right away\r\n"
@@ -183,6 +185,11 @@ void load_config(const std::wstring& dir, int instance) {
     c.port = read_int(p, L"server", L"port", c.port);
     c.name = read_string(p, L"server", L"name", c.name);
     c.password = read_string(p, L"server", L"password", c.password);
+    c.text_code_page = read_int(p, L"server", L"text_code_page", 0);
+    if (c.text_code_page < 0 || (c.text_code_page != 0 && !IsValidCodePage(static_cast<UINT>(c.text_code_page)))) {
+        SLOG("config: invalid text_code_page %d, using automatic", c.text_code_page);
+        c.text_code_page = 0;
+    }
     c.skip_intro = read_int(p, L"boot", L"skip_intro", c.skip_intro) != 0;
     c.autostart = read_int(p, L"boot", L"autostart", c.autostart) != 0;
     c.autostart_fallback_ms = read_int(p, L"boot", L"autostart_fallback_ms", c.autostart_fallback_ms);
