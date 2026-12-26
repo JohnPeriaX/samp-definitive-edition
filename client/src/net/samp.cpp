@@ -1319,6 +1319,7 @@ void Session::run() {
                     // The names now: who has just left is not there any more when the game gets to it.
                     GameEvent e = event(GameEvent::Kind::Kill);
                     e.i[0] = m.reason;
+                    e.own = m.killer == my_id || m.player == my_id;
                     if (const auto it = players.find(m.killer); it != players.end()) {
                         e.strings[0] = it->second.name;
                         e.colour = it->second.colour;

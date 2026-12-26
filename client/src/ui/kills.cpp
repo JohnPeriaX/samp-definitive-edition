@@ -1,14 +1,19 @@
 #include "ui/kills.h"
 
+#include <windows.h>
+
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cfloat>
 #include <cmath>
 #include <deque>
 #include <map>
 #include <mutex>
+#include <thread>
+#include <vector>
 
 #include "log.h"
 #include "ui/assets.h"
@@ -22,15 +27,22 @@ namespace {
 constexpr size_t kRows = 5;
 constexpr const char* kLongestName = "LONGESTNICKNICK_NICKNICK";  // SA-MP keeps room for 24 letters
 constexpr float kLeft = 0.75f, kTop = 0.3f;  // of the screen
-constexpr float kPlate = 1.7f;               // the sign's side, by the size of the letters
-constexpr float kNew = 0.25f;                // seconds a new row takes to appear
+// By the size of the letters: from row to row, the plate behind the names, and the sign, which is higher than the plate.
+constexpr float kPitch = 2.0f, kPlate = 1.62f, kSign = 2.1f;
+constexpr float kDarkness = 0.8f, kTint = 0.2f;  // of a plate: how much it hides, and how much of the players' colours it has
+constexpr float kFlat = 1.25f;
+constexpr float kOpen = 0.3f, kFlash = 0.5f;  // seconds a new row opens for, and is lighter than the others
+constexpr float kScroll = 13;                 // how fast the rows move up, per second
+constexpr float kSwitch = 9;                  // the same of the whole list, F9
+constexpr ImU32 kDark = IM_COL32(14, 15, 18, 255);
 
-enum Reason { kRunOver = 49, kRotor = 50, kExplosion = 51, kFall = 54, kConnect = 200, kDisconnect = 201 };
+enum Reason { kRunOver = 49, kRotor = 50, kExplosion = 51, kDrowned = 53, kFall = 54, kConnect = 200, kDisconnect = 201 };
 
 struct Kill {
     std::string killer, victim;
     uint32_t killer_rgb = 0, victim_rgb = 0;
     int reason = 0;
+    bool own = false;
     uint32_t number = 0;
 };
 
@@ -39,17 +51,7 @@ std::deque<Kill> g_shared;  // under g_mutex, the newest at the end
 uint32_t g_number = 0;      // under g_mutex
 std::atomic<bool> g_on{true};
 
-// Render thread.
-struct Appeared {
-    uint32_t number = 0;
-    float part = 0;
-};
-struct Picture {
-    overlay::Texture texture;  // without a view: this game has no such picture
-    int side = 0;
-};
-std::map<std::string, Picture> g_pictures;
-Appeared g_appeared[kRows];
+// --- signs ---------------------------------------------------------------------------------------------
 
 const char* weapon_picture(int weapon) {
     static constexpr const char* kNames[] = {
@@ -65,6 +67,7 @@ std::string picture_of(int reason) {
     switch (reason) {
     case kRunOver: return "SanAndreas/UI/Textures/Buttons/VGD/T_icon_vehicle_enter_BC";
     case kRotor: return "SanAndreas/UI/Textures/Buttons/VGD/T_hud_chopper_BC";
+    case kDrowned: return "SanAndreas/UI/Textures/Buttons/VGD/T_icon_core_swimming_BC";
     case kConnect:
     case kDisconnect: return "SanAndreas/UI/Textures/Buttons/VGD/T_hud_exit_BC";
     default: break;
@@ -73,140 +76,373 @@ std::string picture_of(int reason) {
     return weapon ? std::string("SanAndreas/UI/Textures/Weapons/T_") + weapon + "_BC" : std::string();
 }
 
-// The picture as a white mask of so many pixels, which lies on the black plate. It is averaged as light, or the many thin
-// lines of the weapons go grey, and only what is seen counts: the buttons' signs are small in a ring on a grey disc.
-txd::Image mask_of(const txd::Image& image, int side) {
-    constexpr float kRing = 0.86f, kDisc = 80.0f / 255;
-    const bool button = image.name.compare(0, 6, "T_hud_") == 0 || image.name.compare(0, 7, "T_icon_") == 0;
-    std::vector<float> light(static_cast<size_t>(image.width) * static_cast<size_t>(image.height));
-    int left = image.width, top = image.height, right = -1, bottom = -1;
-    const float middle = static_cast<float>(image.width) / 2;
-    for (int y = 0; y < image.height; ++y)
-        for (int x = 0; x < image.width; ++x) {
-            const uint8_t* p = &image.data[static_cast<size_t>(y) * image.pitch + static_cast<size_t>(x) * 4];
-            float seen = static_cast<float>(p[3]) / 255;
-            if (button) {
-                const float r = std::hypot(static_cast<float>(x) + 0.5f - middle, static_cast<float>(y) + 0.5f - middle) / middle;
-                seen = r > kRing ? 0 : std::max(0.0f, (seen - kDisc) / (1 - kDisc));
+float to_light(uint8_t value) {
+    static const std::array<float, 256> table = [] {
+        std::array<float, 256> t{};
+        for (size_t i = 0; i < t.size(); ++i) t[i] = std::pow(static_cast<float>(i) / 255, 2.2f);
+        return t;
+    }();
+    return table[value];
+}
+
+// A sign in work, white with black edges as the game draws its weapons.
+class Canvas {
+public:
+    explicit Canvas(int side) : side_(side), light_(static_cast<size_t>(side) * static_cast<size_t>(side)), seen_(light_.size()) {}
+
+    // One colour over what is there already. outside(x, y): how far a point is from the shape, the sign's side being 1.
+    template <typename Outside>
+    void paint(float light, const Outside& outside) {
+        const float pixel = 1 / static_cast<float>(side_);
+        for (int y = 0; y < side_; ++y)
+            for (int x = 0; x < side_; ++x) {
+                const float d = outside((static_cast<float>(x) + 0.5f) * pixel, (static_cast<float>(y) + 0.5f) * pixel);
+                const float part = std::clamp(0.5f - d / pixel, 0.0f, 1.0f);
+                if (part <= 0) continue;
+                const size_t i = at(x, y);
+                light_[i] += (light - light_[i]) * part;
+                seen_[i] += (1 - seen_[i]) * part;
             }
-            const float value = seen * std::pow(static_cast<float>(p[1]) / 255, 2.2f);
-            light[static_cast<size_t>(y) * static_cast<size_t>(image.width) + static_cast<size_t>(x)] = value;
-            if (value < 0.05f) continue;
-            left = std::min(left, x), right = std::max(right, x);
-            top = std::min(top, y), bottom = std::max(bottom, y);
-        }
-    txd::Image out;
-    if (right < left || side < 1) return out;
-    out.name = image.name;
-    out.width = out.height = side;
-    out.pitch = static_cast<uint32_t>(side) * 4;
-    out.data.assign(static_cast<size_t>(out.pitch) * static_cast<size_t>(side), 255);
-    const float whole = static_cast<float>(std::max(right - left, bottom - top) + 1), step = whole / static_cast<float>(side);
-    const float from_x = static_cast<float>(left + right + 1) / 2 - whole / 2, from_y = static_cast<float>(top + bottom + 1) / 2 - whole / 2;
-    for (int y = 0; y < side; ++y)
-        for (int x = 0; x < side; ++x) {
-            const float x0 = from_x + static_cast<float>(x) * step, y0 = from_y + static_cast<float>(y) * step;
-            float sum = 0;
-            for (int v = std::max(0, static_cast<int>(y0)); v < image.height && static_cast<float>(v) < y0 + step; ++v)
-                for (int u = std::max(0, static_cast<int>(x0)); u < image.width && static_cast<float>(u) < x0 + step; ++u) {
-                    const float w = std::min(static_cast<float>(u + 1), x0 + step) - std::max(static_cast<float>(u), x0);
-                    const float h = std::min(static_cast<float>(v + 1), y0 + step) - std::max(static_cast<float>(v), y0);
-                    if (w > 0 && h > 0) sum += w * h * light[static_cast<size_t>(v) * static_cast<size_t>(image.width) + static_cast<size_t>(u)];
+    }
+
+    // A picture of the game, as large as it fits. It is averaged as light, or its thin lines go grey. The buttons' signs
+    // stand in a ring on a grey disc: neither belongs to them.
+    bool take(const txd::Image& image) {
+        constexpr float kRing = 0.86f, kDisc = 80.0f / 255;
+        const bool button = image.name.compare(0, 6, "T_hud_") == 0 || image.name.compare(0, 7, "T_icon_") == 0;
+        const size_t width = static_cast<size_t>(image.width);
+        std::vector<float> seen(width * static_cast<size_t>(image.height)), light(seen.size());
+        int left = image.width, top = image.height, right = -1, bottom = -1;
+        float brightest = 0;
+        const float middle = static_cast<float>(image.width) / 2;
+        for (int y = 0; y < image.height; ++y)
+            for (int x = 0; x < image.width; ++x) {
+                const uint8_t* p = &image.data[static_cast<size_t>(y) * image.pitch + static_cast<size_t>(x) * 4];
+                float a = static_cast<float>(p[3]) / 255;
+                if (button && a > 0) {
+                    const float r = std::hypot(static_cast<float>(x) + 0.5f - middle, static_cast<float>(y) + 0.5f - middle) / middle;
+                    a = r > kRing ? 0 : std::max(0.0f, (a - kDisc) / (1 - kDisc));
                 }
-            const float value = std::pow(std::min(1.0f, sum / (step * step)), 1 / 2.2f);
-            out.data[static_cast<size_t>(y) * out.pitch + static_cast<size_t>(x) * 4 + 3] = static_cast<uint8_t>(std::lround(255 * value));
+                if (a < 0.05f) continue;
+                const size_t i = static_cast<size_t>(y) * width + static_cast<size_t>(x);
+                seen[i] = a;
+                light[i] = a * to_light(p[1]);
+                brightest = std::max(brightest, to_light(p[1]));
+                left = std::min(left, x), right = std::max(right, x);
+                top = std::min(top, y), bottom = std::max(bottom, y);
+            }
+        if (right < left || brightest <= 0) return false;
+        const float whole = static_cast<float>(std::max(right - left, bottom - top) + 1), step = whole / static_cast<float>(side_);
+        const float from_x = static_cast<float>(left + right + 1) / 2 - whole / 2, from_y = static_cast<float>(top + bottom + 1) / 2 - whole / 2;
+        for (int y = 0; y < side_; ++y)
+            for (int x = 0; x < side_; ++x) {
+                const float x0 = from_x + static_cast<float>(x) * step, y0 = from_y + static_cast<float>(y) * step;
+                float all = 0, lit = 0;
+                for (int v = std::max(0, static_cast<int>(y0)); v < image.height && static_cast<float>(v) < y0 + step; ++v)
+                    for (int u = std::max(0, static_cast<int>(x0)); u < image.width && static_cast<float>(u) < x0 + step; ++u) {
+                        const float w = std::min(static_cast<float>(u + 1), x0 + step) - std::max(static_cast<float>(u), x0);
+                        const float h = std::min(static_cast<float>(v + 1), y0 + step) - std::max(static_cast<float>(v), y0);
+                        const size_t i = static_cast<size_t>(v) * width + static_cast<size_t>(u);
+                        if (w > 0 && h > 0) all += w * h * seen[i], lit += w * h * light[i];
+                    }
+                seen_[at(x, y)] = std::min(1.0f, all / (step * step));
+                light_[at(x, y)] = all > 0 ? std::min(1.0f, lit / all / brightest) : 0;
+            }
+        return true;
+    }
+
+    txd::Image image() const {
+        txd::Image out;
+        out.width = out.height = side_;
+        out.pitch = static_cast<uint32_t>(side_) * 4;
+        out.data.resize(light_.size() * 4);
+        for (size_t i = 0; i < light_.size(); ++i) {
+            const uint8_t value = static_cast<uint8_t>(std::lround(255 * std::pow(light_[i], 1 / 2.2f)));
+            std::fill_n(&out.data[i * 4], 3, value);
+            out.data[i * 4 + 3] = static_cast<uint8_t>(std::lround(255 * seen_[i]));
         }
+        return out;
+    }
+
+private:
+    size_t at(int x, int y) const { return static_cast<size_t>(y) * static_cast<size_t>(side_) + static_cast<size_t>(x); }
+    int side_;
+    std::vector<float> light_, seen_;
+};
+
+// Shapes for the signs this game has no picture of: how far a point is outside of them.
+struct P {
+    float x, y;
+};
+float disc(P p, P middle, float r) { return std::hypot(p.x - middle.x, p.y - middle.y) - r; }
+float line_to(P p, P a, P b) {
+    const float dx = b.x - a.x, dy = b.y - a.y;
+    const float t = std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy), 0.0f, 1.0f);
+    return std::hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+float stroke(P p, P a, P b, float thick) { return line_to(p, a, b) - thick / 2; }
+float box(P p, P a, P b, float round) {
+    const float dx = std::fabs(p.x - (a.x + b.x) / 2) - (b.x - a.x) / 2 + round, dy = std::fabs(p.y - (a.y + b.y) / 2) - (b.y - a.y) / 2 + round;
+    return std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f)) + std::min(std::max(dx, dy), 0.0f) - round;
+}
+template <size_t N>
+float polygon(P p, const std::array<P, N>& points) {
+    float nearest = FLT_MAX;
+    bool in = false;
+    for (size_t i = 0, j = N - 1; i < N; j = i++) {
+        const P a = points[i], b = points[j];
+        nearest = std::min(nearest, line_to(p, a, b));
+        if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) in = !in;
+    }
+    return in ? -nearest : nearest;
+}
+
+constexpr float kEdge = 0.045f;  // the black around the white parts
+
+void paint_blast(Canvas& canvas) {  // the star of an explosion, one within the other
+    std::array<P, 16> star;
+    static constexpr float kPoints[] = {0.45f, 0.35f, 0.44f, 0.37f, 0.45f, 0.34f, 0.45f, 0.36f};
+    for (size_t i = 0; i < star.size(); ++i) {
+        const float angle = static_cast<float>(i) * 3.14159265f / 8 + 0.16f, r = i % 2 ? 0.235f : kPoints[i / 2];
+        star[i] = {0.5f + r * std::sin(angle), 0.5f - r * std::cos(angle)};
+    }
+    const auto scaled = [&](float x, float y, float k) { return polygon({0.5f + (x - 0.5f) / k, 0.5f + (y - 0.5f) / k}, star) * k; };
+    canvas.paint(0, [&](float x, float y) { return scaled(x, y, 1) - kEdge; });
+    canvas.paint(1, [&](float x, float y) { return scaled(x, y, 1); });
+    canvas.paint(0, [&](float x, float y) { return scaled(x, y, 0.62f); });
+    canvas.paint(1, [&](float x, float y) { return scaled(x, y, 0.36f); });
+}
+
+void paint_fall(Canvas& canvas) {  // somebody falls backwards, one arm up, the feet off the ground
+    const auto body = [](float x, float y) {
+        const P p{x, y};
+        return std::min({disc(p, {0.2f, 0.28f}, 0.1f), stroke(p, {0.35f, 0.45f}, {0.5f, 0.61f}, 0.2f),
+                         stroke(p, {0.39f, 0.4f}, {0.45f, 0.24f}, 0.09f), stroke(p, {0.45f, 0.24f}, {0.52f, 0.09f}, 0.085f),
+                         stroke(p, {0.29f, 0.43f}, {0.14f, 0.52f}, 0.09f), stroke(p, {0.14f, 0.52f}, {0.17f, 0.73f}, 0.085f),
+                         stroke(p, {0.52f, 0.58f}, {0.65f, 0.42f}, 0.115f), stroke(p, {0.65f, 0.42f}, {0.81f, 0.61f}, 0.1f),
+                         stroke(p, {0.81f, 0.62f}, {0.91f, 0.57f}, 0.08f), stroke(p, {0.51f, 0.63f}, {0.65f, 0.78f}, 0.115f),
+                         stroke(p, {0.65f, 0.78f}, {0.79f, 0.9f}, 0.1f), stroke(p, {0.79f, 0.91f}, {0.9f, 0.87f}, 0.08f)});
+    };
+    canvas.paint(0, [&](float x, float y) { return body(x, y) - kEdge; });
+    canvas.paint(1, body);
+}
+
+void paint_skull(Canvas& canvas) {
+    const auto bones = [](float x, float y) {
+        const P p{x, y};
+        float d = std::min(stroke(p, {0.16f, 0.66f}, {0.84f, 0.9f}, 0.085f), stroke(p, {0.16f, 0.9f}, {0.84f, 0.66f}, 0.085f));
+        for (const float u : {0.12f, 0.88f})
+            for (const float v : {0.62f, 0.7f, 0.86f, 0.94f}) d = std::min(d, disc(p, {u, v}, 0.055f));
+        return d;
+    };
+    const auto skull = [](float x, float y) {
+        const P p{x, y};
+        return std::min(disc(p, {0.5f, 0.35f}, 0.29f), box(p, {0.35f, 0.45f}, {0.65f, 0.76f}, 0.07f));
+    };
+    canvas.paint(0, [&](float x, float y) { return bones(x, y) - kEdge; });
+    canvas.paint(1, bones);
+    canvas.paint(0, [&](float x, float y) { return skull(x, y) - kEdge; });
+    canvas.paint(1, skull);
+    canvas.paint(0, [](float x, float y) {
+        const P p{x, y};
+        const std::array<P, 3> nose = {{{0.5f, 0.48f}, {0.555f, 0.58f}, {0.445f, 0.58f}}};
+        float d = std::min({disc(p, {0.38f, 0.39f}, 0.088f), disc(p, {0.62f, 0.39f}, 0.088f), polygon(p, nose)});
+        for (const float u : {0.45f, 0.55f}) d = std::min(d, stroke(p, {u, 0.67f}, {u, 0.78f}, 0.03f));
+        return d;
+    });
+}
+
+// A thread of its own makes them: the game's pictures are large, and their reading would be seen as a jerk.
+struct Order {
+    std::string name;  // of the sign: several reasons may have the same
+    int reason = 0, side = 0;
+};
+struct Made {
+    std::string name;
+    int side = 0;
+    txd::Image image;
+};
+std::mutex g_sign_mutex;
+std::deque<Order> g_orders;  // under g_sign_mutex
+std::vector<Made> g_made;    // under g_sign_mutex
+bool g_making = false;       // under g_sign_mutex: the thread runs
+
+void make_signs() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    for (;;) {
+        Order order;
+        {
+            std::lock_guard<std::mutex> lock(g_sign_mutex);
+            if (g_orders.empty()) {
+                g_making = false;
+                return;
+            }
+            order = std::move(g_orders.front());
+            g_orders.pop_front();
+        }
+        Canvas canvas(order.side);
+        txd::Image image;
+        const std::string path = picture_of(order.reason);
+        if (path.empty() || !assets::picture(path, image) || !txd::to_bgra(image) || !canvas.take(image)) {
+            if (!path.empty()) SLOG("kills: no picture %s", path.c_str());
+            if (order.reason == kExplosion) paint_blast(canvas);
+            else if (order.reason == kFall) paint_fall(canvas);
+            else paint_skull(canvas);
+        }
+        Made made{std::move(order.name), order.side, canvas.image()};
+        std::lock_guard<std::mutex> lock(g_sign_mutex);
+        g_made.push_back(std::move(made));
+    }
+}
+
+// Render thread.
+struct Sign {
+    overlay::Texture texture;
+    int side = 0;  // the one asked for
+};
+std::map<std::string, Sign> g_signs;
+
+void take_signs() {
+    std::vector<Made> made;
+    {
+        std::lock_guard<std::mutex> lock(g_sign_mutex);
+        made.swap(g_made);
+    }
+    for (const Made& m : made) {
+        Sign& sign = g_signs[m.name];
+        if (sign.side != m.side) continue;  // the letters have another size by now
+        overlay::free_texture(sign.texture);
+        sign.texture = overlay::create_texture(m.image);
+    }
+}
+
+// Without a view for the first moments.
+ID3D11ShaderResourceView* sign_of(int reason, int side) {
+    const std::string path = picture_of(reason), name = !path.empty() ? path : reason == kExplosion ? "blast" : reason == kFall ? "fall" : "skull";
+    Sign& sign = g_signs[name];
+    if (sign.side != side) {
+        sign.side = side;
+        std::lock_guard<std::mutex> lock(g_sign_mutex);
+        g_orders.push_back({name, reason, side});
+        if (!g_making) {
+            g_making = true;
+            std::thread(make_signs).detach();
+        }
+    }
+    return sign.texture.view;
+}
+
+// --- rows ----------------------------------------------------------------------------------------------
+
+struct Row {  // render thread
+    Kill kill;
+    float age = 0;   // seconds on the screen
+    float place = 0;  // 0: the first of the list; below 0 it is on its way out
+};
+std::vector<Row> g_rows;
+float g_behind = 0;  // rows the list still has to move up by
+float g_shown = 1;   // F9
+
+// The list as the server has it now. Those it has pushed out stay until they have left over the top.
+void take_news() {
+    std::deque<Kill> now;
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        now = g_shared;
+    }
+    if (now.empty()) {
+        g_rows.clear();
+        g_behind = 0;
+        return;
+    }
+    const uint32_t last = g_rows.empty() ? 0 : g_rows.back().kill.number;
+    size_t kept = 0;  // of what we show, still in the list
+    for (const Row& r : g_rows) kept += r.kill.number >= now.front().number;
+    const size_t listed = static_cast<size_t>(std::count_if(g_rows.begin(), g_rows.end(), [](const Row& r) { return r.place >= 0; }));
+    g_behind += static_cast<float>(listed - std::min(listed, kept));
+    for (const Kill& k : now)
+        if (g_rows.empty() || k.number > last) g_rows.push_back({k});
+    for (Row& r : g_rows) r.place = static_cast<float>(static_cast<int>(r.kill.number - now.front().number));
+}
+
+// Letters of this colour on the dark plate: nearly black names get lighter until they can be read.
+uint32_t readable(uint32_t rgb) {
+    const auto light = [](uint32_t c) {
+        return 0.2126f * to_light(static_cast<uint8_t>(c >> 16)) + 0.7152f * to_light(static_cast<uint8_t>(c >> 8)) + 0.0722f * to_light(static_cast<uint8_t>(c));
+    };
+    uint32_t out = rgb;
+    for (float part = 0.1f; light(out) < 0.13f && part < 1; part += 0.1f) out = theme::mix(rgb, 0xFFFFFF, part);
     return out;
 }
 
-ID3D11ShaderResourceView* picture(int reason, int side) {
-    const std::string path = picture_of(reason);
-    if (path.empty()) return nullptr;
-    Picture& known = g_pictures[path];
-    if (known.side == side) return known.texture.view;
-    overlay::free_texture(known.texture);  // the letters have another size now
-    known.side = side;
-    txd::Image image;
-    if (assets::picture(path, image) && txd::to_bgra(image)) image = mask_of(image, side);
-    else image = {};
-    if (!image.data.empty()) known.texture = overlay::create_texture(image);
-    if (!known.texture.view) SLOG("kills: no picture %s", path.c_str());
-    return known.texture.view;
+// A breath of a player's colour over their half of the plate, strongest where the name ends.
+void tint(ImDrawList* list, const ImVec2& a, const ImVec2& b, bool to_left, uint32_t rgb, float radius, float alpha) {
+    if (b.x <= a.x) return;
+    const int first = list->VtxBuffer.Size;
+    list->AddRectFilled(a, b, theme::fade(theme::solid(rgb), alpha), radius, to_left ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_RoundCornersRight);
+    for (int i = first; i < list->VtxBuffer.Size; ++i) {
+        ImDrawVert& v = list->VtxBuffer[i];
+        v.col = theme::fade(v.col, (to_left ? b.x - v.pos.x : v.pos.x - a.x) / (b.x - a.x));
+    }
 }
 
-// Signs this game has no picture of. All in a square with the side 1.
-struct Pen {
+struct Look {
     ImDrawList* list;
-    ImVec2 at;
-    float side;
-    ImU32 colour;
-    ImVec2 p(float x, float y) const { return ImVec2(at.x + x * side, at.y + y * side); }
-    void dot(float x, float y, float r, ImU32 c) const { list->AddCircleFilled(p(x, y), r * side, c, 24); }
-    void stroke(float x0, float y0, float x1, float y1, float thick) const {
-        list->AddLine(p(x0, y0), p(x1, y1), colour, thick * side);
-        dot(x0, y0, thick / 2, colour);
-        dot(x1, y1, thick / 2, colour);
-    }
+    ImFont* font;
+    float size, plate, sign, gap, pad, radius, line;
 };
 
-void draw_blast(const Pen& pen) {  // the star of an explosion
-    ImVec2 points[16];
-    for (int i = 0; i < 16; ++i) {
-        const float angle = static_cast<float>(i) * 3.14159265f / 8, r = i % 2 ? 0.2f : i % 4 ? 0.36f : 0.46f;
-        points[i] = pen.p(0.5f + r * std::sin(angle), 0.5f - r * std::cos(angle));
+void draw_row(const Look& look, const Kill& k, float sign_x, float y, float age, float alpha) {
+    const float open = theme::ease(age / kOpen);
+    const text::Rich killer = {{readable(k.killer_rgb), text::utf8_from_server(k.killer)}}, victim = {{readable(k.victim_rgb), text::utf8_from_server(k.victim)}};
+    // Whom nobody has killed stands where the killer would, before the sign.
+    const text::Rich& before = k.killer.empty() ? victim : killer;
+    const uint32_t before_rgb = k.killer.empty() ? k.victim_rgb : k.killer_rgb;
+    const float before_width = text::width(look.font, look.size, before), after_width = k.killer.empty() ? 0 : text::width(look.font, look.size, victim);
+    const float middle = sign_x + look.sign / 2;
+    const float left = middle - (look.sign / 2 + look.gap + before_width + look.pad) * open;
+    const float right = middle + (look.sign / 2 + (k.killer.empty() ? look.pad / 2 : look.gap + after_width + look.pad)) * open;
+    const ImVec2 a(std::round(left), std::round(y - look.plate / 2)), b(std::round(right), std::round(y - look.plate / 2) + look.plate);
+    const float split = std::round(middle);
+    alpha *= std::min(1.0f, age / kOpen * 2);
+
+    look.list->AddRectFilled(a, b, theme::fade(kDark, alpha * kDarkness), look.radius);
+    tint(look.list, a, ImVec2(split, b.y), true, before_rgb, look.radius, alpha * kTint);
+    if (!k.killer.empty()) tint(look.list, ImVec2(split, a.y), b, false, k.victim_rgb, look.radius, alpha * kTint);
+    if (k.own) look.list->AddRect(a, b, theme::fade(theme::accent_light(), alpha), look.radius, 0, look.line * 1.5f);
+    if (age < kFlash) {
+        const float left_of_it = 1 - age / kFlash;
+        look.list->AddRectFilled(a, b, theme::fade(theme::kWhite, alpha * 0.4f * left_of_it * left_of_it), look.radius);
     }
-    pen.list->AddConcavePolyFilled(points, 16, pen.colour);
-}
 
-void draw_fall(const Pen& pen) {  // somebody falls on the back, arms and legs up
-    pen.dot(0.24f, 0.5f, 0.105f, pen.colour);
-    pen.stroke(0.37f, 0.62f, 0.58f, 0.74f, 0.17f);
-    pen.stroke(0.38f, 0.58f, 0.42f, 0.36f, 0.09f);
-    pen.stroke(0.42f, 0.36f, 0.34f, 0.17f, 0.09f);
-    pen.stroke(0.6f, 0.72f, 0.72f, 0.5f, 0.105f);
-    pen.stroke(0.72f, 0.5f, 0.66f, 0.26f, 0.105f);
-    pen.stroke(0.62f, 0.75f, 0.84f, 0.64f, 0.105f);
-    pen.stroke(0.84f, 0.64f, 0.87f, 0.4f, 0.105f);
-}
+    text::Paint paint;
+    paint.edge = look.line;
+    paint.alpha = alpha;
+    const float top = theme::top_of(look.font, look.size, (a.y + b.y) / 2);
+    look.list->PushClipRect(ImVec2(a.x, a.y - look.plate), ImVec2(b.x, b.y + look.plate), true);
+    text::draw(look.list, look.font, look.size, ImVec2(std::round(sign_x - look.gap - before_width), top), before, paint);
+    if (!k.killer.empty()) text::draw(look.list, look.font, look.size, ImVec2(std::round(sign_x + look.sign + look.gap), top), victim, paint);
+    look.list->PopClipRect();
 
-void draw_skull(const Pen& pen, ImU32 dark) {
-    pen.stroke(0.15f, 0.66f, 0.85f, 0.92f, 0.09f);
-    pen.stroke(0.15f, 0.92f, 0.85f, 0.66f, 0.09f);
-    for (const float x : {0.13f, 0.87f})
-        for (const float y : {0.63f, 0.95f}) pen.dot(x, y, 0.05f, pen.colour);
-    pen.dot(0.5f, 0.4f, 0.325f, dark);  // a dark edge between the bones and the skull
-    pen.list->AddRectFilled(pen.p(0.33f, 0.5f), pen.p(0.67f, 0.81f), dark, 0.09f * pen.side);
-    pen.dot(0.5f, 0.38f, 0.285f, pen.colour);
-    pen.list->AddRectFilled(pen.p(0.36f, 0.52f), pen.p(0.64f, 0.77f), pen.colour, 0.06f * pen.side);
-    pen.dot(0.385f, 0.42f, 0.085f, dark);
-    pen.dot(0.615f, 0.42f, 0.085f, dark);
-    pen.list->AddTriangleFilled(pen.p(0.5f, 0.5f), pen.p(0.55f, 0.59f), pen.p(0.45f, 0.59f), dark);
-    for (const float x : {0.455f, 0.545f}) pen.list->AddLine(pen.p(x, 0.66f), pen.p(x, 0.77f), dark, std::max(1.0f, 0.025f * pen.side));
-}
-
-void draw_sign(ImDrawList* list, const ImVec2& at, float side, int reason, float alpha, float scale) {
-    const ImU32 plate = IM_COL32(0, 0, 0, static_cast<int>(255 * alpha));
-    list->AddRectFilled(at, ImVec2(at.x + side, at.y + side), plate, std::round(5 * scale));
-    // SA-MP's blue and red of those who come and go, lighter: they have to be seen on the black.
-    const ImU32 colour = theme::fade(reason == kConnect ? IM_COL32(110, 150, 255, 255) : reason == kDisconnect ? IM_COL32(255, 92, 92, 255) : theme::kWhite, alpha);
-    const float edge = std::round(side * 0.09f);
-    if (ID3D11ShaderResourceView* view = picture(reason, static_cast<int>(side - 2 * edge))) {
-        const bool mirrored = reason == kConnect;  // the man comes in
-        list->AddImage(reinterpret_cast<ImTextureID>(view), ImVec2(at.x + edge, at.y + edge), ImVec2(at.x + side - edge, at.y + side - edge),
-                       ImVec2(mirrored ? 1.0f : 0.0f, 0), ImVec2(mirrored ? 0.0f : 1.0f, 1), colour);
-        return;
+    // SA-MP's blue and red of those who come and go, lighter: they have to be seen on the dark.
+    const ImU32 colour = k.reason == kConnect ? IM_COL32(120, 160, 255, 255) : k.reason == kDisconnect ? IM_COL32(255, 100, 100, 255) : theme::kWhite;
+    // The long and flat ones would look small beside the weapons.
+    const bool flat = k.reason == kRunOver || k.reason == kRotor || k.reason == kDrowned;
+    const float side = std::round(look.sign * (flat ? kFlat : 1));
+    if (ID3D11ShaderResourceView* view = sign_of(k.reason, static_cast<int>(side))) {
+        const float half = side / 2 * (1 + 0.45f * (1 - open));  // whole pixels once it stands
+        const float x = std::round(middle - side / 2) + side / 2, sign_y = std::round(y - side / 2) + side / 2;
+        const bool mirrored = k.reason == kConnect;  // the man comes in
+        look.list->AddImage(reinterpret_cast<ImTextureID>(view), ImVec2(x - half, sign_y - half), ImVec2(x + half, sign_y + half),
+                            ImVec2(mirrored ? 1.0f : 0.0f, 0), ImVec2(mirrored ? 0.0f : 1.0f, 1), theme::fade(colour, alpha));
     }
-    const Pen pen{list, at, side, colour};
-    if (reason == kExplosion) draw_blast(pen);
-    else if (reason == kFall) draw_fall(pen);
-    else draw_skull(pen, plate);
 }
 
 }  // namespace
 
-void add(const std::string& killer, uint32_t killer_rgb, const std::string& victim, uint32_t victim_rgb, int reason) {
+void add(const std::string& killer, uint32_t killer_rgb, const std::string& victim, uint32_t victim_rgb, int reason, bool own) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_shared.push_back({killer, victim, killer_rgb, victim_rgb, reason, ++g_number});
+    g_shared.push_back({killer, victim, killer_rgb, victim_rgb, reason, own, ++g_number});
     if (g_shared.size() > kRows) g_shared.pop_front();
 }
 
@@ -218,43 +454,32 @@ void clear() {
 void toggle() { g_on = !g_on; }
 
 void draw(const overlay::Frame& f) {
-    static std::deque<Kill> rows;
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        rows = g_shared;
-    }
-    if (!g_on || rows.empty()) return;
+    const float dt = std::min(f.dt, 0.05f);
+    take_news();
+    g_shown = std::clamp(g_shown + (g_on ? kSwitch : -kSwitch) * dt, 0.0f, 1.0f);
+    g_behind *= std::exp(-kScroll * dt);
+    if (g_behind < 0.004f) g_behind = 0;
+    g_rows.erase(std::remove_if(g_rows.begin(), g_rows.end(), [](const Row& r) { return r.place + g_behind <= -1; }), g_rows.end());
+    if (g_rows.empty() || g_shown <= 0) return;
+    take_signs();
+
     ImFont* const font = f.font.chat;
-    const float size = font->FontSize, side = std::round(size * kPlate), gap = std::round(5 * f.ui);
+    const float size = font->FontSize, pitch = std::round(size * kPitch);
     const float longest = std::ceil(font->CalcTextSizeA(size, FLT_MAX, 0, kLongestName).x);
-    const float margin = std::round(8 * f.ui);
-    const float left = std::round(std::min(kLeft * f.width, f.width - margin - side - 2 * gap - 2 * longest));
-    const float sign_x = left + longest + gap;
-    text::Paint paint;
-    paint.edge = std::max(1.0f, std::round(f.ui));
-    for (size_t i = 0; i < rows.size(); ++i) {
-        const Kill& k = rows[i];
-        if (k.victim.empty()) continue;  // servers clear the list with players who are not there
-        // SA-MP's rows stand from the top and move up when the list is full.
-        const float y = std::round(kTop * f.height) + static_cast<float>(i) * (side + gap);
-        Appeared& a = g_appeared[k.number % kRows];
-        if (a.number != k.number) a = {k.number, 0};
-        a.part = std::min(1.0f, a.part + f.dt / kNew);
-        paint.alpha = theme::ease(a.part);
-        const float top = theme::top_of(font, size, y + side / 2);
-        const auto name = [&](const std::string& who, uint32_t rgb, bool right_of_it) {
-            const text::Rich rich = {{rgb, text::utf8_from_server(who)}};
-            const float x = right_of_it ? sign_x + side + gap : sign_x - gap - text::width(font, size, rich);
-            text::draw(f.draw, font, size, ImVec2(std::round(x), top), rich, paint);
-        };
-        // Whom nobody has killed stands where the killer would, before the sign.
-        if (k.killer.empty()) {
-            name(k.victim, k.victim_rgb, false);
-        } else {
-            name(k.killer, k.killer_rgb, false);
-            name(k.victim, k.victim_rgb, true);
-        }
-        draw_sign(f.draw, ImVec2(sign_x, y), side, k.reason, paint.alpha, f.ui);
+    const Look look{f.draw, font, size, std::round(size * kPlate), std::round(size * kSign), std::round(8 * f.ui), std::round(10 * f.ui),
+                    std::round(6 * f.ui), std::max(1.0f, std::round(f.ui))};
+    const float room = look.sign + 2 * (look.gap + longest);
+    const float left = std::min(kLeft * f.width, f.width - std::round(4 * f.ui) - look.pad - room);
+    const float sign_x = std::round(left + longest + look.gap);
+    const float top = std::round(kTop * f.height) + look.plate / 2;
+
+    // SA-MP's rows stand from the top and move up when the list is full.
+    for (Row& r : g_rows) {
+        r.age += dt;
+        const float place = r.place + g_behind;
+        const float alpha = std::clamp(1 + place, 0.0f, 1.0f) * g_shown;
+        if (alpha <= 0 || r.kill.victim.empty()) continue;  // servers clear the list with players who are not there
+        draw_row(look, r.kill, sign_x, top + place * pitch, r.age, alpha);
     }
 }
 

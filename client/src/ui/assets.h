@@ -11,7 +11,7 @@
 namespace sampde::assets {
 
 // Reads a file of the game's archives by its path below Gameface/Content, e.g. "Common/Fonts/PRICEDOWN.ufont".
-// Empty when it is not there. Called on the render thread.
+// Empty when it is not there. Called on the render thread and on threads of our own.
 using Reader = std::vector<uint8_t> (*)(const std::string& path);
 void set_reader(Reader reader);  // before the first frame
 

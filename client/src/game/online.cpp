@@ -926,7 +926,7 @@ void apply(const net::GameEvent& e) {
         apply_world(static_cast<uint8_t>(e.i[0]), e.data);
         break;
     case K::Kill:
-        kills::add(e.strings[0], e.colour >> 8, e.strings[1], static_cast<uint32_t>(e.i[1]) >> 8, e.i[0]);
+        kills::add(e.strings[0], e.colour >> 8, e.strings[1], static_cast<uint32_t>(e.i[1]) >> 8, e.i[0], e.own);
         break;
     case K::Spawn: {
         // A (re)spawn resets the player: drop position commands meant for the old life.
