@@ -152,6 +152,8 @@ constexpr uintptr_t kPedSize = 0xb10;
 constexpr uintptr_t kPads = 0x53e8810;           // CPad[2]
 constexpr uintptr_t kPadSize = 0x188;
 constexpr uintptr_t kPadDisabled = 0x30;         // uint16: controls are off while not 0
+constexpr uintptr_t kPadNoCrouch = 0x15e;        // bool
+constexpr uintptr_t kPadsWait = 0x5725738;       // int32: frames for which some keys do not count, the crouch too
 
 // CPed
 constexpr uintptr_t kEntityMatrix = 0x18;        // CMatrix*: right +0, forward +0x10, up +0x20, position +0x30
@@ -168,6 +170,8 @@ constexpr uintptr_t kPedType = 0x7e0;            // int32: 0 and 1 are players, 
 constexpr uint32_t kPedTypeCivilian = 4;
 constexpr uintptr_t kPedState = 0x5fc;           // int32, kPedDying...
 constexpr int32_t kPedDying = 54, kPedDead = 55;
+constexpr uintptr_t kPedMoveState = 0x600;       // int32: 1 stands, 4 walks, 6 runs, 7 sprints
+constexpr uintptr_t kPedAttachedTo = 0x160;      // CEntity*
 constexpr uintptr_t kPedFlags = 0x634;           // uint32, kPedStanding...
 constexpr uint32_t kPedStanding = 0x1;
 constexpr uint32_t kPedInVehicle = 0x100;
@@ -1078,6 +1082,9 @@ constexpr uintptr_t kWheels[] = {0x5725688, 0x5725690};  // the wheels of the we
 constexpr uintptr_t kWheelShown = 0x178;         // float
 constexpr float kWheelOpen = 0.225f;
 constexpr uintptr_t kFnActionHeld = 0xbe5710;    // bool(int action, float* value)
+constexpr char kSigActionHeld[] = "48 8B 05 39 00 B4 04 44 8B C9 48 85 C0 74 09 83 B8 50 03 00 00 14 7C 24";
+constexpr uintptr_t kFnActionLetGo = 0xbe5750;   // bool(int action): in this frame
+constexpr char kSigActionLetGo[] = "48 8B 05 F9 FF B3 04 8B D1 48 85 C0 74 09 83 B8 50 03 00 00 14 7C 1E";
 
 // Timer
 constexpr uintptr_t kTimeStep = 0x523a2d8;       // float: frame time in 1/50 s

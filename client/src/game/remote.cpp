@@ -17,6 +17,7 @@
 #include "game/aboard.h"
 #include "game/airborne.h"
 #include "game/car.h"
+#include "game/crouch.h"
 #include "game/crowd.h"
 #include "game/enginesound.h"
 #include "game/fists.h"
@@ -138,6 +139,7 @@ std::vector<Player*> g_carried;  // of them
 Player* g_active = nullptr;  // whose ProcessControl runs right now, or the one of their vehicle
 bool g_installed = false;
 LocalInput g_local;
+crouch::Key g_crouch_key;  // ours
 uint64_t g_local_at = 0;     // when it was read
 uint16_t g_held_back = 0;    // see hold_back
 bool g_blow_held = false;    // the local player's key for a blow, at the end of the last frame
@@ -511,7 +513,13 @@ bool run_control(Player& p, ControlFn original, uintptr_t object, float heading)
 // --- our own controls ---------------------------------------------------------------------------
 
 bool action_held(int32_t action) {
-    return mem::fn<uint8_t(__fastcall*)(int32_t, float*)>(off::kFnActionHeld)(action, nullptr) != 0;
+    static const bool ok = hooks::check("a key is held", &at<uint8_t>(off::kFnActionHeld), off::kSigActionHeld);
+    return ok && mem::fn<uint8_t(__fastcall*)(int32_t, float*)>(off::kFnActionHeld)(action, nullptr) != 0;
+}
+
+bool action_let_go(int32_t action) {
+    static const bool ok = hooks::check("a key is let go", &at<uint8_t>(off::kFnActionLetGo), off::kSigActionLetGo);
+    return ok && mem::fn<uint8_t(__fastcall*)(int32_t)>(off::kFnActionLetGo)(action) != 0;
 }
 
 template <typename T>
@@ -566,6 +574,7 @@ void read_local_input(uintptr_t ped) {
     g_local = LocalInput();
     g_local_at = net::now_us();
     g_local.ducking = ped::ducking(ped);
+    g_crouch_key.frame(action_held(kActionCrouch));
     const ControlsOn on;
     g_local.off = on.were_off();
     if (action_held(kActionEnterExit)) g_local.keys |= kKeyEnterExit;
@@ -1009,8 +1018,33 @@ uint8_t __fastcall hk_jump_down(uintptr_t pad) {
     return (g_active->walk.pressed & kKeyJump) && !(g_active->walk.keys & kKeyAim) ? 1 : 0;
 }
 
+// GetSprint of this game says no to one who crouches and stands still. San Andreas' asks the key alone.
+bool sprint_held(uintptr_t pad, uintptr_t ped) {
+    if (g_held_back & kKeySprint) return false;
+    uint32_t& flags = field<uint32_t>(ped, off::kPedFlags);
+    const uint32_t before = flags;
+    flags &= ~off::kPedDucking;
+    const bool held = (o_sprint(pad, 0, 0) & 1) != 0;
+    flags = before;
+    return held;
+}
+
+uint8_t own_crouch(uintptr_t pad, uintptr_t ped) {
+    if (g_held_back & kKeyCrouch) return 0;
+    // The game's own conditions.
+    if (field<uint16_t>(pad, off::kPadDisabled) || field<uint8_t>(pad, off::kPadNoCrouch) || at<int32_t>(off::kPadsWait) ||
+        field<uintptr_t>(ped, off::kPedAttachedTo))
+        return 0;
+    crouch::Now now{ped::ducking(ped)};
+    now.key = g_crouch_key.goes_down(action_held(kActionCrouch), action_let_go(kActionCrouch));
+    now.sprint = now.ducking && sprint_held(pad, ped);
+    now.enter = action_held(kActionEnterExit) && !(g_local.keys & kKeyEnterExit);
+    now.move_state = field<int32_t>(ped, off::kPedMoveState);
+    return crouch::turns(now) ? 1 : 0;
+}
+
 uint8_t __fastcall hk_duck_down(uintptr_t pad, uintptr_t ped) {
-    if (!g_active) return g_held_back & kKeyCrouch ? 0 : o_duck_down(pad, ped);
+    if (!g_active) return ped && ped == ped::local() ? own_crouch(pad, ped) : o_duck_down(pad, ped);
     if (!g_active->on_foot) return 0;
     const bool wanted = g_active->last.special_action == kActionDuck;
     return wanted != ped::ducking(g_active->ped) ? 1 : 0;
