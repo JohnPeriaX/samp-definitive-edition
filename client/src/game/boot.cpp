@@ -48,6 +48,7 @@
 #include "game/remote.h"
 #include "game/shots.h"
 #include "game/sacamera.h"
+#include "game/sakeys.h"
 #include "game/seats.h"
 #include "game/shapes.h"
 #include "game/singleplayer.h"
@@ -506,6 +507,7 @@ void install(HMODULE exe, HMODULE self) {
     mapactors::install();
     grass::install();
     sacamera::install();
+    sakeys::install();
     screenshot::set_finer(&finescene::set);
 }
 

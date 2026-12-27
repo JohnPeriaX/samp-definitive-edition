@@ -153,6 +153,7 @@ constexpr uintptr_t kPads = 0x53e8810;           // CPad[2]
 constexpr uintptr_t kPadSize = 0x188;
 constexpr uintptr_t kPadDisabled = 0x30;         // uint16: controls are off while not 0
 constexpr uintptr_t kPadNoCrouch = 0x15e;        // bool
+constexpr uintptr_t kPadNoStats = 0x163;         // bool: the box with the statistics of the player
 constexpr uintptr_t kPadsWait = 0x5725738;       // int32: frames for which some keys do not count, the crouch too
 
 // CPed
@@ -1126,6 +1127,18 @@ constexpr uintptr_t kKeyStatesSize = 0x354;
 constexpr uintptr_t kInputDevices = 0x5726100;   // IInputDevice*[2], asked for the UE input actions
 constexpr uintptr_t kInputDevice = 0x5726120;    // int32: which one the player uses
 constexpr uintptr_t kVtDeviceKind = 0x30;        // int(): 0 touch, 1 gamepad, 2 mouse and keyboard
+constexpr uintptr_t kMouseButtons = 0x5709d48;   // int32[3], left, right and middle: states like those of the keys
+// Every question for an input action of the keyboard ends in one of these two.
+constexpr uintptr_t kFnKeyboardState = 0xc09990;  // int(device, int action, float* value): 1 = up, 2 and 3 = down
+constexpr char kSigKeyboardState[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 41 57 48 8B 41 18 45 33 F6 48";
+constexpr uintptr_t kFnKeyboardLetGo = 0xc09ae0;  // bool(device, int action): in this frame
+constexpr char kSigKeyboardLetGo[] = "4C 8B 49 18 45 33 C0 48 63 C2 48 03 C0 45 8B 54 C1 08 45 85 D2";
+constexpr uintptr_t kVtKeyboard = 0x4226b20;     // the class of the mouse and the keyboard
+constexpr uintptr_t kKeyboardBindings = 0x18;    // TArray, an action each, of TArray: the keys it has
+constexpr int kInputActions = 0x85;
+constexpr uintptr_t kBindingSize = 0x14;         // int32 key, 127 = the mouse
+constexpr uintptr_t kBindingAction = 0x4;        // int32
+constexpr uintptr_t kBindingButton = 0xc;        // int32: 0 left, 1 right, 2 middle, 3 and 4 the wheel, 5 none
 constexpr uintptr_t kMouseMoved = 0x53e8830;     // float[2], of this frame
 constexpr uintptr_t kWheels[] = {0x5725688, 0x5725690};  // the wheels of the weapons and the radio, null = none yet
 constexpr uintptr_t kWheelShown = 0x178;         // float

@@ -172,6 +172,7 @@ add_library(samp_client SHARED
   client/src/game/grass_stub.asm
   client/src/game/followcam.cpp
   client/src/game/sacamera.cpp
+  client/src/game/sakeys.cpp
   client/src/game/seats.cpp
   client/src/game/mapactors.cpp
   client/src/game/ue.cpp

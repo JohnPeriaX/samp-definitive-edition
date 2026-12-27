@@ -56,6 +56,7 @@
 #include "game/riders.h"
 #include "game/rotation.h"
 #include "game/sacamera.h"
+#include "game/sakeys.h"
 #include "game/shotrules.h"
 #include "game/shots.h"
 #include "game/skins.h"
@@ -1383,6 +1384,7 @@ void script_tick() {
         perf::Scope t(Part::Camera);
         camera::run(spawning);
         sacamera::update();
+        sakeys::update();
         if (g_session) cameratarget::update(*g_session);
     }
     {
