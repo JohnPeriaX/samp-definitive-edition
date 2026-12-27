@@ -85,6 +85,7 @@ setting_name_tags = Nomes sobre as cabeças
 setting_paused_sign = Ampulheta sobre os minimizados
 setting_fps_limit = Limite de FPS
 setting_heli_keys = Teclas do helicóptero
+setting_list_memory = Lembrar a linha escolhida nas listas
 setting_reset = Restaurar padrões
 value_as_the_game = igual ao jogo ({language})
 value_solid = opaco

@@ -85,6 +85,7 @@ setting_name_tags = 頭頂名稱
 setting_paused_sign = 縮小遊戲的玩家顯示沙漏
 setting_fps_limit = FPS 上限
 setting_heli_keys = 直升機按鍵
+setting_list_memory = 記住清單中選過的項目
 setting_reset = 還原預設值
 value_as_the_game = 與遊戲相同 ({language})
 value_solid = 不透明

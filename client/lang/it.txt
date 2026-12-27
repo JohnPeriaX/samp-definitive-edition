@@ -85,6 +85,7 @@ setting_name_tags = Nomi sopra le teste
 setting_paused_sign = Clessidra sui giocatori ridotti a icona
 setting_fps_limit = Limite di FPS
 setting_heli_keys = Tasti dell'elicottero
+setting_list_memory = Ricorda la riga scelta negli elenchi
 setting_reset = Ripristina
 value_as_the_game = come il gioco ({language})
 value_solid = opaca

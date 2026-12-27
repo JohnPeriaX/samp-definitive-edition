@@ -85,6 +85,7 @@ setting_name_tags = Imena iznad glava
 setting_paused_sign = Peščani sat iznad smanjenih igrača
 setting_fps_limit = Ograničenje FPS-a
 setting_heli_keys = Tasteri helikoptera
+setting_list_memory = Pamti izabrani red u listama
 setting_reset = Vrati na početno
 value_as_the_game = kao u igri ({language})
 value_solid = neprozirno

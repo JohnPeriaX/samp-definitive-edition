@@ -33,6 +33,7 @@ constexpr Info kInfo[kCount] = {
     {nullptr, 0, 0, 1},
     {L"music_messages", 1, 0, 1},
     {L"heli_keys", 0, 0, 1},
+    {L"list_memory", 1, 0, 1},
 };
 
 struct Values {

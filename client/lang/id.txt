@@ -85,6 +85,7 @@ setting_name_tags = Nama di atas kepala
 setting_paused_sign = Jam pasir di atas pemain minimize
 setting_fps_limit = Batas FPS
 setting_heli_keys = Tombol helikopter
+setting_list_memory = Ingat baris yang dipilih di daftar
 setting_reset = Kembalikan ke awal
 value_as_the_game = sama dengan game ({language})
 value_solid = pekat

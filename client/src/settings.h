@@ -21,6 +21,7 @@ enum class Key {
     CameraTarget,   // /ctd; off again in the next game
     MusicMessages,  // /audiomsg
     HeliKeys,       // of a helicopter: 0 = this game's, 1 = San Andreas's
+    ListMemory,     // a list of the server comes back at the row it was left at
     Count
 };
 

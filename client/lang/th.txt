@@ -85,6 +85,7 @@ setting_name_tags = ชื่อเหนือหัวผู้เล่น
 setting_paused_sign = นาฬิกาทรายเมื่อผู้เล่นย่อเกม
 setting_fps_limit = จำกัด FPS
 setting_heli_keys = ปุ่มเฮลิคอปเตอร์
+setting_list_memory = จำรายการที่เลือกไว้ในลิสต์
 setting_reset = คืนค่าเริ่มต้น
 value_as_the_game = ตามภาษาเกม ({language})
 value_solid = ทึบ

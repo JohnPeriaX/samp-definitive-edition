@@ -85,6 +85,7 @@ setting_name_tags = Names above heads
 setting_paused_sign = Hourglass over minimised players
 setting_fps_limit = FPS limit
 setting_heli_keys = Helicopter keys
+setting_list_memory = Lists reopen at the row chosen last
 setting_reset = Reset to defaults
 value_as_the_game = same as the game ({language})
 value_solid = solid
