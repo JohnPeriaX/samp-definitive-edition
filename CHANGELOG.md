@@ -3,6 +3,65 @@
 What changed in each release. The launcher installs new releases by itself; the newest one is on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [1.3.0](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.3.0) - 2026-12-27
+
+**Players**
+
+- Fixed the stutter of your own character when the frame rate goes above and below 250. ([#8]), ([c7bd7f4])
+- Fixed NPCs being listed and counted in the player list. ([#14]), ([600f353])
+
+**Vehicles**
+
+- Added San Andreas's keys for helicopters as a choice in F3 → *Helicopter keys*: W, S go up and down, Q, E turn, A, D roll, the arrows tip. The default is still the keys of this game. ([#4]), ([#14]), ([16cd5dc])
+- Added the order of the server that sets the tyres of a vehicle. ([#5]), ([6c7f2f6])
+
+**World and screen**
+
+- Fixed the street going dark at every flash of lightning without *Classic Lighting*, and flashes that never ended from 500 frames per second on. ([#10]), ([01f9165])
+- Fixed SA-MP's glass tubes and gratings, which could not be seen through. ([bfdaf5e])
+- Changed SA-MP's own objects: they are drawn with the HD materials of this game in SA-MP's colours, the rest with finer pictures. ([bfdaf5e])
+- Changed the screenshots of F8: the scene is drawn in up to twice the detail for them. ([1091f7a])
+- Changed the sign in the kill list for players who join and leave. ([1091f7a])
+- Fixed camera flights of the server being hidden by the loading screen. ([#14]), ([600f353])
+- Fixed the photographs of the camera not being saved. They are in `Documents\GTA San Andreas User Files\Gallery`, as in San Andreas. ([#5]), ([6c7f2f6])
+- Added Direct3D 12 (start the game with `-dx12`). It is experimental, the default is still Direct3D 11. ([#6]), ([#14]), ([64a4b57])
+
+**Sound**
+
+- Fixed sounds of the server starting late because they waited for its other orders. ([#14]), ([600f353])
+
+**Languages and texts**
+
+- Added 18 languages, 21 in all. The client takes the one of your game, F3 → *Language* chooses another. ([#14]), ([1f275c7])
+- Added 17 languages to the setup, 20 in all, and the launcher's texts about the Definitive Edition in 15 more. ([dad6c84]), ([88fa32b])
+- Fixed texts of servers in Baltic, Central European, Turkish, Greek and other letters. Russian is recognised on every Windows. ([#7]), ([#14]), ([1f275c7])
+- Fixed colours in Thai and Vietnamese texts beginning too early. ([#14]), ([bf6c862])
+
+**Launcher**
+
+- Fixed its settings hiding the headings and the line that says whether the game was found. ([193225c])
+
+[#4]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/4
+[#5]: https://github.com/PainFrenemy2/samp-definitive-edition/pull/5
+[#6]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/6
+[#7]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/7
+[#8]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/8
+[#10]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/10
+[#14]: https://github.com/PainFrenemy2/samp-definitive-edition/pull/14
+[01f9165]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/01f9165
+[1091f7a]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/1091f7a
+[16cd5dc]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/16cd5dc
+[193225c]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/193225c
+[1f275c7]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/1f275c7
+[600f353]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/600f353
+[64a4b57]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/64a4b57
+[6c7f2f6]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/6c7f2f6
+[88fa32b]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/88fa32b
+[bf6c862]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/bf6c862
+[bfdaf5e]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/bfdaf5e
+[c7bd7f4]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/c7bd7f4
+[dad6c84]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/dad6c84
+
 ## [1.2.1](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.2.1) - 2026-12-26
 
 **Players**

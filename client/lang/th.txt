@@ -1,10 +1,29 @@
+; The texts of the samp-de client: ไทย
+;
+; To translate the client, or to change its words:
+;   1. Copy this file beside itself and name the copy after your language: de.txt, pl.txt, pt-BR.txt ...
+;   2. Translate what stands after each "=". What stands before it stays as it is.
+;   3. Save it as UTF-8 and choose the language in the game: F3, Language. A file you save while you play is read again
+;      at once.
+; {words in braces} are filled in by the client: put them where your language needs them, but do not translate them.
+; {FF8000} is a colour for the words after it, \n starts a new line. A line that starts with ";" is a remark.
+; A file you have changed stays as it is when the client is updated. Lines it lacks are taken from the client itself.
+;
+; Send a translation to github.com/PainFrenemy2/samp-definitive-edition (folder client/lang) and everybody gets it.
+
 language_name = ไทย
+
+; --- Buttons and words of several windows
+
 button_choose = เลือก
 button_back = กลับ
 button_close = ปิด
 word_on = เปิด
 word_off = ปิด
 percent = {number}%
+
+; --- F1, the keys
+
 help_title = ปุ่มควบคุม
 help_key = ปุ่ม
 help_what = การใช้งาน
@@ -28,6 +47,9 @@ help_passenger = ขึ้นรถเป็นผู้โดยสาร
 key_lean = H ขณะเป็นผู้โดยสาร
 help_lean = ชะโงกออกไปยิง กด H อีกครั้งเพื่อกลับเข้ารถ
 help_server_keys = ปุ่มที่เซิร์ฟเวอร์นำไปใช้
+
+; --- F2, the commands
+
 commands_title = คำสั่ง SA-MP
 commands_name = คำสั่ง
 commands_now = ค่าปัจจุบัน
@@ -36,7 +58,6 @@ command_timestamp = แสดงเวลาก่อนข้อความแ
 command_fontsize = ขนาดตัวอักษร ตั้งได้ -3 ถึง 5
 command_pagesize = จำนวนบรรทัดแชท ตั้งได้ 10 ถึง 20
 command_fpslimit = จำกัด FPS ใส่ 0 เพื่อไม่จำกัด
-command_audiovolume = ปรับเสียง AudioStream
 command_nametagstatus = แสดงนาฬิกาทรายเมื่อผู้เล่นย่อเกม
 command_dl = ข้อมูลรถที่อยู่ใกล้
 command_headmove = ให้ตัวละครหันหัวตามทิศที่มอง
@@ -47,10 +68,13 @@ command_interior = หมายเลขภายในอาคาร
 command_mem = หน่วยความจำที่เกมใช้
 command_rcon = คำสั่งแอดมินเซิร์ฟเวอร์
 command_q = ออกจากเกม
+
+; --- F3, the settings
+
 settings_title = ตั้งค่า SA-MP
 settings_name = การตั้งค่า
 settings_change = เปลี่ยน
-setting_language = ภาษา
+setting_language = ภาษา (Language)
 setting_accent = สีปุ่ม
 setting_window_opacity = ความทึบของหน้าต่าง
 setting_font_size = ขนาดตัวอักษร
@@ -62,12 +86,18 @@ setting_paused_sign = นาฬิกาทรายเมื่อผู้เ�
 setting_fps_limit = จำกัด FPS
 setting_stream_volume = ระดับเสียง AudioStream
 value_temporarily_disabled = ปิดชั่วคราว
+setting_heli_keys = ปุ่มเฮลิคอปเตอร์
 setting_reset = คืนค่าเริ่มต้น
 value_as_the_game = ตามภาษาเกม ({language})
 value_solid = ทึบ
 value_normal = ปกติ
 value_hidden = ซ่อน
 value_no_limit = ไม่จำกัด
+value_keys_game = ตามเกมนี้
+value_keys_original = แบบ San Andreas (W, S, Q, E, ลูกศร)
+
+; --- The colours of the buttons
+
 colour_blue = น้ำเงิน
 colour_sky = ฟ้า
 colour_teal = ฟ้าอมเขียว
@@ -81,19 +111,31 @@ colour_grey = เทา
 colour_white = ขาว
 colour_own = เลือกสีเอง
 colour_before = สีเดิม
+
+; --- /rcon and /q in the list of commands
+
 rcon_text = คำสั่งสำหรับเซิร์ฟเวอร์ เช่น login password
 rcon_send = ส่ง
 quit_title = ออกจากเกม
 quit_text = ต้องการออกจากเกมหรือไม่?
 quit_leave = ออกเกม
 quit_stay = อยู่ต่อ
+
+; --- TAB, the players
+
 players_count = ผู้เล่น: {count}
 players_found = พบ: {count}
 players_search = ชื่อหรือ ID
 players_name = ชื่อ
 players_score = คะแนน
 players_ping = Ping
+
+; --- Choosing a character
+
 class_spawn = เข้าเกม
+
+; --- F5, the connection and the game
+
 network_ping = Ping
 network_ms = ms
 network_loss = แพ็กเก็ตสูญหาย
@@ -124,6 +166,8 @@ network_gb = {number} GB
 network_processor = ตัวประมวลผล
 network_processor_use = เกม {game}% ทั้งหมด {all}%
 network_threads = เธรด: {count}
+
+; How good it is: the ping, the loss, the FPS
 ping_good = ดี
 ping_fair = พอใช้
 ping_high = สูง
@@ -135,10 +179,16 @@ fps_good = ดี
 fps_fair = พอใช้
 fps_low = ต่ำ
 fps_stutters = กระตุก
+
+; --- The chat
+
 chat_copied = คัดลอกแล้ว
 chat_name_copied = คัดลอกชื่อแล้ว
 chat_caps_on = CAPS เปิด
 chat_caps_off = CAPS ปิด
+
+; --- What the client says in the chat
+
 say_not_in_world = ต้องเข้าเกมก่อน
 say_saved_on_foot = บันทึกตำแหน่งขณะเดินแล้ว
 say_saved_in_vehicle = บันทึกตำแหน่งในรถแล้ว
@@ -168,10 +218,12 @@ say_memory = หน่วยความจำเกม: ทั้งหมด {
 say_rcon_usage = วิธีใช้: /rcon คำสั่ง เช่น /rcon login password
 say_nothing_yet = /{command} ยังไม่รองรับ
 say_screenshot = บันทึกภาพแล้ว: {file}
-say_camera_screenshot = บันทึกภาพจากกล้องแล้ว: {file}
 say_screenshot_failed = บันทึกภาพไม่สำเร็จ
 say_crash_report = บันทึกรายงานข้อผิดพลาดแล้ว: {file}
 say_class_after_death = จะกลับไปเลือกตัวละครหลังเสียชีวิตครั้งถัดไป
+
+; --- The connection, in SA-MP's words
+
 net_started = SA-MP 0.3.7 เริ่มทำงาน (samp-de {version})
 net_connecting = กำลังเชื่อมต่อ {server}...
 net_cannot_connect = เชื่อมต่อ {server} ไม่ได้
@@ -190,8 +242,14 @@ net_rejected_name_length = ชื่อผู้เล่นต้องมี 3
 net_rejected_name_letters = ใช้ได้เฉพาะ a-z, A-Z และ 0-9
 net_rejected_mod = เชื่อมต่อไม่ได้: เวอร์ชันม็อดไม่ถูกต้อง
 net_rejected_slot = เชื่อมต่อไม่ได้: ไม่สามารถจัดสรรช่องผู้เล่นได้
+
+; --- When the world of SA-MP cannot be made from the game's files
+
 world_failed = สร้างโลกของ SA-MP จากไฟล์เกมไม่ได้:
 world_failed_advice = เกมจะปิดเพื่อป้องกันการเข้าโหมดเนื้อเรื่องแทนเซิร์ฟเวอร์\n\nตรวจสอบไฟล์เกมใน Steam (Properties > Installed Files > Verify integrity of game files) แล้วลองเข้าใหม่ ดูรายละเอียดใน samp-de.log ข้าง SanAndreas.exe
+
+; --- The crash report (folder samp-de-crashes)
+
 crash_title = รายงานข้อผิดพลาด SA-MP DE {version} (build {built})
 crash_time = เวลา: {date} {time} เกมทำงานมา {seconds} วินาที
 crash_caught = ผล: ไคลเอนต์จัดการข้อผิดพลาดแล้ว เกมทำงานต่อ

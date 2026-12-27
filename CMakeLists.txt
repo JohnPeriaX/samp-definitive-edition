@@ -119,12 +119,14 @@ add_library(samp_client SHARED
   client/src/game/crowd.cpp
   client/src/game/driveby.cpp
   client/src/game/arrival.cpp
+  client/src/game/finescene.cpp
   client/src/game/streamer.cpp
   client/src/game/footing.cpp
   client/src/game/acting.cpp
   client/src/game/pillion.cpp
   client/src/game/poses.cpp
   client/src/game/shots.cpp
+  client/src/game/photos.cpp
   client/src/game/damage.cpp
   client/src/game/firstsight.cpp
   client/src/game/gunwalk.cpp
@@ -207,7 +209,9 @@ add_library(samp_client SHARED
   client/src/ui/servermenu.cpp
   client/src/ui/kills.cpp
   client/src/ui/dialog.cpp
+  client/src/ui/dx12bridge.cpp
   client/src/ui/editor.cpp
+  client/src/ui/bc.cpp
   client/src/ui/enlarge.cpp
   client/src/ui/keyboard.cpp
   client/src/ui/labels.cpp

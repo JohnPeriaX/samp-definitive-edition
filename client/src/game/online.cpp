@@ -48,6 +48,7 @@
 #include "game/pakindex.h"
 #include "game/orders.h"
 #include "game/ped.h"
+#include "game/photos.h"
 #include "game/pickups.h"
 #include "game/pool.h"
 #include "game/radar.h"
@@ -537,10 +538,9 @@ void update_panels() {
         if (now - shown_at >= 250) {
             shown_at = now;
             std::vector<scoreboard::Row> rows;
-            for (const net::PlayerRow& p : g_session->players()) {
-                if (p.npc && !p.me) continue;
-                rows.push_back({p.id, p.name, p.colour >> 8, static_cast<int>(p.score), p.ping, p.me});
-            }
+            for (const net::PlayerRow& p : g_session->players())
+                if (!p.npc || p.me)
+                    rows.push_back({p.id, p.name, p.colour >> 8, static_cast<int>(p.score), p.ping, p.me});
             scoreboard::publish(g_server_name, std::move(rows));
         }
     } else {
@@ -1361,8 +1361,10 @@ void script_tick() {
         update_editor(in_world);
         objects::update(in_world);
         materials::slide(world::time_ms() / 1000.0);
+        materials::refine();
     }
     { perf::Scope t(Part::Actors); actors::update(in_world); }
+    photos::update();
     { perf::Scope t(Part::Worn); worn::update(g_session ? g_session->my_id() : -1, &handle_of_player); }
     {
         perf::Scope t(Part::Buildings);
@@ -1482,7 +1484,7 @@ void tick() {
     pump_commands();
     if (!native_players()) update_remotes(g_spawn == SpawnState::Done);
     update_tags(g_spawn == SpawnState::Done);
-    music::update(GetTickCount64() - g_script_at > 500 && !classselect::on());
+    music::update(GetTickCount64() - g_script_at > 500);  // the scripts stand still in the game's menu
     tell_crashlog(g_spawn == SpawnState::Done);
 
     if (g_spawn == SpawnState::Done || camera::spectating()) {

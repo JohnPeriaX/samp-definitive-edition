@@ -1,6 +1,10 @@
 #include "game/sky.h"
 
+#include <windows.h>
+
+#include <algorithm>
 #include <cstdint>
+#include <random>
 
 #include "game/memory.h"
 #include "game/oddsky.h"
@@ -127,10 +131,27 @@ void tell(const char* what, int& told) {
         SLOG("sky: %s: %02d:%02d, weather %d, the clock %s", what, g_hour, g_minute, g_weather, g_runs ? "runs" : "stands");
 }
 
+// From 500 frames a second on a frame counts as one millisecond, and two thirds of that are none: a burst of lightning
+// never ended, and the street flickered for as long as the storm lasted. Frames so short end it here, as often as those
+// of 60 a second do for their length, and with what the game does then.
+void end_burst() {
+    const float ms = at<float>(off::kTimeStep) * 20;  // a step is a fiftieth of a second
+    if (!at<uint8_t>(off::kLightningBurst) || ms >= 2) return;
+    constexpr float kEnds = 10.0f / 256 / 16.7f;  // in a millisecond
+    static std::minstd_rand chance(GetTickCount());
+    if (std::uniform_real_distribution<float>()(chance) >= ms * kEnds) return;
+    const uint32_t length = std::min(at<uint32_t>(off::kFrameCounter) - at<uint32_t>(off::kLightningFrame), 20u);
+    at<uint32_t>(off::kLightningLength) = length;
+    at<uint32_t>(off::kThunderAt) = at<uint32_t>(off::kTimeMs) - length * 150 + 3000;
+    at<uint8_t>(off::kLightningBurst) = at<uint8_t>(off::kLightningFlash) = 0;
+}
+
 }  // namespace
 
 bool install() {
     g_odd_ready = install_odd();
+    const off::CodePatch& flash = off::kFlashIsBright;
+    hooks::patch("a flash of lightning is bright", &at<uint8_t>(flash.rva), flash.signature, flash.bytes, flash.size);
     if (!g_odd_ready) SLOG("sky: weathers past 22 look like those before");
     return hooks::attach("UI_HUD::UpdatePlayerInfo", &at<uint8_t>(off::kFnHudPlayerInfo), off::kSigHudPlayerInfo,
                          reinterpret_cast<void*>(&hk_player_info), reinterpret_cast<void**>(&o_player_info));
@@ -181,6 +202,7 @@ void let_run(bool runs) {
 
 void update() {
     if (!g_begun) return;
+    end_burst();
     if (!g_runs || g_new_time) {
         hours() = static_cast<uint8_t>(g_hour);
         minutes() = static_cast<uint8_t>(g_minute);

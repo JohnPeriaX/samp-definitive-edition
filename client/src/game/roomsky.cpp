@@ -103,7 +103,7 @@ pictures::Picture picture(const Colours& c) {
         const Colour p = row(c, y);
         for (int x = 0; x < image.width; ++x) image.data.insert(image.data.end(), {p.b, p.g, p.r, 255});
     }
-    return {std::move(image), false};
+    return {std::move(image), matrules::Through::nothing};
 }
 
 // Flat above and below, straight walls between: along them the colours change evenly with the slope, as in SA.

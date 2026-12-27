@@ -51,13 +51,11 @@ Now g_now;
 using InstantFn = bool(__fastcall*)(uintptr_t weapon, uintptr_t by, const Vec3* origin, const Vec3* muzzle, uintptr_t target,
                                     const Vec3* at, const Vec3* drive_by, bool, bool effects, bool left_hand);
 using SniperFn = bool(__fastcall*)(uintptr_t weapon, uintptr_t by);
-using PhotographFn = bool(__fastcall*)(uintptr_t weapon, uintptr_t by, const Vec3* origin);
 using LineFn = bool(__fastcall*)(Vec3* start, Vec3* end, Vec3* hit, uintptr_t* what, uint64_t, uint64_t, uint64_t, uint64_t,
                                  uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 using GunSoundFn = void(__fastcall*)(uintptr_t sounds, int32_t weapon, uintptr_t by, int32_t event);
 InstantFn o_instant = nullptr;
 SniperFn o_sniper = nullptr;
-PhotographFn o_photograph = nullptr;
 LineFn o_line = nullptr;
 GunSoundFn o_gun_sound = nullptr;
 
@@ -205,21 +203,6 @@ bool __fastcall hk_sniper(uintptr_t weapon, uintptr_t by) {
     return fired;
 }
 
-// The picture would be taken with our camera.
-bool __fastcall hk_photograph(uintptr_t weapon, uintptr_t by, const Vec3* origin) {
-    if (remote::plays(by)) return true;
-    const bool taken = o_photograph(weapon, by, origin);
-    // In this game the arguments are not the ped (the second is the module's base), so the photo is ours when the
-    // local player has the camera in hand.
-    const uintptr_t me = ped::local();
-    const bool ours = me && (by == me || ped::weapon(me) == kCamera);
-    DLOG("shots: camera photo weapon %p by %p (ours %d) taken %d", reinterpret_cast<void*>(weapon),
-         reinterpret_cast<void*>(by), ours ? 1 : 0, taken ? 1 : 0);
-    // Our own camera photo goes to the player's documents as a screenshot, like F8 (SAMP\screens\sa-mp-NNN.png).
-    if (taken && ours) screenshot::request(true);
-    return taken;
-}
-
 // --- another player's ----------------------------------------------------------------------------
 
 double now_ms() { return static_cast<double>(net::now_us()) / 1000.0; }
@@ -282,7 +265,6 @@ bool install() {
               hook("CWeapon::ProcessLineOfSight", off::kFnWeaponLine, off::kSigWeaponLine, &hk_line, o_line) &&
               hook("CWeapon::FireInstantHit", off::kFnFireInstantHit, off::kSigFireInstantHit, &hk_instant, o_instant) &&
               hook("CWeapon::FireSniper", off::kFnFireSniper, off::kSigFireSniper, &hk_sniper, o_sniper);
-    hook("CWeapon::TakePhotograph", off::kFnTakePhotograph, off::kSigTakePhotograph, &hk_photograph, o_photograph);
     if (!g_ready) SLOG("shots: the game's guns are not as expected, no bullets are told or shown");
     return g_ready;
 }

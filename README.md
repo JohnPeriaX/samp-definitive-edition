@@ -111,8 +111,8 @@ The game starts through Steam and joins the server by itself. The first time tak
 - **Mods.** Graphics mods in `~mods` can stay. An ASI loader called `version.dll` has to be renamed to `winmm.dll` first:
   [more about mods](docs/INSTALL.md#into-a-game-with-mods-a-modpack).
 - **A server lets only R5 in?** Choose *Definitive Edition R5* as the SA-MP version for it (R1, R3 and R4 are there too).
-- **Language.** The client speaks the language of your game: English, Russian or Ukrainian so far, English for all others. F3 →
-  *Language* chooses another one, and [a text file](CONTRIBUTING.md#translating) adds yours.
+- **Language.** The client speaks the language of your game. F3 → *Language* has eight more (Ukrainian, Thai, Lithuanian, Serbian,
+  Indonesian, Romanian, Turkish, Vietnamese), and [a text file](CONTRIBUTING.md#translating) adds yours.
 - **Something does not work?** The [install guide](docs/INSTALL.md#when-something-does-not-work) lists what you may see and what to
   do. It also tells how to install by hand.
 - **To remove it:** *Windows Settings → Apps → samp-de*, and *Open Multiplayer Launcher* in the same list.
@@ -164,7 +164,7 @@ A SA-MP 0.3.7 server can send 133 different instructions to the games of its pla
 | **Camera** | SA-MP's camera on foot and in vehicles, spectating, camera moves, cameras on objects |
 | **Screen** | Chat, dialogs, text draws, menus, big messages, score board, kill list, radar and map, the editor of objects and accessories |
 | **Sound** | `PlayerPlaySound` with its ambient tracks and recorded voices, music files and radio stations |
-| **Client** | Setup, server browser, automatic updates, texts in English, Russian and Ukrainian, screenshots, crash reports |
+| **Client** | Setup, server browser, automatic updates, texts in 21 languages, screenshots, crash reports |
 
 **Not there yet:** trains, changes made in mod shops, stunt bonuses, the crime reports of the police radio, shop names, bribes picked up
 from a vehicle, and the guns, rockets and water cannons of vehicles that others drive.
@@ -181,7 +181,7 @@ is not done yet.
 - [x] Server password; wrong password, banned, full and lost connection messages
 - [x] Reconnects like SA-MP when the connection is lost
 - [x] RCON: `/rcon login`, `/rcon <command>`
-- [x] Latin and Cyrillic texts of servers, Thai on a Thai Windows, other alphabets with `text_code_page` in `samp-de.ini`
+- [x] Texts of servers in the letters of your Windows, as in SA-MP, and Russian on every Windows; `text_code_page` in `samp-de.ini` names another alphabet
 - [x] Network statistics (F5): ping, losses and FPS with the curve of the last minute
 - [x] Debug log of the network and the game (`samp-de.debug.log`)
 - [x] Server browser with favourites and the internet list: the open.mp launcher
@@ -260,7 +260,7 @@ is not done yet.
 - [x] `DisableRemoteVehicleCollisions`
 - [x] `SetVehicleNumberPlate`: in the letters of this game, any others in ones made to match
 - [x] Parts moved by their driver: Hydra nozzles, ramps, forks, beds, blades, tow hooks, hydraulics
-- [x] Helicopters and planes as their pilots fly them; a rotor falls silent when it stops
+- [x] Helicopters and planes as their pilots fly them; a helicopter has the keys of this game or San Andreas's (F3)
 - [ ] Changes made in mod shops (`OnVehicleMod`, `OnVehiclePaintjob`, `OnVehicleRespray`)
 - [ ] Trains
 
@@ -315,8 +315,8 @@ is not done yet.
 - [x] Score board (Tab) with search and `OnPlayerClickPlayer`
 - [x] Name tags with health and armour bars
 - [x] Players and vehicles on the radar and the map
-- [x] Loading screen, menus for the keys, commands and settings; all texts in English, Russian and Ukrainian, any other language from a text file in `samp-de-lang`
-- [x] Screenshots (F8)
+- [x] Loading screen, menus for the keys, commands and settings; all texts in 21 languages, any other from a text file in `samp-de-lang`
+- [x] Screenshots (F8), and the photographs of the camera in San Andreas's own `Gallery` folder
 - [x] `OnPlayerClickMap`; the radar and the map also show the way along the roads to the mark or to the server's checkpoint
 
 </details>
@@ -373,12 +373,12 @@ is not done yet.
 | F4 | Choose your character again after the next death |
 | F5 (hold) | Network statistics |
 | F7 | Chat: dimmer or hidden |
-| F8 | Screenshot to `Documents\GTA San Andreas User Files\SAMP\screens` |
+| F8 | Screenshot to `Documents\GTA San Andreas User Files\SAMP\screens`; the camera's photographs go to `Gallery` beside `SAMP` |
 | F9 | Kill list |
 | G | Get in as a passenger |
 | H as a passenger | Lean out of the window and shoot, H again to sit back |
 | Num 8, 2, 4, 6 in a vehicle | Move its ramp, forks, hook or nozzles, tilt it with hydraulics, as in SA |
-| ↑, ↓ or Num 8, 2 in a helicopter | Nose down and up, as W and S; the mouse buttons go up and down |
+| ↑, ↓ or Num 8, 2 in a helicopter | Nose down and up, as W and S; the mouse buttons go up and down. F3 → *Helicopter keys* brings San Andreas's: W, S up and down, Q, E turn, A, D roll, the arrows tip |
 
 | Command | What it does |
 | --- | --- |

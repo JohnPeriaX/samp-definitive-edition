@@ -78,6 +78,7 @@ Gate::Look look() {
     l.map = map.coming == 0 && map.room;
     l.objects = (!near_player || car::ground_loaded(me)) && !objects::waiting_near(view, kObjects);
     l.coarse = l.there && l.map && l.objects ? streamer::coarse() : 0;
+    l.flies = camera::flies();
     return l;
 }
 

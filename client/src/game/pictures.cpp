@@ -14,6 +14,8 @@
 #include <utility>
 
 #include "log.h"
+#include "ui/bc.h"
+#include "ui/enlarge.h"
 #include "ui/rwmodel.h"
 #include "ui/sprites.h"
 
@@ -21,6 +23,7 @@ namespace sampde::pictures {
 namespace {
 
 constexpr size_t kMostTexts = 300;  // kept ones; a server may change its texts all the time
+constexpr int kFine = 512, kMostTimes = 8;  // a finer picture's longer side, and how much larger it is at most
 
 template <typename T>
 struct Kept {
@@ -35,10 +38,12 @@ struct Line {
 };
 
 std::mutex g_mutex;
-Line g_reading, g_drawing;  // these five under g_mutex: for the thread that has the files; for those that need none
+// These seven under g_mutex. For the thread that has the files, for those that draw texts, for those that take their time.
+Line g_reading, g_drawing, g_refining;
 std::map<int, Kept<runmesh::Mesh>> g_meshes;
 std::map<std::string, Kept<Picture>> g_textures;
 std::map<std::string, Kept<Picture>> g_texts;
+std::map<std::string, Kept<Picture>> g_finer;
 std::atomic<rwmodel::Library*> g_library{nullptr};
 std::atomic<bool> g_settled{false};
 bool g_started = false;
@@ -54,14 +59,8 @@ std::shared_ptr<const Picture> picture_of(txd::Image image) {
         plain = std::move(image);
     }
     const size_t pitch = plain.pitch ? plain.pitch : static_cast<size_t>(plain.width) * 4;
-    for (int y = 0; y < plain.height && !p->alpha; ++y)
-        for (int x = 0; x < plain.width; ++x) {
-            const size_t at = static_cast<size_t>(y) * pitch + static_cast<size_t>(x) * 4 + 3;
-            if (at < plain.data.size() && plain.data[at] < 250) {
-                p->alpha = true;
-                break;
-            }
-        }
+    if (plain.width > 0 && plain.height > 0 && plain.data.size() >= pitch * static_cast<size_t>(plain.height - 1) + static_cast<size_t>(plain.width) * 4)
+        p->through = matrules::through(plain.data.data(), plain.width, plain.height, pitch);
     if (p->image.data.empty()) {
         txd::add_levels(plain);
         p->image = std::move(plain);
@@ -100,6 +99,24 @@ void draw() {
     work_off(g_drawing, nullptr);
 }
 
+void refine() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+    work_off(g_refining, nullptr);
+}
+
+std::shared_ptr<const Picture> finer_of(const Picture& plain) {
+    txd::Image image = plain.image;
+    image.levels.clear();
+    if ((image.format != txd::Format::BGRA8 && !txd::to_bgra(image)) || enlarge::plain(image)) return nullptr;
+    if (!image.pitch) image.pitch = static_cast<uint32_t>(image.width) * 4;
+    auto made = std::make_shared<Picture>();
+    made->through = plain.through;
+    made->image = enlarge::larger(image, std::min(kFine / std::max(image.width, image.height), kMostTimes));
+    txd::add_levels(made->image);
+    bc::pack(made->image);
+    return made;
+}
+
 // What is kept under that key, or the job to get it.
 template <typename Map, typename T>
 State ask(Line& line, Map& map, const typename Map::key_type& key, std::shared_ptr<const T>& out,
@@ -134,7 +151,7 @@ void start() {
     g_started = true;
     std::thread(work).detach();
     const int more = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 4, 1, 3);
-    for (int i = 0; i < more; ++i) std::thread(draw).detach();
+    for (int i = 0; i < more; ++i) std::thread(draw).detach(), std::thread(refine).detach();
 }
 
 bool settled() { return g_settled; }
@@ -185,6 +202,18 @@ State texture(const std::string& txd, const std::string& name, std::shared_ptr<c
 void forget_texture(const std::string& txd, const std::string& name) { forget(g_textures, txd + ":" + name); }
 
 void forget_text(const signtext::Text& text) { forget(g_texts, key_of(text)); }
+
+State finer(const std::string& key, const std::shared_ptr<const Picture>& plain, std::shared_ptr<const Picture>& out) {
+    if (plain) {
+        const int side = std::max(plain->image.width, plain->image.height);
+        if (side * 2 > kFine || plain->image.width % 4 || plain->image.height % 4) return State::none;
+    }
+    return ask<decltype(g_finer), Picture>(g_refining, g_finer, key, out, [plain](rwmodel::Library*) {
+        return plain ? finer_of(*plain) : std::shared_ptr<const Picture>();
+    });
+}
+
+void forget_finer(const std::string& key) { forget(g_finer, key); }
 
 std::string key_of(const signtext::Text& t) {
     char head[96];

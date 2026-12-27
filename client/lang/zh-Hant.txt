@@ -1,0 +1,280 @@
+; The texts of the samp-de client: 繁體中文
+;
+; To translate the client, or to change its words:
+;   1. Copy this file beside itself and name the copy after your language: de.txt, pl.txt, pt-BR.txt ...
+;   2. Translate what stands after each "=". What stands before it stays as it is.
+;   3. Save it as UTF-8 and choose the language in the game: F3, Language. A file you save while you play is read again
+;      at once.
+; {words in braces} are filled in by the client: put them where your language needs them, but do not translate them.
+; {FF8000} is a colour for the words after it, \n starts a new line. A line that starts with ";" is a remark.
+; A file you have changed stays as it is when the client is updated. Lines it lacks are taken from the client itself.
+;
+; Send a translation to github.com/PainFrenemy2/samp-definitive-edition (folder client/lang) and everybody gets it.
+
+language_name = 繁體中文
+
+; --- Buttons and words of several windows
+
+button_choose = 選擇
+button_back = 返回
+button_close = 關閉
+word_on = 開
+word_off = 關
+percent = {number}%
+
+; --- F1, the keys
+
+help_title = 按鍵
+help_key = 按鍵
+help_what = 作用
+help_press = 按下
+key_chat = T 或 F6
+help_chat = 輸入聊天內容或指令，再按 F6 關閉
+help_players = 玩家清單（按一下，不用按住）
+help_help = 本說明
+help_commands = 用戶端指令
+help_settings = 用戶端設定
+help_class = 下次死亡後重新選擇角色
+key_network = F5（按住）
+help_network = 顯示延遲、封包遺失和 FPS，取代聊天
+help_fade = 淡化或隱藏聊天
+help_screenshot = 螢幕截圖
+help_kills = 顯示或隱藏擊殺清單
+help_scroll = 捲動聊天
+key_history = 聊天時按 ↑ 和 ↓
+help_history = 先前的訊息和指令
+help_passenger = 以乘客身分上車
+key_lean = 乘車時按 H
+help_lean = 探出車窗射擊，再按 H 坐回
+help_server_keys = 伺服器使用的按鍵
+
+; --- F2, the commands
+
+commands_title = 用戶端指令
+commands_name = 指令
+commands_now = 目前
+commands_run = 執行
+command_timestamp = 在聊天訊息前顯示時間
+command_fontsize = 文字大小，-3 到 5
+command_pagesize = 聊天顯示行數，10 到 20
+command_fpslimit = FPS 上限，0 為不限制
+command_nametagstatus = 在縮小遊戲的玩家頭上顯示沙漏
+command_dl = 附近載具的資訊
+command_headmove = 玩家的頭轉向所看的方向
+command_ctd = 鏡頭正在看的東西
+command_save = 將此位置儲存到 savedpositions.txt
+command_rs = 將座標儲存到 rawpositions.txt
+command_interior = 室內編號
+command_mem = 遊戲使用的記憶體
+command_rcon = 伺服器管理指令
+command_q = 離開遊戲
+
+; --- F3, the settings
+
+settings_title = 用戶端設定
+settings_name = 設定
+settings_change = 變更
+setting_language = 語言 (Language)
+setting_accent = 按鈕顏色
+setting_window_opacity = 視窗不透明度
+setting_font_size = 文字大小
+setting_chat_lines = 聊天行數
+setting_chat_opacity = 聊天不透明度 (F7)
+setting_timestamp = 聊天中顯示時間
+setting_name_tags = 頭頂名稱
+setting_paused_sign = 縮小遊戲的玩家顯示沙漏
+setting_fps_limit = FPS 上限
+setting_heli_keys = 直升機按鍵
+setting_reset = 還原預設值
+value_as_the_game = 與遊戲相同 ({language})
+value_solid = 不透明
+value_normal = 正常
+value_hidden = 隱藏
+value_no_limit = 無
+value_keys_game = 本作的按鍵
+value_keys_original = 與聖安地列斯相同 (W, S, Q, E, 方向鍵)
+
+; --- The colours of the buttons
+
+colour_blue = 藍色
+colour_sky = 天藍
+colour_teal = 藍綠
+colour_violet = 紫色
+colour_pink = 粉紅
+colour_red = 紅色
+colour_orange = 橘色
+colour_gold = 金色
+colour_green = 綠色
+colour_grey = 灰色
+colour_white = 白色
+colour_own = 自訂顏色
+colour_before = 之前
+
+; --- /rcon and /q in the list of commands
+
+rcon_text = 傳給伺服器的指令，例如：login 密碼
+rcon_send = 傳送
+quit_title = 離開
+quit_text = 要離開遊戲嗎？
+quit_leave = 離開
+quit_stay = 留下
+
+; --- TAB, the players
+
+players_count = 玩家：{count}
+players_found = 找到：{count}
+players_search = 名稱或 ID
+players_name = 名稱
+players_score = 分數
+players_ping = 延遲
+
+; --- Choosing a character
+
+class_spawn = 重生
+
+; --- F5, the connection and the game
+
+network_ping = 延遲
+network_ms = ms
+network_loss = 遺失
+network_lost_count = 封包：{count}
+network_minute = 最近一分鐘
+network_no_connection = 沒有連線
+network_received = 已接收
+network_sent = 已傳送
+network_speed = {number} KB/s
+network_not_arrived = 伺服器傳來但遺失
+network_sent_again = 重新傳送
+network_part = {part} / {all}
+network_waiting = 等待傳送
+network_sync = 同步
+network_sync_rate = 每 {number} ms
+network_lag_comp = 延遲補償
+network_lag_comp_on = 開
+network_lag_comp_place = 依位置
+network_lag_comp_off = 關
+network_vehicles = 附近的載具
+network_people = 附近的人
+network_objects = 物件
+network_longest_frame = 最長一格
+network_time = {number} ms
+network_video_memory = 顯示記憶體
+network_memory = 記憶體
+network_gb = {number} GB
+network_processor = 處理器
+network_processor_use = 遊戲 {game}%，總計 {all}%
+network_threads = 執行緒：{count}
+
+; How good it is: the ping, the loss, the FPS
+ping_good = 良好
+ping_fair = 普通
+ping_high = 偏高
+loss_none = 無
+loss_almost_none = 幾乎沒有
+loss_noticeable = 明顯
+loss_heavy = 嚴重
+fps_good = 良好
+fps_fair = 普通
+fps_low = 偏低
+fps_stutters = 卡頓
+
+; --- The chat
+
+chat_copied = 已複製
+chat_name_copied = 名稱已複製
+chat_caps_on = 大寫鎖定已開
+chat_caps_off = 大寫鎖定已關
+
+; --- What the client says in the chat
+
+say_not_in_world = 你需要先重生
+say_saved_on_foot = -> 已儲存步行位置。
+say_saved_in_vehicle = -> 已儲存載具位置。
+say_saved_raw = -> 已儲存座標。
+say_save_failed = 無法寫入「文件」中的 SAMP 資料夾
+say_interior = 室內：{number}
+say_number_now = {setting}：目前 {now}。用法：{command} {least}..{most}
+say_limit_now = {setting}：目前 {now}。用法：{command} {least}..{most}，0 為不限制
+say_number_wrong = {setting}：請輸入 {least} 到 {most} 的數字
+say_limit_wrong = {setting}：請輸入 {least} 到 {most} 的數字，或 0
+say_number_set = {setting}：{now}
+say_no_limit = {setting}：不限制
+say_timestamp_on = 聊天時間顯示：開
+say_timestamp_off = 聊天時間顯示：關
+say_paused_sign_on = 縮小遊戲的玩家沙漏：開
+say_paused_sign_off = 縮小遊戲的玩家沙漏：關
+say_vehicle_data_on = 載具資訊：開
+say_vehicle_data_off = 載具資訊：關
+say_heads_on = 頭部轉動：開
+say_heads_off = 頭部轉動：關
+say_camera_target_on = 鏡頭目標資訊：開
+say_camera_target_off = 鏡頭目標資訊：關
+say_music = 音訊串流：{url}
+say_music_on = 音訊訊息：開
+say_music_off = 音訊訊息：關
+say_memory = 遊戲記憶體：共 {all} MB，已用 {now} MB
+say_rcon_usage = 用法：/rcon 指令，例如 /rcon login 密碼
+say_nothing_yet = /{command} 在這裡還沒有作用
+say_screenshot = 螢幕截圖已儲存：{file}
+say_screenshot_failed = 無法儲存螢幕截圖
+say_crash_report = 用戶端已儲存當機報告：{file}
+say_class_after_death = 下次死亡後返回角色選擇
+
+; --- The connection, in SA-MP's words
+
+net_started = SA-MP 0.3.7 已啟動 (samp-de {version})
+net_connecting = 正在連線到 {server}...
+net_cannot_connect = 無法連線到 {server}
+net_joining = 已連線。正在加入遊戲...
+net_joined = 已連線到 {B9C9BF}{server}
+net_no_answer = 伺服器沒有回應，正在重試..
+net_full = 伺服器已滿，正在重試...
+net_closed = 伺服器關閉了連線。
+net_banned = 你已被此伺服器封鎖。
+net_wrong_password = 伺服器密碼錯誤。
+net_lost = 與伺服器的連線已中斷，正在重新連線..
+net_restarting = 伺服器正在重新啟動..
+net_rejected_version = 連線遭拒：版本不正確。
+net_rejected_name = 連線遭拒：暱稱無法使用
+net_rejected_name_length = 請換一個 3 到 20 個字元的暱稱
+net_rejected_name_letters = 只能使用 a-z、A-Z、0-9
+net_rejected_mod = 連線遭拒：模組版本不正確。
+net_rejected_slot = 連線遭拒：沒有空餘的玩家位置。
+
+; --- When the world of SA-MP cannot be made from the game's files
+
+world_failed = 無法用遊戲檔案建立 SA-MP 的世界：
+world_failed_advice = 沒有它就會進入劇情而不是伺服器，所以遊戲現在會關閉。\n\n請在 Steam 中檢查遊戲檔案（內容 > 已安裝檔案 > 驗證遊戲檔案的完整性），然後重新加入。詳情請見 SanAndreas.exe 旁邊的 samp-de.log。
+
+; --- The crash report (folder samp-de-crashes)
+
+crash_title = SA-MP DE {version}（組建 {built}），當機報告
+crash_time = 時間：{date} {time}，遊戲已執行 {seconds} 秒
+crash_caught = 結果：用戶端已處理錯誤，遊戲繼續執行
+crash_not_caught = 結果：用戶端沒有程式碼處理此錯誤，遊戲很可能已關閉
+crash_session = 工作階段：{session}
+crash_session_text = {server}，名稱 {name}，{where}，其他玩家：{count}
+crash_in_world = 已在世界中
+crash_not_in_world = 尚未進入世界
+crash_stamps = 組建：遊戲 {game}，用戶端 {client}
+crash_error = 錯誤：{code}，{name}
+crash_reading = 正在讀取位址 {address}
+crash_writing = 正在寫入位址 {address}
+crash_running = 正在執行位址 {address}
+crash_where = 位置：{place}
+crash_thread = 執行緒：{number}
+crash_main_thread = 執行緒：{number}（遊戲主執行緒）
+crash_stack = 呼叫堆疊：
+crash_registers = 暫存器：
+crash_log = 記錄檔最後幾行：
+crash_dump = 傾印：{file}
+crash_no_dump = 無法寫入傾印
+crash_function = 函式 {address}
+crash_access = 無法存取此記憶體
+crash_illegal = 不合法的指令
+crash_privileged = 特權指令
+crash_divide = 除以零
+crash_page = 無法從磁碟讀取記憶體分頁
+crash_bounds = 超出陣列範圍
+crash_heap = 堆積已損毀
+crash_exception = 例外

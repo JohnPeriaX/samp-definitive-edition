@@ -56,7 +56,7 @@ enum class Turn : uint8_t {
     Place,     // where the player is, as the server counts on it: only a spawn comes first
     Interior,  // which stays the same at a spawn
     Spawn,     // nobody's turn before the player is there
-    Sound,
+    Sound,     // at once, whatever the others wait for, even before there is a player
 };
 
 struct Order {
@@ -586,7 +586,10 @@ void run(bool in_world, bool spawning) {
     const uintptr_t me = ped::local();
     if (g_drunk > 0) --g_drunk;
     for (auto it = g_orders.begin(); it != g_orders.end();) {
-        if (it->turn != Turn::Sound) { ++it; continue; }
+        if (it->turn != Turn::Sound) {
+            ++it;
+            continue;
+        }
         if (run_guarded(*it, me, -1) < 0) SLOG("orders: %s failed with an exception, dropped", it->what);
         it = g_orders.erase(it);
     }

@@ -102,4 +102,42 @@ export default {
   reconnect: "Yeniden Bağlan",
   settings_advanced_discord_status_requires_restart:
     "(Etkinleştirmek için oyunun yeniden başlatılması gerekir)",
+  settings_game_label: "Varsayılan oyun",
+  settings_game_classic: "GTA: San Andreas (SA-MP)",
+  settings_game_definitive: "GTA: San Andreas - The Definitive Edition",
+  settings_definitive_path_input_label:
+    "GTA: San Andreas - The Definitive Edition klasörü",
+  settings_definitive_find: "Otomatik bul",
+  settings_definitive_update_client: "samp-de istemcisini kur / güncelle",
+  definitive_status_no_path: "Oyunun klasörünü seç.",
+  definitive_status_no_client:
+    "Oyun bulundu. samp-de istemcisi henüz kurulu değil: bir sunucuya girince veya aşağıdaki düğmeyle kurulur.",
+  definitive_status_client:
+    "Oyun bulundu. samp-de istemcisi {{ version }} kurulu.",
+  definitive_status_updating: "Yeni samp-de istemcisi aranıyor...",
+  definitive_status_downloading:
+    "samp-de istemcisi indiriliyor: %{{ percent }}",
+  definitive_status_not_found_anywhere:
+    'Oyun bu bilgisayarda bulunamadı. Klasörünü "Gözat" ile seç.',
+  definitive_error_title: "GTA: San Andreas - The Definitive Edition",
+  definitive_error_not_found:
+    "SanAndreas.exe bu klasörde değil. Ayarlardan GTA: San Andreas - The Definitive Edition klasörünü seç.",
+  definitive_error_no_client: "samp-de istemcisi oyun klasöründe kurulu değil.",
+  definitive_error_no_release:
+    "samp-de istemcisi indirilemedi: GitHub'a ulaşılamıyor.",
+  definitive_error_download_failed:
+    "samp-de istemcisi indirilemedi. Bağlantını kontrol et.",
+  definitive_error_bad_file:
+    "İndirilen dosya samp-de istemcisi değil veya bozuk. Hiçbir şey değiştirilmedi.",
+  definitive_error_verify_failed:
+    "samp-de istemcisi oyun klasörüne düzgün yazılamadı. Hiçbir şey değiştirilmedi.",
+  definitive_error_game_running: "Oyun zaten çalışıyor. Önce onu kapat.",
+  definitive_error_need_admin:
+    "Windows oyun klasörüne yazmaya izin vermiyor. Launcher'ı yönetici olarak çalıştır.",
+  definitive_error_io: "Dosya hatası: {{ error }}",
+  definitive_error_other: "Bir şeyler ters gitti: {{ error }}",
+  samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Launcher güncellemesi",
+  launcher_update_progress:
+    "Launcher {{version}} indiriliyor. Kendiliğinden kurulur ve yeniden açılır.",
 };

@@ -129,4 +129,42 @@ export default {
     "Não foi possível encontrar o executável custom do jogo!",
   unable_to_find_custom_game_exe_description:
     "O arquivo executável custom especificado não foi encontrado no diretório do GTA: San Andreas. Por favor, verifique em Configurações -> aba Avançado.",
+  settings_game_label: "Jogo padrão",
+  settings_game_classic: "GTA: San Andreas (SA-MP)",
+  settings_game_definitive: "GTA: San Andreas - The Definitive Edition",
+  settings_definitive_path_input_label:
+    "Pasta do GTA: San Andreas - The Definitive Edition",
+  settings_definitive_find: "Procurar automaticamente",
+  settings_definitive_update_client: "Instalar / atualizar o cliente samp-de",
+  definitive_status_no_path: "Escolha a pasta do jogo.",
+  definitive_status_no_client:
+    "O jogo foi encontrado. O cliente samp-de ainda não está instalado: ele é instalado quando você entra em um servidor ou com o botão abaixo.",
+  definitive_status_client:
+    "O jogo foi encontrado. O cliente samp-de {{ version }} está instalado.",
+  definitive_status_updating: "Procurando um novo cliente samp-de...",
+  definitive_status_downloading: "Baixando o cliente samp-de: {{ percent }}%",
+  definitive_status_not_found_anywhere:
+    'O jogo não foi encontrado neste PC. Escolha a pasta dele com "Selecionar".',
+  definitive_error_title: "GTA: San Andreas - The Definitive Edition",
+  definitive_error_not_found:
+    "SanAndreas.exe não está nesta pasta. Escolha a pasta do GTA: San Andreas - The Definitive Edition nas configurações.",
+  definitive_error_no_client:
+    "O cliente samp-de não está instalado na pasta do jogo.",
+  definitive_error_no_release:
+    "Não foi possível baixar o cliente samp-de: sem acesso ao GitHub.",
+  definitive_error_download_failed:
+    "Não foi possível baixar o cliente samp-de. Verifique sua conexão.",
+  definitive_error_bad_file:
+    "O arquivo baixado não é o cliente samp-de ou está danificado. Nada foi alterado.",
+  definitive_error_verify_failed:
+    "Não foi possível gravar corretamente o cliente samp-de na pasta do jogo. Nada foi alterado.",
+  definitive_error_game_running: "O jogo já está aberto. Feche-o primeiro.",
+  definitive_error_need_admin:
+    "O Windows não permite gravar na pasta do jogo. Abra o launcher como administrador.",
+  definitive_error_io: "Erro de arquivo: {{ error }}",
+  definitive_error_other: "Algo deu errado: {{ error }}",
+  samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Atualização do launcher",
+  launcher_update_progress:
+    "Baixando o launcher {{version}}. Ele se instala e abre de novo sozinho.",
 };

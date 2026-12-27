@@ -42,6 +42,7 @@
 #include "log.h"
 #include "net/animations.h"
 #include "net/clock.h"
+#include "settings.h"
 
 namespace sampde::remote {
 
@@ -187,6 +188,9 @@ constexpr size_t kVehicleClasses = std::size(off::kVehicleControls);
 ControlFn o_vehicle_control[kVehicleClasses] = {};
 PadAxisFn o_steer_lr = nullptr;
 PadAxisFn o_steer_ud = nullptr;
+using PadGunFn = int32_t(__fastcall*)(uintptr_t pad, uint8_t first, uint8_t aircraft, uint8_t third);
+PadGunFn o_pad_gun = nullptr;
+PadAxisFn o_pad_rocket = nullptr;
 using HeliInputsFn = void(__fastcall*)(uintptr_t heli, uint8_t pad);
 HeliInputsFn o_heli_inputs = nullptr;
 bool with_gamepad();
@@ -547,6 +551,25 @@ constexpr int32_t kActionBlow = 0x68;  // without a gun; the same key as to fire
 constexpr int32_t kActionWalk = 0x6d;
 // Of an aircraft: its gun and rockets, and what tips it, the arrow keys unless the player has set others.
 constexpr int32_t kActionGun = 0x4e, kActionRocket = 0x4f, kActionNoseUp = 0x52, kActionNoseDown = 0x53;
+constexpr int32_t kActionTurnLeft = 0x50, kActionTurnRight = 0x51;  // the other two arrow keys
+constexpr int32_t kActionBrake = 0x6, kActionGas = 0x8, kActionLookLeft = 0x13, kActionLookRight = 0x14;  // of a car
+
+bool with_gamepad();
+
+// The player has chosen San Andreas's keys for helicopters, see pilot.h: its weapons have theirs from there too, as the
+// game's own turn it now.
+bool flies_as_in_sa() { return settings::get(settings::Key::HeliKeys) && !with_gamepad(); }
+bool gun_as_in_sa() { return input::down(VK_LCONTROL) || input::down(VK_NUMPAD0); }
+bool rockets_as_in_sa() { return input::down(VK_LBUTTON) || input::down(VK_LMENU); }
+
+pilot::Keys keys_of_sa() {
+    pilot::Keys k;
+    k.gas = action_held(kActionGas), k.brake = action_held(kActionBrake);
+    k.look_left = action_held(kActionLookLeft), k.look_right = action_held(kActionLookRight);
+    k.left = action_held(kActionTurnLeft), k.right = action_held(kActionTurnRight);
+    k.nose_down = action_held(kActionNoseDown) || input::down(VK_NUMPAD8), k.nose_up = action_held(kActionNoseUp) || input::down(VK_NUMPAD2);
+    return k;
+}
 
 // The helicopter the player flies, as the game has it from the keys.
 struct Flight {
@@ -573,7 +596,10 @@ void read_local_driving(uintptr_t pad, uintptr_t vehicle) {
     add(o_horn(pad), kCarHorn);
     const car::Kind kind = vehicle && car::sitting(vehicle, 0) == ped::local() ? car::kind(vehicle) : car::Kind::Automobile;
     const bool flies = kind == car::Kind::Heli || kind == car::Kind::Plane;
-    if (flies) {  // a mouse button takes it up, or holds its stick: the weapons have keys of their own here
+    if (kind == car::Kind::Heli && flies_as_in_sa()) {
+        add(rockets_as_in_sa(), kCarFire);
+        add(gun_as_in_sa(), kCarAction);
+    } else if (flies) {  // a mouse button takes it up, or holds its stick: the weapons have keys of their own here
         add(action_held(kActionRocket), kCarFire);
         add(action_held(kActionGun), kCarAction);
         const pilot::Stick tips = pilot::tipped({}, action_held(kActionNoseDown), action_held(kActionNoseUp));
@@ -860,12 +886,8 @@ void __fastcall hk_heli_inputs(uintptr_t heli, uint8_t pad_index) {
         return;
     } else if (first_pad_off()) {
         s = pilot::Stick();
-    } else if (config().classic_heli_controls && !with_gamepad()) {
-        const auto axis = [](bool positive, bool negative) { return float(positive) - float(negative); };
-        s.yaw = axis(input::down('E'), input::down('Q'));
-        s.lift = axis(input::down('W'), input::down('S'));
-        s.roll = axis(input::down(VK_LEFT) || input::down(VK_NUMPAD4), input::down(VK_RIGHT) || input::down(VK_NUMPAD6));
-        s.pitch = axis(input::down(VK_DOWN) || input::down(VK_NUMPAD2), input::down(VK_UP) || input::down(VK_NUMPAD8));
+    } else if (flies_as_in_sa()) {
+        s = pilot::as_in_sa(game, keys_of_sa(), o_horn(pad) != 0);
     } else if (!o_horn(pad)) {
         s = pilot::tipped(s, action_held(kActionNoseDown) || input::down(VK_NUMPAD8),
                           action_held(kActionNoseUp) || input::down(VK_NUMPAD2));
@@ -940,6 +962,23 @@ int32_t __fastcall hk_fire(uintptr_t pad, uintptr_t ped, uint8_t flag) {
 int32_t __fastcall hk_car_fire(uintptr_t pad) {
     if (!g_active) return o_car_fire(pad);
     return (g_active->walk.keys & kKeyFire) ? 1 : 0;
+}
+
+// Our own helicopter's weapons, when San Andreas's keys fly it.
+bool own_heli_as_in_sa() {
+    const uintptr_t me = g_active ? 0 : ped::local();
+    const uintptr_t vehicle = me ? ped::vehicle(me) : 0;
+    return vehicle && car::kind(vehicle) == car::Kind::Heli && car::sitting(vehicle, 0) == me && flies_as_in_sa();
+}
+
+int32_t __fastcall hk_pad_gun(uintptr_t pad, uint8_t first, uint8_t aircraft, uint8_t third) {
+    if (!aircraft || !own_heli_as_in_sa()) return o_pad_gun(pad, first, aircraft, third);
+    return !first_pad_off() && gun_as_in_sa() ? 2 : 0;
+}
+
+int32_t __fastcall hk_pad_rocket(uintptr_t pad) {
+    if (!own_heli_as_in_sa()) return o_pad_rocket(pad);
+    return !first_pad_off() && rockets_as_in_sa() ? 1 : 0;
 }
 
 int32_t __fastcall hk_fire_down(uintptr_t pad, uintptr_t ped, uint8_t flag) {
@@ -1385,6 +1424,8 @@ bool install() {
     ok &= hook("CPad::GetWeapon", off::kFnPadFire, off::kSigPadFire, &hk_fire, o_fire);
     ok &= hook("CPad::WeaponJustDown", off::kFnPadFireDown, off::kSigPadFire, &hk_fire_down, o_fire_down);
     ok &= hook("CPad::GetCarGunFired", off::kFnPadCarFire, off::kSigPadCarFire, &hk_car_fire, o_car_fire);
+    hook("the key of an aircraft's gun", off::kFnPadGun, off::kSigPadGun, &hk_pad_gun, o_pad_gun);
+    hook("the key of an aircraft's rockets", off::kFnPadRocket, off::kSigPadRocket, &hk_pad_rocket, o_pad_rocket);
     ok &= hook("CPad::GetSprint", off::kFnPadSprint, off::kSigPadSprint, &hk_sprint, o_sprint);
     if (hook("CPlayerPed::ControlButtonSprint", off::kFnSprintButton, off::kSigSprintButton, &hk_sprint_button, o_sprint_button)) {
         constexpr uint8_t kNone[] = {0x45, 0x31, 0xF6, 0x90}, kNothing[] = {0x0F, 0x1F, 0x40, 0x00};  // xor r14d, r14d; nop
@@ -1729,6 +1770,7 @@ void set_pose(Player* p, poses::Pose pose) {
 }
 
 bool plays(uintptr_t ped) { return ped && find(ped); }
+bool somebody_acts() { return g_active != nullptr; }
 
 gunvoice::Gun* gun(uintptr_t ped) {
     Player* p = ped ? find(ped) : nullptr;

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "game/matrules.h"
 #include "game/runmesh.h"
 #include "ui/signtext.h"
 #include "ui/txd.h"
@@ -22,13 +23,18 @@ bool known_model(int id);               // the original's IDE files (SA-MP's too
 enum class State { waiting, none, ready };
 
 struct Picture {
-    txd::Image image;    // with its smaller levels
-    bool alpha = false;  // has pixels that are not solid
+    txd::Image image;  // with its smaller levels
+    matrules::Through through = matrules::Through::nothing;
 };
 
 State mesh(int model, std::shared_ptr<const runmesh::Mesh>& out);
 void forget_mesh(int model);  // once read, as it is not wanted: read again when asked
 State texture(const std::string& txd, const std::string& name, std::shared_ptr<const Picture>& out);  // lower case
+// The same picture made finer, for things one stands right before: up to 512 pixels, with clean edges. That takes a
+// while, on threads of its own: the plain one is shown until then. `key` is the caller's; `plain` is needed when it asks
+// for the first time. none: it is large enough, or one colour all over.
+State finer(const std::string& key, const std::shared_ptr<const Picture>& plain, std::shared_ptr<const Picture>& out);
+void forget_finer(const std::string& key);
 State text(const signtext::Text& text, std::shared_ptr<const Picture>& out);
 std::string key_of(const signtext::Text& text);
 // Once Unreal has its own copy (a sign has megabytes): read or drawn again when asked.

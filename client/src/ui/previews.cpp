@@ -20,6 +20,7 @@
 #include <tuple>
 #include <vector>
 
+#include "game/matrules.h"
 #include "game/pakindex.h"
 #include "game/runmesh.h"
 #include "gamepak.h"
@@ -145,8 +146,15 @@ void take_own(Sources& s, rwmodel::Model&& from, int most, umodel::Model& to) {
             const runmesh::Vector &p = section.vertices[i], &n = section.normals[i];
             to.vertices.push_back({{p.x / 100, -p.y / 100, p.z / 100}, {n.x, -n.y, n.z}, {section.uvs[i].u, section.uvs[i].v}, 0xFFFFFFFF});
         }
-        const std::string path = named ? pakindex::material_for(section.txd, section.texture, s.original.is_samps(section.txd)) : std::string();
-        if (path.empty() || !s.ours.cover("/Game/" + path, most, to, part)) {
+        const matrules::Twin* twin = matrules::twin(section.txd, section.texture);
+        const std::string path = twin    ? std::string("SanAndreas/") + twin->material
+                                 : named ? pakindex::material_for(section.txd, section.texture, s.original.is_samps(section.txd))
+                                         : std::string();
+        if (!path.empty() && s.ours.cover("/Game/" + path, most, to, part)) {
+            if (twin && twin->red > 0) part.tint[0] = twin->red, part.tint[1] = twin->green, part.tint[2] = twin->blue;
+            for (size_t i = base; twin && i < to.vertices.size(); ++i)
+                for (float& at : to.vertices[i].uv) at *= twin->tiling;
+        } else {
             part.blended = old.translucent;
             part.cut = old.translucent ? 1.0f / 255.0f : 0.5f;
             if (old.texture >= 0) {
@@ -156,8 +164,8 @@ void take_own(Sources& s, rwmodel::Model&& from, int most, umodel::Model& to) {
             }
         }
         if (section.colour && section.colour != 0xFFFFFFFF) {  // ARGB
-            for (int i = 0; i < 3; ++i) part.tint[i] = std::pow(static_cast<float>(section.colour >> (16 - 8 * i) & 0xFF) / 255.0f, 2.2f);
-            part.tint[3] = static_cast<float>(section.colour >> 24) / 255.0f;
+            for (int i = 0; i < 3; ++i) part.tint[i] *= std::pow(static_cast<float>(section.colour >> (16 - 8 * i) & 0xFF) / 255.0f, 2.2f);
+            part.tint[3] *= static_cast<float>(section.colour >> 24) / 255.0f;
             part.blended |= part.tint[3] < 0.94f;
         }
         to.parts.push_back(part);

@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstdlib>
 
-#include "config.h"
 #include "ui/theme.h"
 
 namespace sampde::text {
@@ -16,8 +15,8 @@ namespace {
 
 bool is_hex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
 
-bool colour_code(const char* p, const char* end, uint32_t& rgb) {
-    if (end - p < 8 || p[0] != '{') return false;
+bool colour_code(const char* p, uint32_t& rgb) {
+    if (p[0] != '{') return false;
     for (int i = 1; i <= 6; ++i) {
         if (!is_hex(p[i])) return false;
     }
@@ -31,89 +30,28 @@ ImU32 rgba(uint32_t rgb) { return IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF
 
 }  // namespace
 
-bool uses_thai_cec(const std::string& text, Coding coding) {
-    if (coding != Coding::Server || !servers_are_thai() || !config().thai_cec_colors) return false;
-    return std::any_of(text.begin(), text.end(), [](unsigned char c) {
-        return (c >= 0xA1 && c <= 0xDA) || (c >= 0xDF && c <= 0xFB);
-    });
-}
-
 std::vector<Rich> parse_lines(const std::string& text, uint32_t base_rgb, Coding coding) {
-    std::string stripped;
-    struct Tag { size_t at; uint32_t rgb; };
-    std::vector<Tag> tags;
-    stripped.reserve(text.size());
-    for (size_t i = 0; i < text.size();) {
-        uint32_t rgb = 0;
-        if (colour_code(text.data() + i, text.data() + text.size(), rgb)) {
-            tags.push_back({stripped.size(), rgb});
-            i += 8;
-            continue;
-        }
-        stripped.push_back(text[i]);
-        ++i;
-    }
-    if (uses_thai_cec(text, coding)) {
-        const auto is_mark = [](unsigned char c) {
-            return c == 0xD1 || c == 0xD3 || (c >= 0xD4 && c <= 0xDA) || (c >= 0xE7 && c <= 0xEE);
-        };
-        const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
-        std::vector<Rich> lines(1);
-        std::string run;
-        uint32_t colour = base_rgb & 0xFFFFFF;
-        bool coded = false;
-        size_t cursor = 0;
-        const auto flush = [&] {
-            if (!run.empty()) lines.back().push_back({colour, utf8_from_server(run), coded});
-            run.clear();
-        };
-        for (size_t i = 0; i < stripped.size();) {
-            const char ch = stripped[i];
-            if (space(ch)) {
-                if (ch == '\n') { flush(); lines.emplace_back(); }
-                else if (ch != '\r') run += ch == '\t' ? ' ' : ch;
-                ++i;
-                continue;
-            }
-            while (cursor < text.size() && space(text[cursor])) ++cursor;
-            while (cursor < text.size()) {
-                uint32_t next = 0;
-                if (!colour_code(text.data() + cursor, text.data() + text.size(), next)) break;
-                flush();
-                colour = next;
-                coded = true;
-                cursor += 8;
-                while (cursor < text.size() && space(text[cursor])) ++cursor;
-            }
-            if (cursor < text.size()) ++cursor;
-            run += stripped[i++];
-            while (i < stripped.size() && is_mark(static_cast<unsigned char>(stripped[i]))) run += stripped[i++];
-        }
-        flush();
-        return lines;
-    }
+    const std::string seen = coding == Coding::Utf8 ? text : as_seen(text);
     std::vector<Rich> out(1);
     std::string run;
     uint32_t colour = base_rgb & 0xFFFFFF;
     bool coded = false;
-    size_t next_tag = 0;
     auto flush = [&] {
-        if (!run.empty()) out.back().push_back({colour, coding == Coding::Utf8 ? run : utf8_from_server(run), coded});
+        if (!run.empty()) out.back().push_back({colour, run, coded});
         run.clear();
     };
-    for (size_t i = 0; i <= stripped.size(); ++i) {
-        while (next_tag < tags.size() && tags[next_tag].at <= i) {
+    for (const char* p = seen.c_str(); *p; ++p) {
+        uint32_t next = 0;
+        if (colour_code(p, next)) {
             flush();
-            colour = tags[next_tag++].rgb;
+            colour = next;
             coded = true;
-        }
-        if (i == stripped.size()) break;
-        const char ch = stripped[i];
-        if (ch == '\n') {
+            p += 7;
+        } else if (*p == '\n') {
             flush();
             out.emplace_back();
-        } else if (ch != '\r') {
-            run += static_cast<unsigned char>(ch) < 32 ? ' ' : ch;
+        } else if (*p != '\r') {
+            run += static_cast<unsigned char>(*p) < 32 ? ' ' : *p;
         }
     }
     flush();
@@ -130,10 +68,9 @@ Rich parse(const std::string& text, uint32_t base_rgb, Coding coding) {
 
 std::string strip_codes(const std::string& text) {
     std::string out;
-    const char* const end = text.c_str() + text.size();
-    for (const char* p = text.c_str(); p < end && *p; ++p) {
+    for (const char* p = text.c_str(); *p; ++p) {
         uint32_t ignored = 0;
-        if (colour_code(p, end, ignored)) {
+        if (colour_code(p, ignored)) {
             p += 7;
             continue;
         }
@@ -212,8 +149,8 @@ std::vector<Rich> wrap(ImFont* font, float size, const Rich& text, float width) 
     // The word in work: it may go over several colours.
     Rich word;
     float word_width = 0;
-    auto put = [](Rich& to, uint32_t rgb, bool coded, const char* begin, const char* end) {
-        if (to.empty() || to.back().rgb != rgb || to.back().coded != coded) to.push_back({rgb, std::string(), coded});
+    auto put = [](Rich& to, const Segment& of, const char* begin, const char* end) {
+        if (to.empty() || to.back().rgb != of.rgb || to.back().coded != of.coded) to.push_back({of.rgb, std::string(), of.coded});
         to.back().text.append(begin, end);
     };
     auto finish_word = [&] {
@@ -222,7 +159,7 @@ std::vector<Rich> wrap(ImFont* font, float size, const Rich& text, float width) 
             out.emplace_back();
             used = 0;
         }
-        for (const Segment& s : word) put(out.back(), s.rgb, s.coded, s.text.data(), s.text.data() + s.text.size());
+        for (const Segment& s : word) put(out.back(), s, s.text.data(), s.text.data() + s.text.size());
         used += word_width;
         word.clear();
         word_width = 0;
@@ -237,14 +174,14 @@ std::vector<Rich> wrap(ImFont* font, float size, const Rich& text, float width) 
             if (c == ' ') {
                 finish_word();
                 if (used > 0 || out.size() == 1) {  // a new line does not start with a space
-                    put(out.back(), s.rgb, s.coded, p, next);
+                    put(out.back(), s, p, next);
                     used += advance;
                 }
             } else {
                 if (word_width + advance > width) {  // longer than a whole line: cut anywhere
                     finish_word();
                 }
-                put(word, s.rgb, s.coded, p, next);
+                put(word, s, p, next);
                 word_width += advance;
             }
             p = next;

@@ -186,7 +186,7 @@ struct VehicleDamage {
     uint8_t lights = 0, tyres = 0;
     bool read(BitStream& in);
 };
-struct VehicleTires {  // SetVehicleTires
+struct VehicleTyres {  // as in VehicleDamage, by themselves
     static constexpr uint8_t kId = 98;
     uint16_t id = 0;
     uint8_t tyres = 0;

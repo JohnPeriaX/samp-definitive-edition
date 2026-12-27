@@ -24,6 +24,7 @@
 #include "hooks.h"
 #include "debuglog.h"
 #include "lang.h"
+#include "langfiles.h"
 #include "log.h"
 #include "ui/assets.h"
 #include "ui/chat.h"
@@ -32,6 +33,7 @@
 #include "ui/dialog.h"
 #include "ui/dx12bridge.h"
 #include "ui/editor.h"
+#include "ui/fontfile.h"
 #include "ui/kills.h"
 #include "ui/palette.h"
 #include "ui/labels.h"
@@ -57,8 +59,6 @@ namespace {
 
 using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
 PresentFn o_present = nullptr;
-PresentFn o_present_dx12 = nullptr;
-bool g_dx12 = false;
 
 HMODULE g_self = nullptr;
 std::atomic<bool> g_active{false};
@@ -69,8 +69,10 @@ std::mutex g_mutex;  // Present may move between threads while the game loads
 // Render state, guarded by g_mutex.
 ID3D11Device* g_device = nullptr;
 ID3D11DeviceContext* g_context = nullptr;
+bool g_on_dx12 = false;
 UINT g_font_height = 0;
-int g_font_step = 0, g_font_texts = 0;
+int g_font_step = 0, g_font_texts = 0, g_font_letters = 0;
+double g_fonts_made_at = -1e9;
 Fonts g_fonts;
 double g_last_time = 0;
 double g_sampled_at = 0;
@@ -111,6 +113,9 @@ struct AsianFont {
     std::string name;
     std::vector<uint8_t> data;
 } g_asian;  // from Windows too, only for texts written in such letters
+std::atomic<bool> g_every_language = false;  // their names are read somewhere, each in its own letters
+bool g_font_names = false;      // the fonts have them
+void (*g_fonts_built)() = nullptr;  // what is left to do once the atlas is
 int g_font_tries = 0;
 double g_fonts_read_at = 0;
 
@@ -156,7 +161,12 @@ std::vector<uint8_t> read_system_font(const char* name) {
 // Windows' font for Chinese, Japanese or Korean. The same sign looks different in each of them, so the language decides.
 const std::vector<uint8_t>& asian_font(const std::string& tag) {
     const auto is = [&tag](const char* start) { return _strnicmp(tag.c_str(), start, strlen(start)) == 0; };
-    const char* name = is("ja") ? "YuGothB.ttc" : is("ko") ? "malgunbd.ttf" : is("zh-Hant") || is("zh-TW") || is("zh-HK") ? "msjhbd.ttc" : "msyhbd.ttc";
+    const bool other = !is("ja") && !is("ko") && !is("zh");  // it is the servers' texts then
+    const unsigned page = other ? text::code_page_of_windows() : 0;
+    const char* name = is("ja") || page == 932                                                  ? "YuGothB.ttc"
+                       : is("ko") || page == 949                                                ? "malgunbd.ttf"
+                       : is("zh-Hant") || is("zh-TW") || is("zh-HK") || page == 950 ? "msjhbd.ttc"
+                                                                                                : "msyhbd.ttc";
     if (g_asian.name != name) g_asian = {name, read_system_font(name)};
     return g_asian.data;
 }
@@ -170,14 +180,13 @@ void load_fonts(UINT height, double now) {
     static const ImWchar thai_letters[] = {0x0E01, 0x0E5B, 0};
     static ImVector<ImWchar> ranges;  // read when the atlas is built, on the next frame
     const int texts = lang::version();
-    const std::u16string letters = lang::letters();
-    const bool thai = text::servers_are_thai() || std::any_of(letters.begin(), letters.end(), [](char16_t c) {
-        return c >= 0x0E00 && c <= 0x0E7F;
-    });
+    const int served = text::letters_version();
+    const bool names = g_every_language;
+    const std::u16string letters = lang::letters() + text::letters_of_servers() + (names ? langfiles::letters_of_names() : std::u16string());
+    const bool thai = std::any_of(letters.begin(), letters.end(), [](char16_t c) { return c >= 0x0E01 && c <= 0x0E5B; });
     ImFontGlyphRangesBuilder builder;
     builder.AddRanges(servers);
     if (thai) builder.AddRanges(thai_letters);
-    for (const char16_t c : text::letters_of_servers()) builder.AddChar(static_cast<ImWchar>(c));
     for (const char16_t c : letters) builder.AddChar(static_cast<ImWchar>(c));
     ranges.clear();
     builder.BuildRanges(&ranges);
@@ -189,6 +198,11 @@ void load_fonts(UINT height, double now) {
 
     if (thai && g_thai.empty()) g_thai = read_system_font("tahomabd.ttf");
     if (thai && g_thai.empty()) g_thai = read_system_font("LeelawUI.ttf");
+    // Two have the letters of all the names. They are large, and only needed while the atlas is built.
+    static std::vector<uint8_t> chinese, korean;
+    chinese = names ? read_system_font("msyhbd.ttc") : std::vector<uint8_t>();
+    korean = names ? read_system_font("malgunbd.ttf") : std::vector<uint8_t>();
+    g_fonts_built = [] { chinese = korean = {}; };
 
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;
     atlas->Clear();
@@ -201,12 +215,14 @@ void load_fonts(UINT height, double now) {
         cfg.OversampleH = cfg.OversampleV = 1;
         cfg.PixelSnapH = true;
         size = std::max(10.0f, std::round(size * scale));
+        const float line = fontfile::line_per_em(file);
         auto from = [&](const std::vector<uint8_t>& one) {
-            return atlas->AddFontFromMemoryTTF(const_cast<uint8_t*>(one.data()), static_cast<int>(one.size()), size, &cfg, ranges);
+            const float its = fontfile::line_per_em(one), its_size = line > 0 && its > 0 ? size * its / line : size;  // letters of one size
+            return atlas->AddFontFromMemoryTTF(const_cast<uint8_t*>(one.data()), static_cast<int>(one.size()), its_size, &cfg, ranges);
         };
         static const std::vector<uint8_t> none;
         // The other faces are for the letters this one has not got.
-        const std::vector<uint8_t>* const faces[] = {&file, &g_arial.data, &g_segoe, &g_thai, asian ? &asian_font(lang::tag()) : &none};
+        const std::vector<uint8_t>* const faces[] = {&file, &g_arial.data, &g_segoe, &g_thai, asian ? &asian_font(lang::tag()) : &none, &chinese, &korean};
         ImFont* font = nullptr;
         for (const std::vector<uint8_t>* one : faces) {
             if (one->empty() || (one == &file && font)) continue;
@@ -238,14 +254,23 @@ void load_fonts(UINT height, double now) {
     g_font_height = height;
     g_font_step = step;
     g_font_texts = texts;
+    g_font_letters = served;
+    g_font_names = names;
+    g_fonts_made_at = now;
 }
 
+// True with g_device still missing: not yet, the next frame may do.
 bool init_renderer(IDXGISwapChain* chain) {
-    if (FAILED(chain->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&g_device)))) {
-        if (!dx12bridge::is_dx12(chain) || !dx12bridge::initialise(chain, &g_device, &g_context)) return false;
-        g_dx12 = true;
-    } else {
+    if (SUCCEEDED(chain->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&g_device)))) {
         g_device->GetImmediateContext(&g_context);
+    } else {
+        const dx12bridge::State state = dx12bridge::is_dx12(chain) ? dx12bridge::start(chain, &g_device, &g_context) : dx12bridge::State::failed;
+        if (state == dx12bridge::State::waiting) return true;
+        if (state == dx12bridge::State::failed) {
+            SLOG("overlay: the game's swap chain is neither Direct3D 11 nor a usable 12, overlay disabled");
+            return false;
+        }
+        g_on_dx12 = true;
     }
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -339,20 +364,21 @@ void look_at_card(double now) {
 }
 
 bool render(IDXGISwapChain* chain) {
-    if (!g_device && !init_renderer(chain)) return dx12bridge::is_dx12(chain);
+    if (!g_device && !init_renderer(chain)) return false;
+    if (!g_device) return true;
     debuglog::count(debuglog::Counter::Draw);
 
     ID3D11Texture2D* back = nullptr;
-    if (g_dx12) back = dx12bridge::acquire(chain);
-    else if (FAILED(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)))) return true;
+    if (g_on_dx12) back = dx12bridge::picture(chain);
+    else if (FAILED(chain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back)))) back = nullptr;
     if (!back) return true;
     D3D11_TEXTURE2D_DESC desc = {};
     back->GetDesc(&desc);
     ID3D11RenderTargetView* target = nullptr;
     // Nothing is kept between frames: a leftover view would make the game's ResizeBuffers fail.
     if (desc.Width < 64 || desc.Height < 64 || FAILED(g_device->CreateRenderTargetView(back, nullptr, &target))) {
-        if (g_dx12) dx12bridge::release(back, g_context);
-        back->Release();
+        if (g_on_dx12) dx12bridge::give_back(back, g_context);
+        release(back);
         return true;
     }
 
@@ -369,12 +395,17 @@ bool render(IDXGISwapChain* chain) {
         g_game_visible = picture_visible(back, desc);
     }
     look_at_card(now);
+    using screenshot::Kind;
+    const int width = static_cast<int>(desc.Width), height = static_cast<int>(desc.Height);
+    if (screenshot::due(Kind::photo, width, height)) screenshot::take(g_device, g_context, back);
     if (g_hud_visible) curtain::keep(g_device, g_context, back, desc, now);
     else curtain::forget();
 
     // The archives are open by the first frame. Should they not be, the fonts come a little later.
     const bool fonts_late = g_font_tries < 10 && g_font_height && now - g_fonts_read_at >= 1.0 && read_fonts(now);
-    if (g_font_height != desc.Height || g_font_step != settings::get(settings::Key::FontStep) || g_font_texts != lang::version() || fonts_late)
+    const bool new_letters = g_font_letters != text::letters_version() && now - g_fonts_made_at >= 0.3;
+    if (g_font_height != desc.Height || g_font_step != settings::get(settings::Key::FontStep) || g_font_texts != lang::version() || new_letters || fonts_late ||
+        g_font_names != g_every_language)
         load_fonts(desc.Height, now);
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = ImVec2(static_cast<float>(desc.Width), static_cast<float>(desc.Height));
@@ -384,6 +415,7 @@ bool render(IDXGISwapChain* chain) {
     textdraws::before_frame();
     letters::before_frame();
     ImGui_ImplDX11_NewFrame();
+    if (g_fonts_built) std::exchange(g_fonts_built, nullptr)();
     ImGui::NewFrame();
 
     Frame f;
@@ -423,9 +455,9 @@ bool render(IDXGISwapChain* chain) {
     g_context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, old_targets, old_depth);
     for (auto*& t : old_targets) release(t);
     release(old_depth);
-    if (screenshot::wanted()) screenshot::take(g_device, g_context, back);
+    if (screenshot::due(Kind::screen, width, height)) screenshot::take(g_device, g_context, back);
     release(target);
-    if (g_dx12) dx12bridge::release(back, g_context);
+    if (g_on_dx12) dx12bridge::give_back(back, g_context);
     release(back);
     return true;
 }
@@ -461,7 +493,7 @@ void limit_fps() {
     next += step;
 }
 
-HRESULT present(IDXGISwapChain* chain, UINT sync, UINT flags, PresentFn original) {
+HRESULT STDMETHODCALLTYPE hk_present(IDXGISwapChain* chain, UINT sync, UINT flags) {
     if (!g_failed && !(flags & DXGI_PRESENT_TEST)) {
         std::lock_guard<std::mutex> lock(g_mutex);
         perf::Scope t(perf::Part::Overlay);
@@ -477,15 +509,7 @@ HRESULT present(IDXGISwapChain* chain, UINT sync, UINT flags, PresentFn original
         limit_fps();
         perf::frame();
     }
-    return original(chain, sync, flags);
-}
-
-HRESULT STDMETHODCALLTYPE hk_present(IDXGISwapChain* chain, UINT sync, UINT flags) {
-    return present(chain, sync, flags, o_present);
-}
-
-HRESULT STDMETHODCALLTYPE hk_present_dx12(IDXGISwapChain* chain, UINT sync, UINT flags) {
-    return present(chain, sync, flags, o_present_dx12);
+    return o_present(chain, sync, flags);
 }
 
 // The address of IDXGISwapChain::Present, taken from a throw-away swap chain: all D3D11 swap
@@ -530,14 +554,8 @@ bool install(HMODULE self) {
     g_self = self;
     void* present = find_present();
     if (!present) return false;
-    const bool ok = hooks::attach("IDXGISwapChain::Present", present, "", reinterpret_cast<void*>(&hk_present),
-                                  reinterpret_cast<void**>(&o_present));
-    void* present_dx12 = dx12bridge::install();
-    if (present_dx12 && present_dx12 != present &&
-        !hooks::attach("DX12 IDXGISwapChain::Present", present_dx12, "", reinterpret_cast<void*>(&hk_present_dx12),
-                       reinterpret_cast<void**>(&o_present_dx12)))
-        SLOG("overlay: DX12 Present hook unavailable");
-    return ok;
+    return hooks::attach("IDXGISwapChain::Present", present, "", reinterpret_cast<void*>(&hk_present),
+                         reinterpret_cast<void**>(&o_present));
 }
 
 bool active() { return g_active; }
@@ -551,6 +569,8 @@ bool hud_visible() { return g_hud_visible; }
 VideoMemory video_memory() { return {g_budget, g_used}; }
 
 void set_font_flags(unsigned flags) { g_font_flags = flags; }
+
+void name_every_language() { g_every_language = true; }
 
 Texture load_texture(int resource_id) {
     HRSRC res = FindResourceW(g_self, MAKEINTRESOURCEW(resource_id), MAKEINTRESOURCEW(10));  // RT_RCDATA

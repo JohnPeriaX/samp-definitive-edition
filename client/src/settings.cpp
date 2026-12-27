@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cwchar>
 
+#include "config.h"
 #include "log.h"
 
 namespace sampde::settings {
@@ -33,6 +34,7 @@ constexpr Info kInfo[kCount] = {
     {nullptr, 0, 0, 1},
     {L"music_messages", 1, 0, 1},
     {L"stream_volume", 100, 0, 100},
+    {L"heli_keys", 0, 0, 1},
 };
 
 struct Values {
@@ -59,7 +61,11 @@ void load(const std::wstring& ini) {
     for (size_t i = 0; i < kCount; ++i) {
         const Info& info = kInfo[i];
         wchar_t text[32];
-        if (!info.name || !GetPrivateProfileStringW(L"ui", info.name, L"", text, 32, ini.c_str())) continue;
+        if (!info.name) continue;
+        if (!GetPrivateProfileStringW(L"ui", info.name, L"", text, 32, ini.c_str())) {
+            if (i == static_cast<size_t>(Key::HeliKeys)) g_values.at[i] = config().classic_heli_controls ? 1 : 0;
+            continue;
+        }
         wchar_t* end = nullptr;
         const long value = wcstol(text, &end, info.base);
         if (end != text) g_values.at[i] = std::clamp(static_cast<int>(value), info.least, info.most);

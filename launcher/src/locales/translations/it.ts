@@ -126,4 +126,43 @@ export default {
     "Impossibile trovare l'eseguibile custom del gioco!",
   unable_to_find_custom_game_exe_description:
     "Il file eseguibile custom del gioco non è stato trovato nella cartella di GTA: San Andreas. Controlla la scheda Impostazioni -> Avanzate.",
+  settings_game_label: "Gioco predefinito",
+  settings_game_classic: "GTA: San Andreas (SA-MP)",
+  settings_game_definitive: "GTA: San Andreas - The Definitive Edition",
+  settings_definitive_path_input_label:
+    "Cartella di GTA: San Andreas - The Definitive Edition",
+  settings_definitive_find: "Cerca automaticamente",
+  settings_definitive_update_client: "Installa / aggiorna il client samp-de",
+  definitive_status_no_path: "Scegli la cartella del gioco.",
+  definitive_status_no_client:
+    "Il gioco è stato trovato. Il client samp-de non è ancora installato: si installa quando entri in un server o con il pulsante qui sotto.",
+  definitive_status_client:
+    "Il gioco è stato trovato. Il client samp-de {{ version }} è installato.",
+  definitive_status_updating: "Ricerca di un nuovo client samp-de...",
+  definitive_status_downloading: "Download del client samp-de: {{ percent }}%",
+  definitive_status_not_found_anywhere:
+    'Il gioco non è stato trovato su questo PC. Scegli la sua cartella con "Cerca".',
+  definitive_error_title: "GTA: San Andreas - The Definitive Edition",
+  definitive_error_not_found:
+    "SanAndreas.exe non è in questa cartella. Scegli la cartella di GTA: San Andreas - The Definitive Edition nelle impostazioni.",
+  definitive_error_no_client:
+    "Il client samp-de non è installato nella cartella del gioco.",
+  definitive_error_no_release:
+    "Impossibile scaricare il client samp-de: GitHub non è raggiungibile.",
+  definitive_error_download_failed:
+    "Impossibile scaricare il client samp-de. Controlla la connessione.",
+  definitive_error_bad_file:
+    "Il file scaricato non è il client samp-de oppure è danneggiato. Non è stato modificato nulla.",
+  definitive_error_verify_failed:
+    "Non è stato possibile scrivere correttamente il client samp-de nella cartella del gioco. Non è stato modificato nulla.",
+  definitive_error_game_running:
+    "Il gioco è già in esecuzione. Chiudilo prima.",
+  definitive_error_need_admin:
+    "Windows non consente di scrivere nella cartella del gioco. Avvia il launcher come amministratore.",
+  definitive_error_io: "Errore di file: {{ error }}",
+  definitive_error_other: "Qualcosa è andato storto: {{ error }}",
+  samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Aggiornamento del launcher",
+  launcher_update_progress:
+    "Download del launcher {{version}}. Si installa e si riavvia da solo.",
 };

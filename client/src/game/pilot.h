@@ -7,7 +7,8 @@
 // How a helicopter is flown: the game's four inputs of it, and what SA-MP's packets say of them. With a keyboard this
 // game has keys of its own (the mouse buttons for up and down, the pedals to tip it, the mouse or the arrow keys to turn
 // it); in San Andreas, and so for everybody who sees it, the pedals are up and down, the stick tips it and the keys to
-// look aside turn it.
+// look aside turn it. The game's own settings cannot give those keys back, as it tips by the pedals of the cars: who
+// wants them chooses them in F3.
 namespace sampde::pilot {
 
 struct Stick {
@@ -34,6 +35,20 @@ inline Stick flown(const Told& t) {
 inline Stick tipped(Stick s, bool nose_down, bool nose_up) {
     if (nose_down != nose_up) s.pitch = nose_down ? -1.0f : 1.0f;
     return s;
+}
+
+struct Keys {
+    bool gas = false, brake = false, look_left = false, look_right = false;
+    bool left = false, right = false, nose_down = false, nose_up = false;  // the arrow keys
+};
+
+// San Andreas's keys (0x6c4830). The keys to steer roll it over in both, so that is what the game has made of them.
+// levels: the horn is held, and the game brings it upright.
+inline Stick as_in_sa(const Stick& game, const Keys& keys, bool levels) {
+    const auto pair = [](bool more, bool less) { return (more ? 1.0f : 0.0f) - (less ? 1.0f : 0.0f); };
+    if (levels) return {0, game.pitch, game.roll, pair(keys.gas, keys.brake)};
+    return {pair(keys.look_right, keys.look_left), pair(keys.nose_up, keys.nose_down), keys.left != keys.right ? pair(keys.left, keys.right) : game.roll,
+            pair(keys.gas, keys.brake)};
 }
 
 }  // namespace sampde::pilot

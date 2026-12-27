@@ -108,10 +108,31 @@ Var LauncherExe  ; the open.mp launcher once it is installed, "" while it is not
 !include "lang\en.nsh"
 !include "lang\ru.nsh"
 !include "lang\uk.nsh"
+!include "lang\de.nsh"
+!include "lang\fr.nsh"
+!include "lang\it.nsh"
+!include "lang\es.nsh"
+!include "lang\pt-BR.nsh"
+!include "lang\pl.nsh"
+!include "lang\ja.nsh"
+!include "lang\ko.nsh"
+!include "lang\zh-Hans.nsh"
+!include "lang\zh-Hant.nsh"
+!include "lang\th.nsh"
+!include "lang\lt.nsh"
+!include "lang\sr.nsh"
+!include "lang\id.nsh"
+!include "lang\ro.nsh"
+!include "lang\tr.nsh"
+!include "lang\vi.nsh"
 
-; Windows in Belarusian: Russian is nearer than English.
+; Windows in Belarusian: Russian is nearer than English. In Hong Kong and Macao Chinese is written as in Taiwan.
 !macro PickLanguage
   System::Call 'kernel32::GetUserDefaultUILanguage() i .r0'
+  ${If} $0 = 0x0C04
+  ${OrIf} $0 = 0x1404
+    StrCpy $LANGUAGE ${LANG_TRADCHINESE}
+  ${EndIf}
   IntOp $0 $0 & 0x3FF
   ${If} $0 = 0x23
     StrCpy $LANGUAGE ${LANG_RUSSIAN}

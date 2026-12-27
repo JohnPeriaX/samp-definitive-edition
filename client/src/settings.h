@@ -21,6 +21,7 @@ enum class Key {
     CameraTarget,   // /ctd; off again in the next game
     MusicMessages,  // /audiomsg
     StreamVolume,   // percent
+    HeliKeys,       // of a helicopter: 0 = this game's, 1 = San Andreas's
     Count
 };
 

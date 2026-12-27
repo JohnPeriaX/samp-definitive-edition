@@ -20,6 +20,7 @@ void game_says(const std::string& tag);  // the language the game is in
 void look();                             // now and then: a file saved while the game runs is read again
 
 std::vector<Language> all();          // by their names
+std::u16string letters_of_names();    // what those are written with, for the fonts
 std::string name_as_the_game();       // of the language the game's own one leads to
 std::string chosen();                 // "" = as the game
 void choose(const std::string& tag);  // kept in samp-de.ini

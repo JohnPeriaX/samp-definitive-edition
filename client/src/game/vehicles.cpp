@@ -857,8 +857,8 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         }
         break;
     }
-    case VehicleTires::kId: {
-        VehicleTires m;
+    case VehicleTyres::kId: {
+        VehicleTyres m;
         if ((ok = m.read(in)))
             if (Vehicle* v = change(m.id, kDamage)) v->info.tyres = m.tyres;
         break;

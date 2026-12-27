@@ -104,4 +104,42 @@ export default {
   reconnect: "Kết nối lại",
   settings_advanced_discord_status_requires_restart:
     "(Cần phải khởi động lại trò chơi để thực hiện hành động)",
+  settings_game_label: "Game mặc định",
+  settings_game_classic: "GTA: San Andreas (SA-MP)",
+  settings_game_definitive: "GTA: San Andreas - The Definitive Edition",
+  settings_definitive_path_input_label:
+    "Thư mục GTA: San Andreas - The Definitive Edition",
+  settings_definitive_find: "Tự động tìm",
+  settings_definitive_update_client: "Cài đặt / cập nhật client samp-de",
+  definitive_status_no_path: "Hãy chọn thư mục của game.",
+  definitive_status_no_client:
+    "Đã tìm thấy game. Client samp-de chưa được cài: nó sẽ được cài khi bạn vào một máy chủ, hoặc bằng nút bên dưới.",
+  definitive_status_client:
+    "Đã tìm thấy game. Client samp-de {{ version }} đã được cài.",
+  definitive_status_updating: "Đang tìm client samp-de mới...",
+  definitive_status_downloading: "Đang tải client samp-de: {{ percent }}%",
+  definitive_status_not_found_anywhere:
+    'Không tìm thấy game trên máy này. Hãy chọn thư mục của game bằng nút "Duyệt".',
+  definitive_error_title: "GTA: San Andreas - The Definitive Edition",
+  definitive_error_not_found:
+    "SanAndreas.exe không có trong thư mục này. Hãy chọn thư mục GTA: San Andreas - The Definitive Edition trong phần cài đặt.",
+  definitive_error_no_client:
+    "Client samp-de chưa được cài trong thư mục game.",
+  definitive_error_no_release:
+    "Không tải được client samp-de: không truy cập được GitHub.",
+  definitive_error_download_failed:
+    "Không tải được client samp-de. Hãy kiểm tra kết nối của bạn.",
+  definitive_error_bad_file:
+    "Tệp đã tải không phải là client samp-de hoặc bị hỏng. Không có gì bị thay đổi.",
+  definitive_error_verify_failed:
+    "Không ghi được client samp-de vào thư mục game một cách chính xác. Không có gì bị thay đổi.",
+  definitive_error_game_running: "Game đang chạy rồi. Hãy đóng game trước.",
+  definitive_error_need_admin:
+    "Windows không cho phép ghi vào thư mục game. Hãy chạy launcher với quyền quản trị viên.",
+  definitive_error_io: "Lỗi tệp: {{ error }}",
+  definitive_error_other: "Đã xảy ra lỗi: {{ error }}",
+  samp_version_definitive: "Definitive Edition",
+  launcher_update_title: "Cập nhật launcher",
+  launcher_update_progress:
+    "Đang tải launcher {{version}}. Launcher sẽ tự cài đặt và khởi động lại.",
 };

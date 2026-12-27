@@ -262,6 +262,9 @@ constexpr uintptr_t kFnFireSniper = 0x13f38d0;
 constexpr char kSigFireSniper[] = "40 55 56 41 54 41 56 41 57 48 8D 6C 24 90 48 81 EC 70 01 00 00";
 constexpr uintptr_t kFnTakePhotograph = 0x13f4000;
 constexpr char kSigTakePhotograph[] = "40 55 53 41 54 48 8D AC 24 10 FF FF FF 48 81 EC F0 01 00 00";
+constexpr uintptr_t kPhotoTaken = 0x572c0d8;   // uint8: the display is not drawn for the picture
+constexpr uintptr_t kPhotoOver = 0x572be1c;    // uint8: it is drawn again from the next frame on
+constexpr uintptr_t kPhotoFrames = 0x572c0d4;  // int32: the same after so many turns of a player
 // bool CWeapon::ProcessLineOfSight(CVector& start, CVector& end, CColPoint& hit, CEntity*& what, ...): ten more, of which
 // its callers give only the last. A shot of FireInstantHit begins with one such line, whatever it aims by; what comes
 // after it in the same shot are the lines of what went through.
@@ -570,6 +573,7 @@ constexpr uintptr_t kVtPauseTextures = 0xe8;
 constexpr uintptr_t kVtVariableSet = 0x80;
 constexpr uintptr_t kStreamingPool = 0x57065a8, kStreamingHiddenScale = 0x5706650;
 constexpr uintptr_t kStreamingPoolRef = 0x57065b0, kStreamingTemporaryRef = 0x57065e0, kStreamingFramesRef = 0x57067a8;
+constexpr uintptr_t kSceneScaleRef = 0x56993a8;  // the same of r.ScreenPercentage, float[2]*: the engine takes 1 to 400
 // Copies of whole parts of the town for the view from afar, their street lights and their marks on the roads: pointers to
 // components, 0 while they are not there.
 constexpr uintptr_t kSectionCopies[] = {0x50, 0x78};
@@ -813,6 +817,13 @@ constexpr char kSigClockStep[] = "41 3B C0 7F 09 45 84 C9 0F 84 DC 00 00 00 44 3
 constexpr uintptr_t kWeatherForced = 0x5301008;  // int16, -1: the game's own
 constexpr uintptr_t kWeatherOld = 0x5300ff0;     // int16
 constexpr uintptr_t kWeatherNew = 0x5300fec;     // int16
+// The lightning of weathers 8 and 16 (CWeather::Update). A burst of it ends by chance, by the milliseconds of the frame in
+// whole numbers: (rand() & 255) < 2 * ms / 3.
+constexpr uintptr_t kLightningBurst = 0x5277f8a;   // uint8
+constexpr uintptr_t kLightningFlash = 0x5277f8b;   // uint8: the light of it is on
+constexpr uintptr_t kLightningFrame = 0x5314468;   // uint32: when the burst began, in frames
+constexpr uintptr_t kLightningLength = 0x531aa48;  // uint32: how many frames the last burst had, 20 at most
+constexpr uintptr_t kThunderAt = 0x53144f0;        // uint32, ms
 // Colours by weather. CTimeCycle::CalcColoursForPoint(const CVector*, CColourSet*), CColourSet(this, int time, int weather),
 // the engine's own sky by the numbers of the last and the next weather it keeps, and UGameterface's virtual time of day in
 // hours, which both ask.
@@ -949,6 +960,18 @@ constexpr CodePatch kPedCameraIdeas[] = {
     {0x110884e, "F3 44 0F 59 15 5D FC AB 03", {0x45, 0x0F, 0x57, 0xD2, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 9},
     {0x1108f30, "F3 0F 59 35 7C F5 AB 03", {0x0F, 0x57, 0xF6, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 8},
     {0x1108f38, "F3 44 0F 59 0D 73 F5 AB 03", {0x45, 0x0F, 0x57, 0xC9, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 9},
+};
+// With "Classic lighting" off in the settings a flash of lightning made the light of the sky a dim grey: the street grew
+// darker with every one (issue #10, 2026-12-26). With it on the light is twice as bright; so it is in both now. je: nop.
+constexpr CodePatch kFlashIsBright = {0xbc03ff, "74 36 F3 0F 10 05 E7 8B 00 04 F3 0F 10 74 24 20", {0x66, 0x90}, 2};
+// CCam::Process does not watch the player on foot but a point drawn along after them. How far that stays behind hangs on
+// the length of the frame (3 cm for a runner at 60 frames a second, 19 at 245), and from 250 on it is not drawn along at
+// all: with a frame rate that goes up and down about there the whole view jumped to and fro by a hand's breadth (issue #8,
+// 2026-12-26; the original, made for 25 frames a second, has the same lines). Now it is drawn along at every frame rate,
+// with its speed counted per step also in steps shorter than one, which leaves nothing to stay behind.
+constexpr CodePatch kWatchedPoint[] = {
+    {0x1104d2d, "44 0F 2F 05 7F 37 AC 03 0F 82", {0x44, 0x0F, 0x2F, 0x05, 0x07, 0x31, 0xAC, 0x03}, 8},  // step < 0.2: < 0.001
+    {0x1104e72, "F3 41 0F 5F C7 F3 44 0F 58 25", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // max(step, 1): the step itself
 };
 // Where the colours of a vehicle go to its paint: "and eax, 7Fh", with FF for 7F all eight bits pass.
 constexpr CodePatch kColourMasks[] = {
@@ -1173,6 +1196,10 @@ constexpr uintptr_t kFnPadFireDown = 0x115c2d0;     // bool CPad::WeaponJustDown
 constexpr char kSigPadFire[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24";
 constexpr uintptr_t kFnPadCarFire = 0x1158ee0;      // int16 CPad::GetCarGunFired(this)
 constexpr char kSigPadCarFire[] = "40 53 48 83 EC 20 66 83 79 30 00 48 8B D9 74 08 33 C0 48 83 C4 20";
+constexpr uintptr_t kFnPadGun = 0x1158a60;          // int16 CPad::...(this, bool, bool aircraft, bool): 2 = the gun of an aircraft fires
+constexpr char kSigPadGun[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 20 0F B6 05";
+constexpr uintptr_t kFnPadRocket = 0x1159070;       // bool CPad::...(this): the rockets of an aircraft
+constexpr char kSigPadRocket[] = "48 83 EC 28 66 83 79 30 00 75 66";
 constexpr uintptr_t kFnPadSprint = 0x115a610;       // bool CPad::GetSprint(this, int, bool)
 constexpr char kSigPadSprint[] = "48 89 6C 24 10 48 89 74 24 18 48 89 7C 24";
 // float CPlayerPed::ControlButtonSprint(ped, int what, bool no_key): see legs::pace. On a bicycle the key is the gas.
