@@ -27,7 +27,9 @@ public:
         std::nth_element(s.begin(), one, end);
         lift_ = *one > kSame ? *one : 0.0f;
     }
-    float lift() const { return lift_; }  // to be added to the heights of its packets
+    float lift() const { return lift_; }  // what its packets lack
+    // To be added to the height of one that is so far above the ground: never more than puts it on its wheels.
+    float lift(float rest, float theirs) const { return std::clamp(rest - theirs, 0.0f, lift_); }
 
 private:
     std::array<float, 9> seen_{};

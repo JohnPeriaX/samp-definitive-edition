@@ -68,6 +68,7 @@ constexpr float kMostTurn = 0.02f;           // of a followed vehicle, per tick 
 constexpr float kUnderWheels = 0.5f;         // metres: the ground its driver is on
 constexpr float kOnWheels = 0.9f;            // how far up the roof points: it stands on the wheels, not on its side
 constexpr float kOtherMake = 0.3f;           // metres lower: worth a line in the log
+constexpr float kDeeper = 0.4f;              // metres into the ground: no spring gives way that far
 constexpr float kLongest = 50.0f;            // metres: no part of a vehicle is farther from its middle
 constexpr float kSeatFromMiddle = 8.0f;      // and no seat farther than this
 constexpr int kFirstComponent = 1000, kLastComponent = 1193;
@@ -110,6 +111,7 @@ struct Vehicle {
     follow::Glider glider;
     follow::Turner turner;
     stance::Stance stance;
+    float raised = 0;           // what that adds to the height in the last packet
     ULONGLONG made_at = 0;      // when it came into the world here
     bool driven = false;
     bool own_ground = false;    // where its driver has it no other vehicle carries it
@@ -560,6 +562,12 @@ void move(int id, Vehicle& v, uintptr_t c, const follow::Track& track, bool glid
         const follow::Body body = {car::floats(c), stands(c), [c](const Vec3& place) {
                                        float floor = 0;
                                        return footing::floor_under(place, car::depth(c) + kUnderWheels, floor, c);
+                                   },
+                                   [c, top = at.position.z](const Vec3& place) {
+                                       float floor = 0;
+                                       const float rest = car::rest_height(c);
+                                       return rest > 0 && footing::floor_under({place.x, place.y, top}, rest + kUnderWheels, floor, 0, c) &&
+                                              place.z < floor + rest - kDeeper && place.z > floor - kDeeper;
                                    }};
         to = follow::correct(at, track, frame, body, v.turner);
     }
@@ -636,17 +644,18 @@ void follow_driver(int id, Vehicle& v, uintptr_t c, uint64_t now) {
         float floor = 0;
         const bool swims = car::floats(c), ground = !swims && footing::floor_under(there, car::depth(c) + kUnderWheels, floor, 0, c);
         v.own_ground = glides || swims || ground;
-        if (const float rest = car::rest_height(c); ground && rest > 0 && rot::to_basis(v.track.last.rotation).up.z > kOnWheels) {
+        v.raised = 0;
+        if (const float rest = car::rest_height(c), theirs = there.z - floor; ground && rest > 0) {
             const float before = v.stance.lift();
-            v.stance.look(rest, there.z - floor);
+            if (rot::to_basis(v.track.last.rotation).up.z > kOnWheels) v.stance.look(rest, theirs);
+            v.raised = v.stance.lift(rest, theirs);
             if (before == 0 && v.stance.lift() > kOtherMake)
                 DLOG("vehicles: vehicle %d (model %u) is another one for its driver: %.2f m above the road, ours %.2f", id, v.info.model,
-                     there.z - floor, rest);
+                     theirs, rest);
         }
     }
     follow::Track track = v.track;
-    track.last.position.z += v.stance.lift();
-    track.before.position.z += v.stance.lift();
+    track.last.position.z += v.raised;
     move(id, v, c, track, glides, now);
     if (v.own_ground) g_others.push_back(c);
     if (v.fresh) {

@@ -282,12 +282,14 @@ Correction correct(const Motion& now, const Track& track, const Frame& frame, co
     const float height = std::fabs(body.floats ? error.z : off);
     const bool jumps = !body.floats && off > kIgnore && to.speed.z - now.speed.z > kTakesOff;
     const bool stands = body.stands && !body.floats && !jumps;
-    turner.away = across > kAway || (height > kJumpZ && !body.floats) ? turner.away + 1 : 0;
+    // Some of the ground is higher here than where its driver is: put there it would be in it, and thrown out again.
+    const bool higher = stands && off < -kJumpZ && height < kMissing && across <= kAway && body.buried && body.buried(goal);
+    turner.away = across > kAway || (height > kJumpZ && !body.floats && !higher) ? turner.away + 1 : 0;
     const bool blocked = turner.away > kAwayInARow;
     float most = kJumpZFloats;
     if (blocked) most = kJumpZ;
     else if (stands) most = std::max(kJumpZ, std::min(kSteepest * across, kMostClimb));
-    bool apart = height > most || (blocked && across > kAway);
+    bool apart = (height > most && !higher) || (blocked && across > kAway);
     // The ground its driver has there may be missing in this game, or lower: it stays on the one it is on.
     if (apart && stands && across <= kAway && height < kMissing && !falls(track) && body.solid && !body.solid(goal)) apart = false;
 
