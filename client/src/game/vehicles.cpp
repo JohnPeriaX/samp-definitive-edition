@@ -20,6 +20,7 @@
 #include "game/gangzones.h"
 #include "game/mapmark.h"
 #include "game/memory.h"
+#include "game/mounted.h"
 #include "game/native.h"
 #include "game/objects.h"
 #include "game/offsets.h"
@@ -324,10 +325,8 @@ bool has_component(uintptr_t c, int component) {
     return std::find(on, on + off::kVehicleUpgradeCount, component) != on + off::kVehicleUpgradeCount;
 }
 
-// The bottles of nitro are full again (CAutomobile::NitrousControl with their number, as when they are put on).
-void refill(uintptr_t c, int component) {
-    const int8_t boosts = component == kNitro5 ? 5 : component == kNitro10 ? 10 : 2;
-    mem::fn<void(__fastcall*)(uintptr_t, int8_t)>(off::kFnNitrousControl)(c, boosts);
+bool refill(uintptr_t c, int component) {
+    return mounted::fill_nitro(c, component == kNitro5 ? 5 : component == kNitro10 ? 10 : 2);
 }
 
 // All in one frame, as samp.dll does it (0xb1a70, 0xb1b50): the car is never drawn without a part that is only changed.
@@ -343,10 +342,8 @@ void work_on_components(Vehicle& v, uintptr_t c, int id) {
     for (Parts::Step& s : steps) {
         if (s.what != Do::kRenew) continue;
         const bool nitro = s.component >= kNitro5 && s.component <= kNitro10;
-        static const bool refills = hooks::check("CAutomobile::NitrousControl", &mem::at<uint8_t>(off::kFnNitrousControl),
-                                                 off::kSigNitrousControl);
-        if (nitro && refills && has_component(c, s.component)) refill(c, s.component);
-        else if (nitro || !has_component(c, s.component)) s.what = Do::kPutOn;  // the game takes the old one off
+        const bool on = has_component(c, s.component);
+        if (nitro ? !on || !refill(c, s.component) : !on) s.what = Do::kPutOn;  // the game takes the old one off
     }
     std::erase_if(steps, [](const Parts::Step& s) { return s.what == Do::kRenew; });
 

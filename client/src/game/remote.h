@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "game/gunvoice.h"
+#include "game/mounted.h"
 #include "game/poses.h"
 #include "net/samp.h"
 
@@ -52,6 +53,7 @@ bool may_fall(uintptr_t ped);  // false: one of these whose owner stands on some
 int carried(uintptr_t ped);
 void carry();  // the game has moved everything: to their places with them
 const uint16_t* running_keys();  // of the one whose vehicle the game's code runs for right now, null: for none of theirs
+const mounted::Driver* running_driver();
 
 // What the local player holds down in this frame, for our own sync. Empty while the game stands still.
 struct LocalInput {

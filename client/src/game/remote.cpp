@@ -3,8 +3,10 @@
 #include "debuglog.h"
 
 #include <windows.h>
+#include <intrin.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <set>
@@ -28,6 +30,7 @@
 #include "game/legs.h"
 #include "game/rotor.h"
 #include "game/memory.h"
+#include "game/mounted.h"
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/ped.h"
@@ -118,6 +121,7 @@ struct Player {
     legs::Key sprint;
     alignas(16) uint8_t data[off::kPlayerDataSize] = {};  // its CPlayerPedData, the ped points here
     uint32_t looked_at = 0;   // when its head was told where, see heads.h
+    uint32_t tank_fired = 0;  // when its tank has, ms of the game
 };
 
 namespace {
@@ -269,12 +273,17 @@ struct View {
     Vec3 aims_at;
     float fov, aspect;
     float skills[off::kWeaponSkillCount];
+    std::array<uint8_t, 3> looks;
+    int32_t looked;
 };
 
+// What a view is for: the control of the player's ped, that of the vehicle it drives, of one with a turret, or a shot.
+enum class For : uint8_t { Ped, Vehicle, Turret, Shot };
+
 // samp.dll puts these in place whenever the game's code runs for another player: in its ProcessControl (0x9dca0), where
-// its gun fires (0x9e0c0) and for its bullets (0xaa340). shot: it is for one of those. Else the aim goes evenly from one
-// packet to the next, and with the player.
-void enter_view(View& v, const Player& p, float heading, bool shot = false) {
+// its gun fires (0x9e0c0) and for its bullets (0xaa340). But for a shot and a turret the aim goes evenly from one packet to
+// the next, and with the player.
+void enter_view(View& v, const Player& p, float heading, For what = For::Ped) {
     v.cam = std::min<uint8_t>(at<uint8_t>(off::kCameraActiveCam), 2) * off::kCamSize;
     int16_t& mode = at<int16_t>(off::kCamMode + v.cam);
     Vec3 &front = at<Vec3>(off::kCamFront + v.cam), &place = at<Vec3>(off::kCamPlace + v.cam),
@@ -288,19 +297,26 @@ void enter_view(View& v, const Player& p, float heading, bool shot = false) {
     v.fov = at<float>(off::kFov);
     v.aspect = at<float>(off::kAspect);
     memcpy(v.skills, &at<float>(off::kWeaponSkills), sizeof(v.skills));
+    v.looks = at<std::array<uint8_t, 3>>(off::kCams + off::kCamLooks + v.cam);
+    v.looked = at<int32_t>(off::kCams + off::kCamLooked + v.cam);
 
     memcpy(&at<float>(off::kWeaponSkills), p.skills, sizeof(p.skills));
+    const bool shot = what == For::Shot, turret = what == For::Turret;
+    if (turret || what == For::Vehicle) {  // our own look aside or back turned theirs, and stopped their guns
+        at<std::array<uint8_t, 3>>(off::kCams + off::kCamLooks + v.cam) = {};
+        at<int32_t>(off::kCams + off::kCamLooked + v.cam) = off::kCamLooksAhead;
+    }
     mode = off::kCamModeFollowPed;
     front = {-std::sin(heading), std::cos(heading), 0.0f};
     at<int16_t>(off::kCameraWeaponMode) = 0;
     // Only while it aims: a ped on foot would turn to where its camera looks.
-    const bool aims = shot || (p.on_foot ? (p.walk.keys & kKeyAim) != 0 : p.riding && p.out);
+    const bool aims = shot || turret || (p.on_foot ? (p.walk.keys & kKeyAim) != 0 : p.riding && p.out);
     if (!p.aimed || !aims || p.aim.camera_mode == off::kCamModeFollowPed) return;
     mode = p.aim.camera_mode;
-    at<int16_t>(off::kCameraWeaponMode) = mode;
+    if (!turret) at<int16_t>(off::kCameraWeaponMode) = mode;
     front = {p.aim.fx, p.aim.fy, p.aim.fz};
     place = {p.aim.x, p.aim.y, p.aim.z};
-    if (!shot && p.gaze.any) follow::camera_of(p.gaze.now, ped::position(p.ped), front, place);
+    if (!shot && !turret && p.gaze.any) follow::camera_of(p.gaze.now, ped::position(p.ped), front, place);
     // Its right is level, as samp.dll makes it (0xb0920).
     const float flat = std::sqrt(front.x * front.x + front.y * front.y);
     up = flat > 0.001f ? Vec3{-front.x * front.z / flat, -front.y * front.z / flat, flat} : Vec3{0, 0, 1};
@@ -309,6 +325,8 @@ void enter_view(View& v, const Player& p, float heading, bool shot = false) {
 }
 
 void leave_view(const View& v) {
+    at<int32_t>(off::kCams + off::kCamLooked + v.cam) = v.looked;
+    at<std::array<uint8_t, 3>>(off::kCams + off::kCamLooks + v.cam) = v.looks;
     memcpy(&at<float>(off::kWeaponSkills), v.skills, sizeof(v.skills));
     at<float>(off::kAspect) = v.aspect;
     at<float>(off::kFov) = v.fov;
@@ -487,16 +505,17 @@ void after_control(Player& p, uint64_t now) {
 
 // Runs a ProcessControl of the game for `p`: its ped's, or the one of the vehicle it drives. False: the game's code
 // failed on it (an access violation, caught here so the game goes on); `p` is broken from then on.
-bool run_control(Player& p, ControlFn original, uintptr_t object, float heading) {
+bool run_control(Player& p, ControlFn original, uintptr_t object, float heading, For what = For::Ped) {
     Saved saved;
     View view;
     enter(saved, p.walk, heading);
-    enter_view(view, p, heading);
+    enter_view(view, p, heading, what);
     uintptr_t& second = second_player();
     const uintptr_t old = second;
     second = p.ped;
     second_pad_off() = p.on_foot ? 0 : 1;
     const uint16_t ours_off = first_pad_off();
+    const uint8_t focus = at<uint8_t>(off::kPlayerInFocus);
     if (!p.on_foot) first_pad_off() = 0;
     g_active = &p;
     DWORD failure = 0;
@@ -505,6 +524,7 @@ bool run_control(Player& p, ControlFn original, uintptr_t object, float heading)
     } __except (failure = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
     }
     g_active = nullptr;
+    at<uint8_t>(off::kPlayerInFocus) = focus;
     first_pad_off() = ours_off;
     second_pad_off() = 1;
     second = old;
@@ -551,6 +571,7 @@ constexpr int32_t kActionWalk = 0x6d;
 constexpr int32_t kActionGun = 0x4e, kActionRocket = 0x4f, kActionNoseUp = 0x52, kActionNoseDown = 0x53;
 constexpr int32_t kActionTurnLeft = 0x50, kActionTurnRight = 0x51;  // the other two arrow keys
 constexpr int32_t kActionBrake = 0x6, kActionGas = 0x8, kActionLookLeft = 0x13, kActionLookRight = 0x14;  // of a car
+constexpr int32_t kActionNitro = 0x2e, kActionCarGun = 0x5e;
 
 bool with_gamepad();
 
@@ -603,18 +624,24 @@ void read_local_driving(uintptr_t pad, uintptr_t vehicle) {
     };
     add(axis(o_handbrake) > 0, kCarHandbrake);
     add(o_horn(pad), kCarHorn);
-    const car::Kind kind = vehicle && car::sitting(vehicle, 0) == ped::local() ? car::kind(vehicle) : car::Kind::Automobile;
+    const bool drives = vehicle && car::sitting(vehicle, 0) == ped::local();
+    const car::Kind kind = drives ? car::kind(vehicle) : car::Kind::Automobile;
     const bool flies = kind == car::Kind::Heli || kind == car::Kind::Plane;
     if (kind == car::Kind::Heli && flies_as_in_sa()) {
         add(rockets_as_in_sa(), kCarFire);
         add(gun_as_in_sa(), kCarAction);
     } else if (flies) {  // a mouse button takes it up, or holds its stick: the weapons have keys of their own here
-        add(action_held(kActionRocket), kCarFire);
-        add(action_held(kActionGun), kCarAction);
+        // A Hydra has them the other way round there, with flares for a gun, and marks by a key what this game does by itself.
+        const bool hydra = car::model(vehicle) == mounted::kHydra;
+        add(action_held(kActionRocket), hydra ? kCarAction : kCarFire);
+        add(action_held(kActionGun), hydra ? kCarFire : kCarAction);
+        add(hydra && field<uintptr_t>(vehicle, off::kPlaneMarks), kCarHandbrake);
         const pilot::Stick tips = pilot::tipped({}, action_held(kActionNoseDown), action_held(kActionNoseUp));
         if (!g_local.up_down) g_local.up_down = pilot::told(tips).up_down;
     } else {
         add(action_held(kActionFire), kCarFire);
+        add(drives && action_held(kActionCarGun), kCarFire);
+        add(drives && field<int8_t>(vehicle, off::kCarNitro) > 0 && action_held(kActionNitro), kCarFire);
     }
     if (g_flight.heli == vehicle && kind == car::Kind::Heli && g_local_at - g_flight.at < kInputStaleUs) {
         const pilot::Told t = pilot::told(g_flight.stick);
@@ -844,7 +871,8 @@ void drive(uintptr_t vehicle, ControlFn original) {
     const rot::Vec3 front = rot::to_basis(car::rotation(vehicle)).forward;
     const AsPlayers as_players(vehicle);
     const AsNobodys engine_off(vehicle);
-    run_control(*p, original, vehicle, std::atan2(-front.x, front.y));
+    run_control(*p, original, vehicle, std::atan2(-front.x, front.y),
+                mounted::has_turret(car::model(vehicle)) ? For::Turret : For::Vehicle);
 }
 
 // The game does everything for a vehicle that glides, but its speed stays: weight, lift and drag are in its driver's
@@ -972,8 +1000,14 @@ int32_t __fastcall hk_fire(uintptr_t pad, uintptr_t ped, uint8_t flag) {
 
 // The drive-by asks for this one instead of the above when the local player drives, whoever leans out.
 int32_t __fastcall hk_car_fire(uintptr_t pad) {
-    if (!g_active) return o_car_fire(pad);
-    return (g_active->walk.keys & kKeyFire) ? 1 : 0;
+    const uintptr_t from = reinterpret_cast<uintptr_t>(_ReturnAddress()) - mem::g_base;
+    if (g_active) {
+        const int gun = mounted::asked(from, g_active->drive.keys, g_active->drive.pressed);
+        return gun >= 0 ? gun : (g_active->walk.keys & kKeyFire) ? 1 : 0;
+    }
+    static mounted::Presses tank;
+    const int32_t held = o_car_fire(pad);
+    return mounted::for_tank(from) ? tank.next(static_cast<int16_t>(held) != 0) : held;
 }
 
 // Our own helicopter's weapons, when San Andreas's keys fly it.
@@ -984,13 +1018,19 @@ bool own_heli_as_in_sa() {
 }
 
 int32_t __fastcall hk_pad_gun(uintptr_t pad, uint8_t first, uint8_t aircraft, uint8_t third) {
+    if (g_active) {
+        const uintptr_t from = reinterpret_cast<uintptr_t>(_ReturnAddress()) - mem::g_base;
+        const int gun = mounted::asked(from, g_active->drive.keys, g_active->drive.pressed);
+        if (gun >= 0) return gun;
+    }
     if (!aircraft || !own_heli_as_in_sa()) return o_pad_gun(pad, first, aircraft, third);
     return !first_pad_off() && gun_as_in_sa() ? 2 : 0;
 }
 
 int32_t __fastcall hk_pad_rocket(uintptr_t pad) {
-    if (!own_heli_as_in_sa()) return o_pad_rocket(pad);
-    return !first_pad_off() && rockets_as_in_sa() ? 1 : 0;
+    if (g_active) return o_pad_rocket(pad);
+    static mounted::Presses rockets;
+    return rockets.next(own_heli_as_in_sa() ? !first_pad_off() && rockets_as_in_sa() : (o_pad_rocket(pad) & 1) != 0);
 }
 
 int32_t __fastcall hk_fire_down(uintptr_t pad, uintptr_t ped, uint8_t flag) {
@@ -1500,6 +1540,13 @@ bool available() { return g_installed; }
 
 const uint16_t* running_keys() { return g_active ? &g_active->drive.keys : nullptr; }
 
+const mounted::Driver* running_driver() {
+    static mounted::Driver d;
+    if (!g_active || g_active->on_foot) return nullptr;
+    d = {g_active->drive.keys, g_active->drive.pressed, &g_active->tank_fired};
+    return &d;
+}
+
 namespace {
 bool remove_ped_safely(Player* p);
 }
@@ -1805,7 +1852,7 @@ bool run_safely(void (*fn)(uintptr_t ped, void* context), uintptr_t ped, void* c
 bool as_shooter(Player* p, void (*fire)(uintptr_t ped, void* context), void* context) {
     if (!alive(p) || p->broken || p->dead || !p->have_sync || g_active) return false;
     View view;
-    enter_view(view, *p, sync_heading(*p), true);
+    enter_view(view, *p, sync_heading(*p), For::Shot);
     const bool ok = run_safely(fire, p->ped, context);
     leave_view(view);
     if (!ok) {

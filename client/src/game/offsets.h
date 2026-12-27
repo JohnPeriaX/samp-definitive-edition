@@ -902,7 +902,10 @@ constexpr uintptr_t kCamBeta = 0x10;         // float, around
 constexpr uintptr_t kCamBetaSpeed = 0x14;
 constexpr uintptr_t kCamBetaMost = 0x18;     // float
 constexpr uintptr_t kCamFollows = 0x21;      // uint8
+constexpr uintptr_t kCamLooks = 0x23;        // uint8[3]: back, to the left, to the right
 constexpr uintptr_t kCamReset = 0x26;        // uint8: it starts anew
+constexpr uintptr_t kCamLooked = 0x3c;       // int32: the same, 3 = ahead
+constexpr int32_t kCamLooksAhead = 3;
 constexpr uintptr_t kCamLooksAt = 0xc8;      // vec3
 constexpr uintptr_t kCamView = 0x110;        // vec3, the way it looks
 constexpr uintptr_t kCamSource = 0x11c;      // vec3
@@ -1211,6 +1214,29 @@ constexpr uintptr_t kFnPadGun = 0x1158a60;          // int16 CPad::...(this, boo
 constexpr char kSigPadGun[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 20 0F B6 05";
 constexpr uintptr_t kFnPadRocket = 0x1159070;       // bool CPad::...(this): the rockets of an aircraft
 constexpr char kSigPadRocket[] = "48 83 EC 28 66 83 79 30 00 75 66";
+// The weapons that are part of a vehicle, see mounted.h.
+// CEntity* CVehicle::GetPlaneWeaponFiringStatus(this, bool& gun, int32& rocket): what the keys fire. rocket: 1 one, 2 one
+// that follows what it answers with.
+constexpr uintptr_t kFnAircraftFires = 0x13d90a0;
+constexpr char kSigAircraftFires[] = "48 89 5C 24 20 56 57 41 55 41 56 41 57 48 83 EC 60 45 33 FF 4C 8D 2D";
+// CEntity* CVehicle::ScanAndMarkTargetForHeatSeekingMissile(this, CEntity* last)
+constexpr uintptr_t kFnMarkTarget = 0x13da750;
+constexpr char kSigMarkTarget[] = "48 89 6C 24 18 56 41 56 41 57 48 83 EC 70 4C 8B 41 18 4C 8D 79 08 48 89 54 24 28";
+constexpr uintptr_t kCrosshair = 0x5685090;         // where it draws that for the player
+constexpr size_t kCrosshairSize = 0x2c;
+constexpr uintptr_t kPlaneFlares = 0x7b0;           // uint8, of a vehicle: it drops some when it is asked next
+constexpr uintptr_t kPlaneMarksSince = 0xd74;       // uint32, ms of the game, 0: it does not
+constexpr uintptr_t kPlaneMarks = 0xd78;            // CEntity*
+constexpr uintptr_t kFnTankControl = 0x138f080;     // void CAutomobile::TankControl(this)
+constexpr char kSigTankControl[] = "48 8B C4 48 89 58 20 55 56 57 48 8D A8 F8 FE FF FF 48 81 EC F0 01 00 00 0F 29 70 D8 0F 29 78 C8";
+constexpr uintptr_t kFnWaterControl = 0x1290c30;    // void CAutomobile::FireTruckControl(this, CFire*)
+constexpr char kSigWaterControl[] = "4C 8B DC 55 53 56 41 54 41 55 48 8D 6C 24 90 48 81 EC 70 01 00 00 41 0F 29 73 C8 45 0F 29 43 A8";
+// Where they go on after they have asked a pad whether the driver fires, and the control of a Predator.
+constexpr uintptr_t kTankAsks = 0x138f663, kWaterAsks = 0x12910a0, kPredatorAsks = 0x13a9191;
+constexpr uintptr_t kPlayerInFocus = 0x522bcf6;     // uint8: which of the two in kPlayers
+constexpr uintptr_t kPlayerInfoBigGun = 0x120;      // uint32, ms of the game: when that player's tank has fired last
+constexpr uintptr_t kCarNitro = 0x6f6;              // int8: the bottles that are left
+constexpr uintptr_t kCarNitroLeft = 0xc0c;          // float, of a car: 1 full, below 0 it burns, else it fills up again
 constexpr uintptr_t kFnPadSprint = 0x115a610;       // bool CPad::GetSprint(this, int, bool)
 constexpr char kSigPadSprint[] = "48 89 6C 24 10 48 89 74 24 18 48 89 7C 24";
 // float CPlayerPed::ControlButtonSprint(ped, int what, bool no_key): see legs::pace. On a bicycle the key is the gas.

@@ -36,6 +36,7 @@
 #include "game/mapactors.h"
 #include "game/mapmark.h"
 #include "game/memory.h"
+#include "game/mounted.h"
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/online.h"
@@ -477,6 +478,7 @@ void install(HMODULE exe, HMODULE self) {
     singleplayer::remove();
     remote::install();
     carriage::install(&remote::running_keys, [] { return input::extra_keys(true); });
+    mounted::install(&remote::running_driver);
     pillion::install();
     driveby::install();
     acting::install();
