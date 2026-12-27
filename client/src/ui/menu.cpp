@@ -116,7 +116,7 @@ std::vector<int> choices(Key key) {
     case Key::FontStep: return {-3, -2, -1, 0, 1, 2, 3, 4, 5};
     case Key::ChatLines: return {10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
     case Key::ChatOpacity: return {std::begin(kChatSteps), std::end(kChatSteps)};
-    case Key::FpsLimit: return {0, 30, 60, 75, 90, 120, 144, 165, 240};
+    case Key::FpsLimit: return {0, 30, 60, 75, 90, 120, 144, 165, 240, 360};
     case Key::HeliKeys: return {0, 1};
     default: return {};
     }

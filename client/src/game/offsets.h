@@ -1148,8 +1148,12 @@ constexpr uintptr_t kTimeScale = 0x523a2dc;      // float: the speed of the game
 constexpr uintptr_t kWheelSlowMotion = 0x1186a2a;
 constexpr char kSigWheelSlowMotion[] = "F3 0F 59 3D 1E 19 A4 03";
 constexpr uint8_t kNop8[8] = {0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00};
-constexpr uintptr_t kTimeMs = 0x523a458;         // uint32
+constexpr uintptr_t kTimeMs = 0x523a458;         // uint32, at most 300 a frame
+constexpr uintptr_t kTimeMsWhole = 0x523a998;    // uint32, all of them
+constexpr uintptr_t kTimeStepWhole = 0x523a518;  // float: kTimeStep before it is kept below 3
 constexpr uintptr_t kFrameCounter = 0x523a39c;   // uint32
+constexpr uintptr_t kFnTimerUpdate = 0x1186920;  // CTimer::Update()
+constexpr char kSigTimerUpdate[] = "48 83 EC 58 48 8B 0D 9D B2 0B 04 48 85 C9 0F 84 83 02 00 00 8B 05 1E 41";
 
 // Player control. All of them work for "the" player, so remote.cpp steers them per ped.
 constexpr uintptr_t kFnPlayerProcessControl = 0x124eaf0;  // CPlayerPed::ProcessControl(this), vtable 0x50

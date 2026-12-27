@@ -28,6 +28,7 @@
 #include "game/footing.h"
 #include "game/goggles.h"
 #include "game/gamefiles.h"
+#include "game/gametime.h"
 #include "game/grass.h"
 #include "game/heads.h"
 #include "game/gunwalk.h"
@@ -473,6 +474,7 @@ void install(HMODULE exe, HMODULE self) {
     socialclub::install();
     links::install();
     limits::install();
+    gametime::install();
     shapes::install();
     worldmap::install();
     arrival::install();
