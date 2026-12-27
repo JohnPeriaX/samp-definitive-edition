@@ -582,11 +582,22 @@ pilot::Stick stick_of(uintptr_t heli) {
             field<float>(heli, off::kHeliLift)};
 }
 
+// The arrow keys of the player at the wheel. An aircraft has the game's own for them.
+input::Arrows wheel_arrows(uintptr_t pad) {
+    const uintptr_t me = ped::local();
+    if (!me || pad != reinterpret_cast<uintptr_t>(&at<uint8_t>(off::kPads)) || first_pad_off() || !ped::in_vehicle(me)) return {};
+    const uintptr_t vehicle = ped::vehicle(me);
+    if (!vehicle || car::sitting(vehicle, 0) != me || with_gamepad()) return {};
+    const car::Kind kind = car::kind(vehicle);
+    return kind == car::Kind::Heli || kind == car::Kind::Plane ? input::Arrows{} : input::arrows();
+}
+
 void read_local_driving(uintptr_t pad, uintptr_t vehicle) {
     auto axis = [pad](PadAxisFn fn) { return static_cast<int16_t>(fn(pad)); };
     auto held = [pad](uintptr_t rva) { return mem::fn<PadBoolFn>(rva)(pad) != 0; };
-    g_local.left_right = std::clamp<int16_t>(axis(o_steer_lr), -128, 128);
-    g_local.up_down = std::clamp<int16_t>(axis(o_steer_ud), -128, 128);
+    const input::Arrows arrows = wheel_arrows(pad);
+    g_local.left_right = std::clamp<int16_t>(pilot::with_arrow(axis(o_steer_lr), arrows.left_right), -128, 128);
+    g_local.up_down = std::clamp<int16_t>(pilot::with_arrow(axis(o_steer_ud), arrows.up_down), -128, 128);
     const auto add = [](bool is, uint16_t key) {
         if (is) g_local.keys |= key;
     };
@@ -897,9 +908,13 @@ void __fastcall hk_heli_inputs(uintptr_t heli, uint8_t pad_index) {
     field<float>(heli, off::kHeliLift) = s.lift;
 }
 
-int32_t __fastcall hk_steer_lr(uintptr_t pad) { return g_active ? g_active->drive.left_right : o_steer_lr(pad); }
+int32_t __fastcall hk_steer_lr(uintptr_t pad) {
+    return g_active ? g_active->drive.left_right : pilot::with_arrow(o_steer_lr(pad), wheel_arrows(pad).left_right);
+}
 
-int32_t __fastcall hk_steer_ud(uintptr_t pad) { return g_active ? g_active->drive.up_down : o_steer_ud(pad); }
+int32_t __fastcall hk_steer_ud(uintptr_t pad) {
+    return g_active ? g_active->drive.up_down : pilot::with_arrow(o_steer_ud(pad), wheel_arrows(pad).up_down);
+}
 
 int32_t pedal(uint16_t key) { return (g_active->drive.keys & key) ? 255 : 0; }
 
