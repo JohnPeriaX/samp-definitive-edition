@@ -975,6 +975,15 @@ constexpr CodePatch kWatchedPoint[] = {
     {0x1104d2d, "44 0F 2F 05 7F 37 AC 03 0F 82", {0x44, 0x0F, 0x2F, 0x05, 0x07, 0x31, 0xAC, 0x03}, 8},  // step < 0.2: < 0.001
     {0x1104e72, "F3 41 0F 5F C7 F3 44 0F 58 25", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // max(step, 1): the step itself
 };
+// For 0.2 seconds after a change of weapon this game takes neither a shot nor the next turn of the wheel; the original
+// knows no such time (0x60D850 and CTaskSimplePlayerOnFoot::ProcessPlayerWeapon there). jbe: nop.
+constexpr CodePatch kNoPauseAfterChange[] = {
+    {0x13608f9, "0F 86 0C F8 FF FF 8B CF", {0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 6},  // the shot
+    {0x125144f, "0F 86 D1 04 00 00 48 8D 4C 24", {0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 6},  // the wheel
+};
+constexpr uintptr_t kFnWeaponOrder = 0x11f3410;      // TArray<int>* (TArray<int>* out): the slots of the weapon wheel, in turn
+constexpr char kSigWeaponOrder[] = "48 89 5C 24 18 48 89 7C 24 20 41 56 48 83 EC 20 0F B6 05 CF 88 03 04";
+constexpr uintptr_t kNextWeaponAsked = 0x1251462;    // where that returns to in CPlayerPed::ProcessWeaponSwitch
 // Where the colours of a vehicle go to its paint: "and eax, 7Fh", with FF for 7F all eight bits pass.
 constexpr CodePatch kColourMasks[] = {
     {0x13dcb33, "41 83 E0 7F E8 F4 F7 7E FF", {0x41, 0x83, 0xE0, 0xFF}, 4},

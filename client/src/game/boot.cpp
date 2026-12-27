@@ -53,6 +53,7 @@
 #include "game/surfing.h"
 #include "game/ue.h"
 #include "game/vehicles.h"
+#include "game/weaponswitch.h"
 #include "game/worldmap.h"
 #include "hooks.h"
 #include "input.h"
@@ -482,6 +483,7 @@ void install(HMODULE exe, HMODULE self) {
     shots::install();
     photos::install();
     gunwalk::install();
+    weaponswitch::install();
     vehicles::install();
     crowd::install();
     contact::install();

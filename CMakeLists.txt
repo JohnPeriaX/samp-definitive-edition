@@ -130,6 +130,7 @@ add_library(samp_client SHARED
   client/src/game/damage.cpp
   client/src/game/firstsight.cpp
   client/src/game/gunwalk.cpp
+  client/src/game/weaponswitch.cpp
   client/src/game/socialclub.cpp
   client/src/game/enginesound.cpp
   client/src/game/firstperson.cpp
