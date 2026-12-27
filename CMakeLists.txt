@@ -188,6 +188,7 @@ add_library(samp_client SHARED
   client/src/game/surfing.cpp
   client/src/game/carriage.cpp
   client/src/game/mounted.cpp
+  client/src/game/parachute.cpp
   client/src/game/route.cpp
   client/src/game/mapmark.cpp
   client/src/game/modeltable.cpp

@@ -27,6 +27,13 @@ struct BoneIndexCall {  // USkinnedMeshComponent::GetBoneIndex
 };
 static_assert(sizeof(BoneIndexCall) == 12);
 
+bool has(uintptr_t skeleton, const std::string& name, ue::Name& bone) {
+    BoneIndexCall c;
+    if (!ue::make_name(name, c.bone) || !ue::call(skeleton, "GetBoneIndex", &c, sizeof(c)) || c.index < 0) return false;
+    bone = c.bone;
+    return true;
+}
+
 struct SocketCall {  // USceneComponent::GetSocketLocation
     ue::Name socket;
     float at[3] = {};
@@ -40,17 +47,23 @@ Head look_for_head(uintptr_t actor) {
     h.actor = ue::ref_to(actor);
     h.mesh = ue::ref_to(mesh);
     for (const char* name : kHeads) {
-        BoneIndexCall c;
-        if (!ue::make_name(name, c.bone)) continue;
-        if (!ue::call(mesh, "GetBoneIndex", &c, sizeof(c)) || c.index < 0) continue;
-        h.bone = c.bone;
-        h.there = true;
-        break;
+        if ((h.there = has(mesh, name, h.bone))) break;
     }
     return h;
 }
 
 }  // namespace
+
+bool named(uintptr_t skeleton, const std::string& name, ue::Name& bone) {
+    if (has(skeleton, name, bone)) return true;
+    if (name == "Jaw") return has(skeleton, kHeads[1], bone) || has(skeleton, kHeads[2], bone);
+    struct {  // USkinnedMeshComponent::GetParentBone
+        ue::Name bone, parent;
+    } p;
+    if (name != "Spine1" || !has(skeleton, "Neck", p.bone) || !ue::call(skeleton, "GetParentBone", &p, sizeof(p))) return false;
+    bone = p.parent;
+    return bone.index != 0;
+}
 
 uintptr_t skeleton_of(uintptr_t actor) {
     static uintptr_t cls = 0;

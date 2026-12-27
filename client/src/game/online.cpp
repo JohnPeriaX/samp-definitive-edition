@@ -1493,7 +1493,6 @@ void tick() {
         s.x = bridge::get_float(bridge::kPosX);
         s.y = bridge::get_float(bridge::kPosY);
         s.z = bridge::get_float(bridge::kPosZ);
-        s.heading = bridge::get_float(bridge::kPosA);
         s.health = static_cast<float>(bridge::get(bridge::kHealth));
         s.vx = bridge::get_float(bridge::kVelX);
         s.vy = bridge::get_float(bridge::kVelY);

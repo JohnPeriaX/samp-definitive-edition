@@ -255,6 +255,8 @@ constexpr uintptr_t kFnSetCurrentWeapon = 0x1222c60;  // void CPed::SetCurrentWe
 constexpr char kSigSetCurrentWeapon[] = "48 89 5C 24 08 57 48 83 EC 20 48 63 FA 48 8B D9 83 FF FF";
 constexpr uintptr_t kFnRemoveWeaponModel = 0x1222440;  // void CPed::RemoveWeaponModel(ped, CWeapon*): out of its hand
 constexpr char kSigRemoveWeaponModel[] = "48 89 5C 24 08 57 48 83 EC 20 44 8B 1A 48 8B D9 41 8B D3 E8";
+constexpr uintptr_t kFnAddWeaponModel = 0x1222010;  // void CPed::AddWeaponModel(ped, int model, bool left): into its hand
+constexpr char kSigAddWeaponModel[] = "4C 8B DC 55 56 41 54 41 57 49 8D AB 28 FF FF FF 48 81 EC B8 01 00 00";
 // CWeapon's ways to fire: bool(weapon, CEntity* by, ...)
 constexpr uintptr_t kFnFireInstantHit = 0x13eeb10;
 constexpr char kSigFireInstantHit[] = "4C 8B DC 55 41 56 49 8D AB A8 FD FF FF 48 81 EC 48 03 00 00";
@@ -610,6 +612,7 @@ constexpr uintptr_t kObjectPool = 0x572b588;
 // void* CObject::CreateRwObject(this): gives an object the actor that draws it, once its model is there and it is near.
 constexpr uintptr_t kFnObjectActor = 0x1213050;
 constexpr char kSigObjectActor[] = "48 89 5C 24 18 55 56 57 41 56 41 57 48 83 EC 20 48 0F BF 51 3A 4C 8D 3D";
+constexpr uintptr_t kObjectMadeBy = 0x1b8;  // uint8: 2 and 6 a script, 1 the map
 constexpr uintptr_t kObjectFlags = 0x1bc;  // uint32
 constexpr uint32_t kObjectIsPickup = 1;
 constexpr uintptr_t kObjectStride = 0x248;        // sizeof(CObject)

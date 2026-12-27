@@ -4,6 +4,7 @@
 #include <string>
 
 #include "game/actrules.h"
+#include "game/parachute.h"
 #include "game/remote.h"
 #include "net/messages.h"
 #include "net/samp.h"
@@ -33,6 +34,7 @@ struct Act {
     uint8_t thing = 0;
     bool phone = false, jetpack = false, hands_up = false, piss = false;
     int32_t stream = -1;  // the game's effect of kActionPiss
+    parachute::Canopy canopy;
     uint64_t acted = 0;
     uint64_t leaned = 0;  // when it was told to lean out of its vehicle
     bool failed = false;

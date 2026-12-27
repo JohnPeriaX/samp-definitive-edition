@@ -107,6 +107,14 @@ Vec3 position(uintptr_t e) {
     return m ? mem::field<Vec3>(m, 0x30) : mem::field<Vec3>(e, off::kEntityPosition);
 }
 
+// Not a part of the map, which removals are about: the server's objects, and those of the game's scripts, an open
+// parachute for one.
+bool made_by_script(const PoolOf& info, uintptr_t e) {
+    if (info.global != off::kObjectPool) return false;
+    const uint8_t by = mem::field<uint8_t>(e, off::kObjectMadeBy);
+    return by == 2 || by == 6 || objects::id_of(e) >= 0;
+}
+
 bool within(const Removal& r, const Vec3& p) {
     const float dx = p.x - r.at.x, dy = p.y - r.at.y, dz = p.z - r.at.z;
     return std::sqrt(dx * dx + dy * dy + dz * dz) <= r.radius;
@@ -142,8 +150,7 @@ int nearest_entity(int model, const float p[3], float flat, float up) {
             if (away) at.z += kDown;
             const float dx = at.x - p[0], dy = at.y - p[1];
             const float d = std::sqrt(dx * dx + dy * dy);
-            if (d > nearest || std::fabs(at.z - p[2]) > up) continue;
-            if (info.global == off::kObjectPool && objects::id_of(e) >= 0) continue;  // the server's own
+            if (d > nearest || std::fabs(at.z - p[2]) > up || made_by_script(info, e)) continue;
             nearest = d;
             const auto it = g_by_model.find(model);
             state = away || removal_for(it != g_by_model.end() ? &it->second : nullptr, 0, at, true) ||
@@ -222,8 +229,7 @@ Count run(size_t from) {
             const auto it = g_by_model.find(model);
             Removal* r = removal_for(it != g_by_model.end() ? &it->second : nullptr, from, at, true);
             if (!r) r = removal_for(&g_any_model, from, at, false);
-            if (!r) continue;
-            if (info.global == off::kObjectPool && objects::id_of(e) >= 0) continue;  // the server's own
+            if (!r || made_by_script(info, e)) continue;
             ++r->found;
             n.linked += (mem::field<uint32_t>(e, off::kEntityFlags2) & off::kEntityHasMapActor) != 0;
             remember(e, model);

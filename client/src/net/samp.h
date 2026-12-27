@@ -225,8 +225,8 @@ struct GameEvent {
 // Local player, for our sync. Written by the game thread.
 struct LocalState {
     float x = 0, y = 0, z = 0;
-    float heading = 0;  // degrees
-    float vx = 0, vy = 0, vz = 0;  // game units per frame
+    float qw = 1, qx = 0, qy = 0, qz = 0;  // its body's rotation, conjugated like in FootSync
+    float vx = 0, vy = 0, vz = 0;          // game units per frame
     float health = 100, armour = 0;
     uint16_t keys = 0;
     int16_t left_right = 0, up_down = 0;

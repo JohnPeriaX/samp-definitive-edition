@@ -40,6 +40,7 @@
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/online.h"
+#include "game/parachute.h"
 #include "game/photos.h"
 #include "game/pillion.h"
 #include "game/acting.h"
@@ -482,6 +483,7 @@ void install(HMODULE exe, HMODULE self) {
     pillion::install();
     driveby::install();
     acting::install();
+    parachute::install();
     shots::install();
     photos::install();
     gunwalk::install();

@@ -290,9 +290,7 @@ BitStream foot_packet(const LocalState& local) {
     s.write_u16(static_cast<uint16_t>(local.up_down));
     s.write_u16(local.keys);
     for (float v : {local.x, local.y, local.z}) s.write_float(v);
-    FootSync rotation;
-    rotation.set_heading(local.heading);
-    for (float v : {rotation.qw, rotation.qx, rotation.qy, rotation.qz}) s.write_float(v);
+    for (float v : {local.qw, local.qx, local.qy, local.qz}) s.write_float(v);
     s.write_u8(percent(local.health));
     s.write_u8(percent(local.armour));
     s.write_u8(weapon_byte(local));
@@ -408,7 +406,7 @@ bool busy(const LocalState& s) {
 // whole packet): one who has stopped and is not told so slides on for the others until the next packet.
 bool same(const LocalState& a, const LocalState& b) {
     auto close = [](float x, float y, float tolerance) { return std::fabs(x - y) <= tolerance; };
-    constexpr float kSpeed = 0.001f;
+    constexpr float kSpeed = 0.001f, kTurn = 0.002f;
     const CarSync &c = a.car, &d = b.car;
     const Surf &s = a.surf, &t = b.surf;
     return a.keys == b.keys && a.left_right == b.left_right && a.up_down == b.up_down && a.weapon == b.weapon &&
@@ -420,9 +418,10 @@ bool same(const LocalState& a, const LocalState& b) {
            close(a.vz, b.vz, kSpeed) && close(c.vx, d.vx, kSpeed) && close(c.vy, d.vy, kSpeed) &&
            close(c.vz, d.vz, kSpeed) && close(a.health, b.health, 0.5f) && close(a.armour, b.armour, 0.5f) &&
            close(a.x, b.x, 0.01f) && close(a.y, b.y, 0.01f) && close(a.z, b.z, 0.01f) &&
-           close(a.heading, b.heading, 0.5f) && close(c.x, d.x, 0.01f) && close(c.y, d.y, 0.01f) &&
-           close(c.z, d.z, 0.01f) && close(c.qw, d.qw, 0.002f) && close(c.qx, d.qx, 0.002f) &&
-           close(c.qy, d.qy, 0.002f) && close(c.qz, d.qz, 0.002f) && close(c.car_health, d.car_health, 0.5f);
+           close(a.qw, b.qw, kTurn) && close(a.qx, b.qx, kTurn) && close(a.qy, b.qy, kTurn) && close(a.qz, b.qz, kTurn) &&
+           close(c.x, d.x, 0.01f) && close(c.y, d.y, 0.01f) && close(c.z, d.z, 0.01f) && close(c.qw, d.qw, kTurn) &&
+           close(c.qx, d.qx, kTurn) && close(c.qy, d.qy, kTurn) && close(c.qz, d.qz, kTurn) &&
+           close(c.car_health, d.car_health, 0.5f);
 }
 
 // Another key than in the last packet: SA-MP tells at once then, whatever the rate (samp.dll 0x4120).

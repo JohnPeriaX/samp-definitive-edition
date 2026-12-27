@@ -60,6 +60,8 @@ inline float angle(const Quat& a, const Quat& b) {
     return 2 * std::acos(std::min(d, 1.0f));
 }
 
+inline Quat about_z(float radians) { return {std::cos(radians / 2), 0, 0, std::sin(radians / 2)}; }
+
 // The axes of something of Unreal's in this world, which has y the other way round.
 inline void unreal_axes(const Quat& q, Vec3 (&out)[3]) {
     const Basis b = to_basis(q);
@@ -88,6 +90,12 @@ inline Quat slerp(const Quat& a, Quat b, float t) {
 inline Quat product(const Quat& a, const Quat& b) {
     return {a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
             a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w};
+}
+
+// What a rotation has besides its turn about the height: how a body leans.
+inline Quat lean_of(const Quat& told) {
+    const Quat q = normalized(told);
+    return product(about_z(-2 * std::atan2(q.z, q.w)), q);
 }
 
 // Where an object worn on a bone sits on it, in Unreal's terms (centimetres, y the other way round), from SA-MP's

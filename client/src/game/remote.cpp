@@ -122,6 +122,7 @@ struct Player {
     alignas(16) uint8_t data[off::kPlayerDataSize] = {};  // its CPlayerPedData, the ped points here
     uint32_t looked_at = 0;   // when its head was told where, see heads.h
     uint32_t tank_fired = 0;  // when its tank has, ms of the game
+    rot::Quat lean;           // from upright, as it is shown
 };
 
 namespace {
@@ -131,6 +132,8 @@ constexpr uint64_t kInputStaleUs = 200000;  // no control frames for so long: th
 constexpr uint64_t kStaleUs = 3000000;    // without a packet for so long it stands still
 constexpr float kPull = 0.1f;             // part of the position error the speed makes up for, per tick
 constexpr float kSlower = 0.9f;           // so much of its speed is left at most from packet to packet while it stops
+constexpr float kLeansOn = 0.7f;          // and of the way to how its player leans, per tick
+constexpr float kUpright = 0.01f;         // radians
 constexpr float kSnapXY = 2.0f;           // beyond this it is put there instead
 constexpr float kSnapZ = 1.0f;
 constexpr float kSnapZFalls = 4.0f;       // who falls is soon so far below one who comes a moment later
@@ -503,6 +506,24 @@ void after_control(Player& p, uint64_t now) {
     ped::set_speed(p.ped, v);
 }
 
+// Its body leans as its player's does, which the parachute's script turns every way: in a free fall and under the canopy.
+// samp.dll 0.3.7-R3 (0x14b10) gives others the whole rotation of their packets every frame. The game's code and all of the
+// above are for people who stand upright, so this comes last.
+void lean(Player& p) {
+    if (!p.on_foot) {
+        p.lean = {};
+        return;
+    }
+    const rot::Quat to = rot::lean_of(rot::conjugate({p.last.qw, p.last.qx, p.last.qy, p.last.qz}));
+    p.lean = rot::slerp(p.lean, to, 1 - std::pow(kLeansOn, at<float>(off::kTimeStep)));
+    const uintptr_t m = field<uintptr_t>(p.ped, off::kEntityMatrix);
+    if (!m || rot::angle(p.lean, {}) < kUpright) return;
+    const rot::Basis body = rot::to_basis(rot::product(rot::about_z(ped::heading(p.ped)), p.lean));
+    field<Vec3>(m, 0x00) = body.right;
+    field<Vec3>(m, 0x10) = body.forward;
+    field<Vec3>(m, 0x20) = body.up;
+}
+
 // Runs a ProcessControl of the game for `p`: its ped's, or the one of the vehicle it drives. False: the game's code
 // failed on it (an access violation, caught here so the game goes on); `p` is broken from then on.
 bool run_control(Player& p, ControlFn original, uintptr_t object, float heading, For what = For::Ped) {
@@ -753,6 +774,7 @@ void __fastcall hk_process_control(uintptr_t ped) {
     if (!run_control(*p, o_process_control, ped, p->on_foot ? ped::heading(ped) : sync_heading(*p))) return;
     pillion::after(ped, marks);
     after_control(*p, now);
+    lean(*p);
     poses::bend(ped, p->pose);
     if (p->aimed && !p->dead)
         heads::look(ped, {p->aim.fx, p->aim.fy, p->aim.fz}, heads::kTheirsMs, p->riding ? 0 : p->last.special_action, p->looked_at);
