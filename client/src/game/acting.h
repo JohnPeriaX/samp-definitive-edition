@@ -42,6 +42,8 @@ void order(Act& a, const net::msg::ActorAnimation& m);  // ApplyAnimation on it
 void stop(Act& a, remote::Player* p);                   // ClearAnimations
 // Every frame among the scripts, with its last packet: time_us tells a new one.
 void on_foot(int player, Act& a, remote::Player* p, const net::FootSync& s, uint64_t time_us);
+// A bullet of its own is about to be seen: that brings its gun into the hand.
+void fires(Act& a, remote::Player* p, int weapon);
 void in_vehicle(int player, Act& a, remote::Player* p, const net::PassengerSync* seat);  // null: it drives
 void gone(int player, Act& a);  // before its ped goes
 

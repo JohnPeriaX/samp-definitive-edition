@@ -190,6 +190,15 @@ void step(int player, Act& a, remote::Player* p, const net::FootSync& s, uint64_
     play_what_waits(a, handle, now);
 }
 
+bool arm_safely(Act& a, uintptr_t ped, int weapon) {
+    __try {
+        arm(a, ped, weapon);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 // False: the game's code failed (an access violation, caught here so the game goes on).
 bool step_safely(int player, Act& a, remote::Player* p, const net::FootSync& s, uint64_t time_us) {
     __try {
@@ -349,6 +358,14 @@ void on_foot(int player, Act& a, remote::Player* p, const net::FootSync& s, uint
     a.failed = true;  // it only walks from now on
     SLOG("acting: the game failed on player %d: weapon %d, animation %d, action %d", player, s.weapon, s.anim_id,
          s.special_action);
+}
+
+// Between two guns the packets of a player on foot name none for a moment, and the first bullet often comes before the
+// next of them. samp.dll 0.3.7-R3 (0x15df0) takes the gun from the bullet.
+void fires(Act& a, remote::Player* p, int weapon) {
+    if (!remote::alive(p) || remote::dead(p) || remote::broken(p) || remote::busy(p) || a.failed || a.thing) return;
+    const uintptr_t ped = remote::ped(p);
+    if (!ped::in_vehicle(ped) && !arm_safely(a, ped, weapon)) a.failed = true;
 }
 
 void in_vehicle(int player, Act& a, remote::Player* p, const net::PassengerSync* seat) {
