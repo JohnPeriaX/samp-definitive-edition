@@ -301,6 +301,14 @@ int wheels_down(uintptr_t car) {
     }
 }
 
+float rest_height(uintptr_t car) {
+    switch (kind(car)) {
+    case Kind::Automobile: case Kind::MonsterTruck: case Kind::Quad: return field<float>(car, off::kCarRestHeight);
+    case Kind::Bike: case Kind::Bmx: return field<float>(car, off::kBikeRestHeight);
+    default: return 0;
+    }
+}
+
 void freeze(uintptr_t car) { flags(car) |= off::kEntityWaitsForGround; }
 
 void unfreeze(uintptr_t car) {

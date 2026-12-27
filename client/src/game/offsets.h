@@ -428,6 +428,8 @@ constexpr uint32_t kVehicleHydraulics = 0x20000;
 constexpr uintptr_t kVehicleHopping = 0xd0a;     // uint8, of an automobile: its hydraulics are at work
 constexpr uintptr_t kCarWheelsDown = 0xcdc;      // uint8: how many wheels are on the ground
 constexpr uintptr_t kBikeWheelsDown = 0xb98;
+constexpr uintptr_t kCarRestHeight = 0xc00;      // float: its middle above the road it stands on, GetHeightAboveRoad 0x1368780
+constexpr uintptr_t kBikeRestHeight = 0xb08;     // 0x1395730
 constexpr uintptr_t kVtAboveRoad = 0x1e0;        // float(): the height of its middle over the road
 constexpr uintptr_t kPlaneGearUp = 0xd54;        // float, 1 = retracted
 // Of something on two wheels: how it leans to the side, and how it would like to by its speed and its handlebars.
