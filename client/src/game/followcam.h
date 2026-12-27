@@ -28,6 +28,11 @@ float glide(float value, float to, float dt);
 // Degrees across a picture of any shape for an angle meant for one of 4:3: its height shows the same.
 float wide_angle(float fov, float aspect);
 
+// From how near on Unreal is to draw a view that many degrees across, cm; `own` is what the game itself sets. The rain it
+// has for DLSS takes the empty sky for a point 1e18 times as far and squares the way there. In the corners of a wide view
+// that is more than a float holds: no rain falls outside a circle, and all of it flashes at once.
+float nearest_drawn(float own, float across, float aspect);
+
 struct Car {
     Row row = kCar;
     Look look = kLookCar;

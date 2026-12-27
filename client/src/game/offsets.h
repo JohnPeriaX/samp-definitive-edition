@@ -1046,6 +1046,7 @@ constexpr uintptr_t kFnSetFov = 0x126fd30;
 constexpr char kSigSetFov[] = "F3 0F 10 0D 34 C0 4B 04 84 D2 75 2C 38 15 EE A6 4B 04 74 10";
 constexpr uintptr_t kFov = 0x50321fc;          // float
 constexpr uintptr_t kAspect = 0x572bd6c;       // float
+constexpr uintptr_t kNearPlane = 0x5037144;    // float: Unreal's GNearClippingPlane, cm
 
 // The last steps of the camera behind a vehicle: walls, and what is told to the frame.
 constexpr uintptr_t kFnCamCollisionKind = 0x1124f70;  // void(int)

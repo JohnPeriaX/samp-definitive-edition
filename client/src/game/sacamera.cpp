@@ -333,10 +333,15 @@ void __fastcall hk_aim(uintptr_t cam, const Vec* target, float orientation, floa
 }
 
 void __fastcall hk_fov(float fov, bool cutscene) {
-    if (g_online && !cutscene && at<float>(off::kAspect) > 0)
-        at<float>(off::kFov) = followcam::wide_angle(fov, at<float>(off::kAspect));
-    else
+    const float aspect = at<float>(off::kAspect);
+    if (!g_online || cutscene || !(aspect > 0)) {
         o_fov(fov, cutscene);
+        return;
+    }
+    static const float own = at<float>(off::kNearPlane);
+    const float across = followcam::wide_angle(fov, aspect);
+    at<float>(off::kFov) = across;
+    at<float>(off::kNearPlane) = followcam::nearest_drawn(own, across, aspect);
 }
 
 // Beyond the edge of the map the game finds nothing that the camera could not go through. SA-MP looks among the server's
