@@ -72,6 +72,7 @@ struct Array {  // a TArray Unreal made: gamefiles::free_memory(data) when done
 // for a pointer kept across frames: Unreal gives the memory and the slot of an object that is gone to a new one.
 int32_t index_of(uintptr_t object);
 bool alive(uintptr_t object, int32_t index);
+uintptr_t pointed_at(uintptr_t weak);  // what an FWeakObjectPtr of the game's leads to, 0: that is gone
 
 // A pointer to keep across frames: the new object has another name ("GTASMActor_123").
 struct Ref {
