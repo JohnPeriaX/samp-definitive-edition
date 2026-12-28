@@ -94,7 +94,9 @@ constexpr uintptr_t kPlainModelSize = 0x60;
 constexpr uintptr_t kModelAlpha = 0x24;          // uint8
 constexpr uintptr_t kModelEntry = 0x58;          // what this game's own table (GTASA_ModelData) says of it:
 constexpr uintptr_t kEntryModel = 0x10;          //   int32, its number
+constexpr uintptr_t kEntryMesh = 0x18;           //   TSoftObjectPtr, its mesh
 constexpr uintptr_t kEntryClass = 0x40;          //   TSoftClassPtr, the class of actor that shows it; none: by its mesh
+constexpr uintptr_t kAssetPath = 0x10;           //   in both: the FName of its path, 0 = none; at +0 a weak pointer
 constexpr uintptr_t kModelEffects = 0x25;        // uint8: how many lights and the like it has
 constexpr uintptr_t kModelEffectsFirst = 0x26;   // int16: the first of them
 constexpr uintptr_t kModelObjectInfo = 0x28;     // int16: its line of object.dat, -1: none, heavy and does not move
@@ -126,8 +128,15 @@ constexpr uintptr_t kStreamingInfoSize = 0x10;
 constexpr uintptr_t kStreamingLinks = 0x8;
 constexpr uintptr_t kStreamingFlags = 0xc;
 constexpr uint8_t kStreamingGameNeeds = 0x2;     // stays when nothing uses it
+constexpr uint8_t kStreamingKeep = 0x8;          // is not given up while it is being loaded
 constexpr uintptr_t kStreamingState = 0xd;
 constexpr uint8_t kStreamingLoaded = 1;
+// Asked for a plain model that a part of its map will bring (the caller says so), the game only sets that state: its
+// mesh is there as long as such a part is. A later request finds the model loaded and does nothing. See realload.h.
+constexpr uintptr_t kFnRequestModel = 0x1288560;  // void CStreaming::RequestModel(int32 model, int32 flags, bool with_the_map)
+constexpr char kSigRequestModel[] = "40 55 53 56 41 54 41 55 41 57 48 8D AC 24 68 F8 FF FF 48 81 EC 98 08 00 00 48 8B 05";
+constexpr uintptr_t kFnRemoveModel = 0x1289000;   // void CStreaming::RemoveModel(int32 model)
+constexpr char kSigRemoveModel[] = "40 55 57 41 55 41 57 48 83 EC 58 48 63 F9 48 8D 2D ?? ?? ?? ?? 4C 8B FF 49 C1 E7 04";
 
 // Players and peds
 constexpr uintptr_t kPlayers = 0x53eb720;        // CWorld::Players[2] (CPlayerInfo)
@@ -669,6 +678,7 @@ constexpr uintptr_t kUeObjectCount = 0x5087394;
 constexpr uintptr_t kUeObjectItemSize = 0x18;
 constexpr uintptr_t kUeItemFlags = 0x8;
 constexpr uint32_t kUeItemDying = 0x30000000;       // PendingKill | Unreachable
+constexpr uintptr_t kUeItemSerial = 0x10;           // int32
 constexpr uintptr_t kUeNamePool = 0x570ddc0 + 0x10;
 constexpr uint32_t kUeNameBlocks = 8192;
 constexpr uintptr_t kUeObjectFlags = 0x8;           // UObject: EObjectFlags

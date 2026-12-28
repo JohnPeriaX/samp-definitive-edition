@@ -162,6 +162,17 @@ bool alive(uintptr_t object, int32_t index) {
     return mem::field<uintptr_t>(item, 0) == object && !(mem::field<uint32_t>(item, off::kUeItemFlags) & off::kUeItemDying);
 }
 
+uintptr_t pointed_at(uintptr_t weak) {
+    const int32_t index = mem::field<int32_t>(weak, 0), serial = mem::field<int32_t>(weak, 4);
+    const uintptr_t chunks = mem::at<uintptr_t>(off::kUeObjects);
+    if (!serial || !chunks || index < 0 || index >= mem::at<int32_t>(off::kUeObjectCount)) return 0;
+    const uintptr_t chunk = reinterpret_cast<const uintptr_t*>(chunks)[index >> 16];
+    if (!chunk) return 0;
+    const uintptr_t item = chunk + static_cast<uintptr_t>(index & 0xffff) * off::kUeObjectItemSize;
+    const bool same = mem::field<int32_t>(item, off::kUeItemSerial) == serial;
+    return same && !(mem::field<uint32_t>(item, off::kUeItemFlags) & off::kUeItemDying) ? mem::field<uintptr_t>(item, 0) : 0;
+}
+
 Ref ref_to(uintptr_t object) {
     return object ? Ref{object, index_of(object), mem::field<Name>(object, off::kUeName)} : Ref{};
 }

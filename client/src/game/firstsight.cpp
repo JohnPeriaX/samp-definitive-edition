@@ -6,6 +6,7 @@
 #include "game/objects.h"
 #include "game/offsets.h"
 #include "game/pickups.h"
+#include "game/realload.h"
 #include "hooks.h"
 #include "log.h"
 
@@ -30,6 +31,7 @@ uintptr_t __fastcall hk_create(uintptr_t object) {
     const uintptr_t before = mem::field<uintptr_t>(object, off::kEntityRwObject);
     const uintptr_t made = o_create(object);
     const uintptr_t actor = mem::field<uintptr_t>(object, off::kEntityRwObject);
+    if (!actor) realload::missed(object);
     if (!g_broken && actor && actor != before && !guarded(object, actor)) {
         g_broken = true;
         SLOG("firstsight: looking after a new actor failed: they are seen to a frame later from now on");

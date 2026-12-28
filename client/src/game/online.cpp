@@ -52,6 +52,7 @@
 #include "game/pickups.h"
 #include "game/pool.h"
 #include "game/radar.h"
+#include "game/realload.h"
 #include "game/remote.h"
 #include "game/riders.h"
 #include "game/rotation.h"
@@ -1362,6 +1363,7 @@ void script_tick() {
         perf::Scope t(Part::Objects);
         update_editor(in_world);
         objects::update(in_world);
+        realload::update();
         materials::slide(world::time_ms() / 1000.0);
         materials::refine();
     }

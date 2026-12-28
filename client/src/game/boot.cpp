@@ -47,6 +47,7 @@
 #include "game/pickups.h"
 #include "game/pillion.h"
 #include "game/acting.h"
+#include "game/realload.h"
 #include "game/remote.h"
 #include "game/shots.h"
 #include "game/sacamera.h"
@@ -511,6 +512,7 @@ void install(HMODULE exe, HMODULE self) {
     damage::install();
     heads::install();
     goggles::install();
+    realload::install();
     firstsight::install();
     sky::install();
     mapactors::install();
