@@ -118,7 +118,7 @@ export const fetchServers = async (cached: boolean = true): Promise<void> => {
 // This build adds GTA: San Andreas - The Definitive Edition to the open.mp launcher. It lives in the samp-de
 // repository (launcher/) and updates itself from its releases, which carry it as omp-launcher-<version>-setup.exe
 // (the official releases would leave the Definitive Edition out); the omp plugin's updates stay open.mp's.
-export const DEFINITIVE_BUILD = "1.7.0-de.8";
+export const DEFINITIVE_BUILD = "1.8.0-de.1";
 
 const definitiveBuildUpdate = async (): Promise<OwnUpdate | undefined> => {
   const release = await latestRelease();
@@ -132,6 +132,8 @@ export const fetchUpdateInfo = async () => {
 
   const nativeVer = await getVersion();
   const hostOS = await type();
+  useAppState.getState().setNativeAppVersionValue(nativeVer);
+  useAppState.getState().setHostOSValue(hostOS);
   const response = await getUpdateInfo();
   if (response.data) {
     const versionInfo = response.data.versions[useAppState.getState().version];
@@ -150,8 +152,6 @@ export const fetchUpdateInfo = async () => {
     }
 
     useAppState.getState().setUpdateInfo(response.data);
-    useAppState.getState().setNativeAppVersionValue(nativeVer);
-    useAppState.getState().setHostOSValue(hostOS);
   }
 
   // The launcher's own updates: this build's releases, never the official ones (they leave the Definitive
@@ -247,7 +247,8 @@ const filterServers = (
   searchData: SearchData,
   checkForPartnership: boolean
 ): Server[] => {
-  const { ompOnly, nonEmpty, unpassworded, query, languages } = searchData;
+  const { ompOnly, nonEmpty, notFull, unpassworded, query, languages } =
+    searchData;
 
   const loweredQuery = query.toLowerCase();
 
@@ -260,6 +261,9 @@ const filterServers = (
     const partnershipCheck = !checkForPartnership || server.partner;
     const nonEmptyCheck = !nonEmpty || server.playerCount > 0;
     const unpasswordedCheck = !unpassworded || !server.hasPassword;
+    const capacityCheck =
+      !notFull ||
+      (server.maxPlayers > 0 && server.playerCount < server.maxPlayers);
 
     // Language check - optimized
     const languageCheck =
@@ -276,6 +280,7 @@ const filterServers = (
       ompCheck &&
       partnershipCheck &&
       nonEmptyCheck &&
+      capacityCheck &&
       unpasswordedCheck &&
       languageCheck &&
       queryCheck

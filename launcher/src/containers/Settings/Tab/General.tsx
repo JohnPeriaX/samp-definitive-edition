@@ -4,6 +4,8 @@ import { t } from "i18next";
 import { useEffect, useState } from "react";
 import { StyleSheet, TextInput, TouchableOpacity, View } from "react-native";
 import Text from "../../../components/Text";
+import { defaultDialogStyles } from "../../../components/defaultDialogStyles";
+import { defaultAppearance } from "../../../constants/defaultAppearance";
 import { useAppState } from "../../../states/app";
 import { usePersistentServers } from "../../../states/servers";
 import { useSettings } from "../../../states/settings";
@@ -22,7 +24,12 @@ import { Server } from "../../../utils/types";
 
 const General = () => {
   const { hostOS } = useAppState();
-  const { theme } = useTheme();
+  const { theme, themeType, isLegacy } = useTheme();
+  const ui = defaultAppearance[themeType];
+  const buttonInk = isLegacy ? "#FFFFFF" : theme.textPrimary;
+  const buttonSurface = {
+    backgroundColor: isLegacy ? `${theme.primary}BB` : ui.controlFill,
+  };
   const {
     gtasaPath,
     setGTASAPath,
@@ -76,6 +83,12 @@ const General = () => {
     const newPath = selected.replace(/\\/g, "/");
     if (await isDefinitivePath(newPath)) setDEPath(newPath);
     else setDEStatus(definitiveErrorText("not_found"));
+  };
+
+  const findDefinitive = async () => {
+    const found = await findDefinitivePath();
+    if (found) setDEPath(found);
+    else setDEStatus(t("definitive_status_not_found_anywhere"));
   };
 
   const updateClient = async () => {
@@ -179,187 +192,190 @@ const General = () => {
     });
   };
 
+  const definitive = game === "definitive";
+  const actions = definitive
+    ? [
+        { key: "settings_definitive_find", run: findDefinitive },
+        { key: "settings_definitive_update_client", run: updateClient },
+        {
+          key: "settings_import_samp_favorite_list",
+          run: importFavListFromSAMP,
+        },
+      ]
+    : [
+        {
+          key: "settings_import_nickname_gta_path_from_samp",
+          run: importDataFromSAMP,
+        },
+        {
+          key: "settings_import_samp_favorite_list",
+          run: importFavListFromSAMP,
+        },
+      ];
+
   return (
-    <View
-      style={{
-        paddingHorizontal: 12,
-        overflow: "hidden",
-        paddingVertical: 10,
-        flex: 1,
-      }}
-    >
-      <Text semibold color={theme.textPrimary} size={2} style={styles.label}>
+    <View style={isLegacy ? styles.legacyContent : styles.content}>
+      <Text
+        semibold
+        color={theme.textPrimary}
+        size={2}
+        style={styles.label}
+        nativeID="settings-game-label"
+      >
         {t("settings_game_label")}:
       </Text>
-      <View style={styles.pathInputContainer}>
-        {(["classic", "definitive"] as const).map((edition) => (
-          <TouchableOpacity
-            key={edition}
-            style={[
-              styles.gameButton,
-              {
-                backgroundColor:
-                  game === edition ? theme.primary : `${theme.primary}44`,
-                marginLeft: edition === "classic" ? 0 : sc(10),
-              },
-            ]}
-            onPress={() => setGame(edition)}
-          >
-            <Text semibold color={"#FFFFFF"} size={2}>
-              {t(`settings_game_${edition}`)}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-      {game === "definitive" ? (
-        <>
-          <Text
-            semibold
-            color={theme.textPrimary}
-            size={2}
-            style={[styles.label, { marginTop: sc(12) }]}
-          >
-            {t("settings_definitive_path_input_label")}:
-          </Text>
-          <View style={styles.pathInputContainer}>
-            <TextInput
-              value={dePath}
-              onChangeText={(text) => setDEPath(text)}
-              style={[
-                styles.pathInput,
-                {
-                  color: theme.textPrimary,
-                  backgroundColor: theme.textInputBackgroundColor,
-                },
-              ]}
-            />
-            <TouchableOpacity
-              style={[
-                styles.browseButton,
-                {
-                  backgroundColor: `${theme.primary}BB`,
-                  borderColor: theme.textSecondary,
-                },
-              ]}
-              onPress={() => selectDefinitivePath()}
-            >
-              <Text semibold color={"#FFFFFF"} size={2}>
-                {t("browse")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <Text
-            color={`${theme.textPrimary}BB`}
-            size={1}
-            style={[styles.label, { marginTop: sc(6) }]}
-          >
-            {deStatus}
-          </Text>
-          <View style={styles.pathInputContainer}>
-            <TouchableOpacity
-              style={[
-                styles.gameButton,
-                { backgroundColor: `${theme.primary}BB` },
-              ]}
-              onPress={async () => {
-                const found = await findDefinitivePath();
-                if (found) setDEPath(found);
-                else setDEStatus(t("definitive_status_not_found_anywhere"));
-              }}
-            >
-              <Text semibold color={"#FFFFFF"} size={2}>
-                {t("settings_definitive_find")}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.gameButton,
-                {
-                  backgroundColor: `${theme.primary}BB`,
-                  marginLeft: sc(10),
-                  opacity: deBusy ? 0.5 : 1,
-                },
-              ]}
-              onPress={() => updateClient()}
-            >
-              <Text semibold color={"#FFFFFF"} size={2}>
-                {t("settings_definitive_update_client")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </>
-      ) : (
-        <>
-          <Text
-            semibold
-            color={theme.textPrimary}
-            size={2}
-            style={[styles.label, { marginTop: sc(12) }]}
-          >
-            {t("settings_gta_path_input_label")}:
-          </Text>
-          <View style={styles.pathInputContainer}>
-            <TextInput
-              value={gtasaPath}
-              onChangeText={(text) => setGTASAPath(text)}
-              style={[
-                styles.pathInput,
-                {
-                  color: theme.textPrimary,
-                  backgroundColor: theme.textInputBackgroundColor,
-                },
-              ]}
-            />
-            <TouchableOpacity
-              style={[
-                styles.browseButton,
-                {
-                  backgroundColor: `${theme.primary}BB`,
-                  borderColor: theme.textSecondary,
-                },
-              ]}
-              onPress={() => selectPath()}
-            >
-              <Text semibold color={"#FFFFFF"} size={2}>
-                {t("browse")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <TouchableOpacity
-            style={[
-              styles.importButton,
-              {
-                backgroundColor: `${theme.primary}BB`,
-                borderColor: theme.textSecondary,
-              },
-            ]}
-            onPress={() => importDataFromSAMP()}
-          >
-            <Text semibold color={"#FFFFFF"} size={2}>
-              {t("settings_import_nickname_gta_path_from_samp")}
-            </Text>
-          </TouchableOpacity>
-        </>
-      )}
-      <TouchableOpacity
+      <View
         style={[
-          styles.importButton,
-          {
-            backgroundColor: `${theme.primary}BB`,
-          },
+          styles.games,
+          !isLegacy && [styles.gameGroup, { backgroundColor: ui.inputFill }],
         ]}
-        onPress={() => importFavListFromSAMP()}
+        role="radiogroup"
+        aria-labelledby="settings-game-label"
       >
-        <Text semibold color={"#FFFFFF"} size={2}>
-          {t("settings_import_samp_favorite_list")}
+        {(["classic", "definitive"] as const).map((edition) => {
+          const selected = game === edition;
+          return (
+            <TouchableOpacity
+              key={edition}
+              role="radio"
+              aria-checked={selected}
+              style={[
+                styles.game,
+                isLegacy
+                  ? {
+                      backgroundColor: selected
+                        ? theme.primary
+                        : theme.textInputBackgroundColor,
+                    }
+                  : selected && { backgroundColor: ui.selected },
+              ]}
+              onPress={() => setGame(edition)}
+            >
+              <Text
+                semibold={isLegacy || selected}
+                color={
+                  !selected
+                    ? theme.textPrimary
+                    : isLegacy
+                      ? buttonInk
+                      : ui.accent
+                }
+                size={2}
+              >
+                {t(`settings_game_${edition}`)}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      <Text
+        semibold
+        color={theme.textPrimary}
+        size={2}
+        style={[styles.label, styles.pathLabel]}
+      >
+        {t(
+          definitive
+            ? "settings_definitive_path_input_label"
+            : "settings_gta_path_input_label"
+        )}
+        :
+      </Text>
+      <View style={styles.pathInputContainer}>
+        <TextInput
+          value={definitive ? dePath : gtasaPath}
+          onChangeText={(text) =>
+            definitive ? setDEPath(text) : setGTASAPath(text)
+          }
+          style={[
+            isLegacy
+              ? styles.pathInput
+              : [defaultDialogStyles.input, styles.defaultPathInput],
+            {
+              color: theme.textPrimary,
+              backgroundColor: isLegacy
+                ? theme.textInputBackgroundColor
+                : ui.inputFill,
+            },
+          ]}
+        />
+        <TouchableOpacity
+          style={[
+            isLegacy
+              ? styles.browseButton
+              : [defaultDialogStyles.button, styles.defaultBrowseButton],
+            buttonSurface,
+          ]}
+          onPress={() => (definitive ? selectDefinitivePath() : selectPath())}
+        >
+          <Text semibold color={buttonInk} size={2}>
+            {t("browse")}
+          </Text>
+        </TouchableOpacity>
+      </View>
+      {definitive && (
+        <Text
+          color={isLegacy ? `${theme.textPrimary}BB` : theme.textSecondary}
+          size={1}
+          numberOfLines={0}
+          role="status"
+          style={[styles.label, styles.status]}
+        >
+          {deStatus}
         </Text>
-      </TouchableOpacity>
+      )}
+      <View
+        style={
+          isLegacy
+            ? undefined
+            : [styles.importActions, { backgroundColor: ui.controlFill }]
+        }
+      >
+        {actions.map(({ key, run }, index) => {
+          const label = t(key);
+          const waits = key === "settings_definitive_update_client" && deBusy;
+          return (
+            <TouchableOpacity
+              key={key}
+              disabled={waits}
+              style={[
+                isLegacy
+                  ? [styles.importButton, buttonSurface]
+                  : styles.importRow,
+                !isLegacy &&
+                  index > 0 && { borderTopWidth: 1, borderTopColor: ui.edge },
+                waits && { opacity: 0.5 },
+              ]}
+              accessibilityLabel={isLegacy ? undefined : label}
+              onPress={run}
+            >
+              <Text
+                semibold={isLegacy}
+                color={buttonInk}
+                size={2}
+                numberOfLines={isLegacy ? 1 : 0}
+                style={isLegacy ? undefined : styles.importLabel}
+              >
+                {label}
+              </Text>
+              {!isLegacy && (
+                <Text
+                  aria-hidden
+                  color={ui.accent}
+                  style={styles.importChevron}
+                >
+                  ›
+                </Text>
+              )}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
       <TouchableOpacity
         style={[
-          styles.resetButton,
-          {
-            backgroundColor: "red",
-          },
+          isLegacy
+            ? [styles.resetButton, { backgroundColor: "red" }]
+            : styles.defaultResetButton,
         ]}
         onPress={() => {
           stateStorage.clear();
@@ -367,11 +383,16 @@ const General = () => {
           window.location.reload();
         }}
       >
-        <Text semibold color={"#FFFFFF"} size={2}>
+        <Text
+          semibold
+          color={isLegacy ? buttonInk : ui.warning}
+          size={2}
+          numberOfLines={isLegacy ? 1 : 0}
+        >
           {t("settings_reset_application_data")}
         </Text>
       </TouchableOpacity>
-      <View style={styles.appInfoContainer}>
+      <View style={isLegacy ? styles.appInfoContainer : undefined}>
         {ownUpdate && (
           <Text
             style={{ marginBottom: sc(10) }}
@@ -389,9 +410,48 @@ const General = () => {
 };
 
 const styles = StyleSheet.create({
+  content: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16 },
+  legacyContent: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    overflow: "hidden",
+    flex: 1,
+  },
   // Where the page is too low, a text gives way first: down to nothing, and nobody sees what a button is for.
-  label: {
-    flexShrink: 0,
+  label: { flexShrink: 0 },
+  games: { flexDirection: "row", gap: 8, marginTop: 7 },
+  gameGroup: { padding: 3, gap: 3, borderRadius: 6 },
+  game: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "auto",
+    minWidth: 0,
+    minHeight: 30,
+    paddingHorizontal: 10,
+    borderRadius: 5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pathLabel: { marginTop: 12 },
+  status: { marginTop: 6 },
+  defaultPathInput: { flex: 1, minWidth: 0 },
+  defaultBrowseButton: { marginLeft: 8 },
+  importActions: { marginTop: 14, borderRadius: 6, overflow: "hidden" },
+  importRow: {
+    minHeight: 36,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 12,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  importLabel: { flex: 1, minWidth: 0 },
+  importChevron: { fontSize: 20 },
+  defaultResetButton: {
+    alignSelf: "flex-end",
+    maxWidth: "100%",
+    marginTop: 10,
+    paddingVertical: 6,
   },
   pathInputContainer: {
     flexDirection: "row",
@@ -414,13 +474,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: sc(15),
     borderRadius: sc(5),
     marginLeft: sc(10),
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  gameButton: {
-    height: sc(36),
-    paddingHorizontal: sc(15),
-    borderRadius: sc(5),
     justifyContent: "center",
     alignItems: "center",
   },
