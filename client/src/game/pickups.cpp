@@ -364,4 +364,11 @@ void update(net::Session& session) {
 
 void reset() { g_reset = true; }
 
+bool install() {
+    bool all = true;
+    for (const off::CodePatch& p : off::kHousePickups)
+        all &= hooks::patch("the pickups of the houses", &mem::at<uint8_t>(p.rva), p.signature, p.bytes, p.size);
+    return all;
+}
+
 }  // namespace sampde::pickups

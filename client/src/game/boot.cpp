@@ -43,6 +43,7 @@
 #include "game/online.h"
 #include "game/parachute.h"
 #include "game/photos.h"
+#include "game/pickups.h"
 #include "game/pillion.h"
 #include "game/acting.h"
 #include "game/remote.h"
@@ -491,6 +492,7 @@ void install(HMODULE exe, HMODULE self) {
     photos::install();
     gunwalk::install();
     weaponswitch::install();
+    pickups::install();
     vehicles::install();
     crowd::install();
     contact::install();

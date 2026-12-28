@@ -1004,6 +1004,13 @@ constexpr CodePatch kWatchedPoint[] = {
     {0x1104d2d, "44 0F 2F 05 7F 37 AC 03 0F 82", {0x44, 0x0F, 0x2F, 0x05, 0x07, 0x31, 0xAC, 0x03}, 8},  // step < 0.2: < 0.001
     {0x1104e72, "F3 41 0F 5F C7 F3 44 0F 58 25", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // max(step, 1): the step itself
 };
+// The game furnishes the houses one can enter, and puts a weapon or some money on the floor of each (0x11fde90; a bat, a
+// pistol, a shotgun, a knife). When their furniture goes, 50 m and more away, every pickup in 50 m around it goes too, the
+// server's among them. SA-MP turns both off (0x593D7C and 0x5952A6 in the original); the furniture still goes here.
+constexpr CodePatch kHousePickups[] = {
+    {0x11fa961, "77 08 48 8B CE E8 25 35 00 00 4C 8D 9C 24 C0 00 00 00", {0xEB, 0x08}, 2},  // ja: jmp, none are made
+    {0x11ff374, "74 57 0F BF 03 66 0F 6E C0 0F 5B C0 F3 0F 59 C6 41 0F 2F C4", {0xEB, 0x57}, 2},  // je: jmp, none go
+};
 // For 0.2 seconds after a change of weapon this game takes neither a shot nor the next turn of the wheel; the original
 // knows no such time (0x60D850 and CTaskSimplePlayerOnFoot::ProcessPlayerWeapon there). jbe: nop.
 constexpr CodePatch kNoPauseAfterChange[] = {
