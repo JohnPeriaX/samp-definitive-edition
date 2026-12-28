@@ -47,6 +47,8 @@ target_include_directories(vorbis SYSTEM PUBLIC third_party/ogg/include third_pa
 target_include_directories(vorbis PRIVATE third_party/vorbis/lib)
 target_compile_options(vorbis PRIVATE /W0)
 add_library(samp_sound STATIC
+  client/src/sound/clip.cpp
+  client/src/sound/loopvoice.cpp
   client/src/sound/decode.cpp
   client/src/sound/download.cpp
   client/src/sound/player.cpp)
@@ -150,6 +152,8 @@ add_library(samp_client SHARED
   client/src/game/sky.cpp
   client/src/game/tags.cpp
   client/src/game/vehicles.cpp
+  client/src/game/vehicleasset.cpp
+  client/src/game/vehicleprototype.cpp
   client/src/game/entrances.cpp
   client/src/game/objects.cpp
   client/src/game/actors.cpp
@@ -252,7 +256,7 @@ set_source_files_properties(client/res/samp_de.rc PROPERTIES OBJECT_DEPENDS
   "${CMAKE_SOURCE_DIR}/client/res/nullcode.png;${CMAKE_SOURCE_DIR}/client/res/nvidia.png;${CMAKE_SOURCE_DIR}/client/res/unreal.png;${CMAKE_SOURCE_DIR}/client/res/openmp.png;${CMAKE_SOURCE_DIR}/client/res/plate.png;${CMAKE_SOURCE_DIR}/LICENSE;${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md;${CMAKE_SOURCE_DIR}/client/res/world_main.bin")
 target_compile_definitions(samp_client PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_compile_options(samp_client PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /EHsc>)
-target_link_libraries(samp_client PRIVATE minhook imgui samp_net samp_sound user32 ole32 shell32 windowscodecs)
+target_link_libraries(samp_client PRIVATE minhook imgui samp_net samp_sound user32 ole32 shell32 windowscodecs bcrypt)
 # RelWithDebInfo links for the debugger unless told otherwise: padded, every call through a table, all unused code kept.
 target_link_options(samp_client PRIVATE /INCREMENTAL:NO /OPT:REF /OPT:ICF)
 

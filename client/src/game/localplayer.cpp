@@ -28,6 +28,7 @@
 #include "game/seats.h"
 #include "game/shots.h"
 #include "game/surfing.h"
+#include "game/vehicleprototype.h"
 #include "game/vehicles.h"
 #include "game/wreck.h"
 #include "debuglog.h"
@@ -661,7 +662,7 @@ void fill(net::LocalState& s) {
     }
     uintptr_t c = ped::vehicle(me);
     if (refused(me, c)) c = 0;  // on foot until it is out again
-    if (c) s.car_model = static_cast<uint16_t>(mem::field<int16_t>(c, off::kEntityModel));
+    if (c) s.car_model = static_cast<uint16_t>(vehicleprototype::external_model(mem::field<int16_t>(c, off::kEntityModel)));
     const int seat = car::seat_of(c, me);
     const ped::Vec3 p = seats::told(me), v = c ? car::speed(c) : ped::speed(me);
     s.x = p.x;

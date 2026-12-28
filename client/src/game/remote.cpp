@@ -195,7 +195,11 @@ using HeliInputsFn = void(__fastcall*)(uintptr_t heli, uint8_t pad);
 HeliInputsFn o_heli_inputs = nullptr;
 bool with_gamepad();
 PadAxisFn o_accelerate = nullptr;
+int32_t local_accelerator = 0;
+ULONGLONG local_accelerator_at = 0;
 PadAxisFn o_brake = nullptr;
+int32_t local_brake_value = 0;
+ULONGLONG local_brake_at = 0;
 PadAxisFn o_handbrake = nullptr;
 SpecialBrakeFn o_special_brake = nullptr;
 PadBoolFn o_horn = nullptr;
@@ -918,12 +922,22 @@ bool stalled() {
 
 int32_t __fastcall hk_accelerate(uintptr_t pad) {
     if (g_active) return pedal(kCarAccelerate);
-    return stalled() ? 0 : o_accelerate(pad);
+    const int32_t value = stalled() ? 0 : o_accelerate(pad);
+    if (pad == reinterpret_cast<uintptr_t>(&at<uint8_t>(off::kPads))) {
+        local_accelerator = std::clamp(value, 0, 255);
+        local_accelerator_at = GetTickCount64();
+    }
+    return value;
 }
 
 int32_t __fastcall hk_brake(uintptr_t pad) {
     if (g_active) return pedal(kCarBrake);
-    return stalled() ? 0 : o_brake(pad);
+    const int32_t value = stalled() ? 0 : o_brake(pad);
+    if (pad == reinterpret_cast<uintptr_t>(&at<uint8_t>(off::kPads))) {
+        local_brake_value = std::clamp(value, 0, 255);
+        local_brake_at = GetTickCount64();
+    }
+    return value;
 }
 
 int32_t __fastcall hk_handbrake(uintptr_t pad) { return g_active ? pedal(kCarHandbrake) : o_handbrake(pad); }
@@ -1485,6 +1499,14 @@ bool install() {
 }
 
 bool available() { return g_installed; }
+
+float local_throttle() {
+    return local_accelerator_at && GetTickCount64() - local_accelerator_at < 250 ? local_accelerator / 255.0f : 0.0f;
+}
+
+float local_brake() {
+    return local_brake_at && GetTickCount64() - local_brake_at < 250 ? local_brake_value / 255.0f : 0.0f;
+}
 
 const uint16_t* running_keys() { return g_active ? &g_active->drive.keys : nullptr; }
 

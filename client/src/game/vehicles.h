@@ -34,6 +34,7 @@ bool gliding(uintptr_t vehicle);
 // Creates, removes, repaints and moves them. Every frame while the scripts run, before anything else that
 // touches a vehicle.
 void update(bool in_world);
+bool prepare_prototype_physics();
 
 uintptr_t find(int id);       // CVehicle*, 0 = it is not in the world now
 bool known(int id);           // the server has it here, even if it is still loading

@@ -136,6 +136,7 @@ ProcessFn o_process = nullptr;
 
 void __fastcall hk_process() {
     static bool failed = false;
+    if (!vehicles::prepare_prototype_physics()) return;
     o_process();
     if (failed || safely()) return;
     failed = true;

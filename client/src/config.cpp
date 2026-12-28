@@ -215,6 +215,7 @@ void load_config(const std::wstring& dir, int instance) {
     c.pause_on_focus_loss = read_int(p, L"game", L"pause_on_focus_loss", c.pause_on_focus_loss) != 0;
     c.classic_heli_controls = read_int(p, L"game", L"classic_heli_controls", c.classic_heli_controls) != 0;
     c.thai_cec_colors = read_int(p, L"game", L"thai_cec_colors", c.thai_cec_colors) != 0;
+    c.experimental_vehicle_model = read_int(p, L"debug", L"experimental_vehicle_model", 0) != 0;
     c.chat_font_size = std::clamp(read_int(p, L"game", L"chat_font_size", c.chat_font_size), 8, 60);
     c.native_players = read_int(p, L"game", L"native_players", c.native_players) != 0;
     c.remove_buildings = read_int(p, L"game", L"remove_buildings", c.remove_buildings) != 0;

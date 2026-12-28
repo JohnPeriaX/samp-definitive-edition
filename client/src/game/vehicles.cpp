@@ -10,6 +10,7 @@
 #include <map>
 #include <utility>
 
+#include "config.h"
 #include "game/adrift.h"
 #include "game/car.h"
 #include "game/carpaint.h"
@@ -30,6 +31,8 @@
 #include "game/remote.h"
 #include "game/riders.h"
 #include "game/route.h"
+#include "game/vehicleprototype.h"
+#include "game/vehicle_handling_instance.h"
 #include "game/seats.h"
 #include "game/wreck.h"
 #include "hooks.h"
@@ -81,6 +84,7 @@ enum Change : uint32_t {
 
 struct Vehicle {
     msg::VehicleAdd info;       // as the server wants it, kept up to date
+    vehicle_handling_instance::Registry::Owner instance_handling;
     msg::VehicleParams params;
     uint32_t changes = 0;
     int32_t handle = -1;        // in the pool of the game, -1 = not there
@@ -139,13 +143,20 @@ std::vector<int32_t> g_doomed_blips;
 
 net::ServerInfo g_server;
 std::map<int, Vehicle> g_vehicles;
-std::vector<int32_t> g_doomed;  // handles the server does not know any more
+vehicle_handling_instance::Registry g_instance_handling;
+struct DoomedVehicle {
+    int32_t handle;
+    vehicle_handling_instance::Registry::Owner instance_handling;
+};
+std::vector<DoomedVehicle> g_doomed;
 std::vector<uintptr_t> g_gliding;  // in this frame
 std::vector<uintptr_t> g_others;   // those other players drive in this frame, with a ground of their own
 bool g_no_crashes = false;         // the server's word: vehicles with drivers pass through each other
 int g_ground_next = 0;          // where the round of the parked cars goes on
 
 uintptr_t car_of(const Vehicle& v) { return v.handle < 0 ? 0 : car::from_handle(v.handle); }
+
+
 
 Vehicle* get(int id) {
     auto it = g_vehicles.find(id);
@@ -165,7 +176,8 @@ void remove(Vehicle& v) {
     if (v.blip >= 0) g_doomed_blips.push_back(v.blip);
     v.blip = -1;
     v.blip_kind = kNoMarker;
-    if (v.handle >= 0) g_doomed.push_back(v.handle);
+    if (v.handle >= 0) g_doomed.push_back({v.handle, std::move(v.instance_handling)});
+    else v.instance_handling.reset();
     v.handle = -1;
     v.trail.clear();
 }
@@ -173,7 +185,8 @@ void remove(Vehicle& v) {
 void delete_doomed() {
     for (const int32_t blip : g_doomed_blips) native::Command(0x0164).i(blip).run();  // remove_blip
     g_doomed_blips.clear();
-    for (const int32_t handle : g_doomed) {
+    for (const auto& doomed : g_doomed) {
+        const int32_t handle = doomed.handle;
         const uintptr_t c = car::from_handle(handle);
         if (!c) continue;
         car::take_everybody_out(c);
@@ -454,8 +467,15 @@ void __fastcall hk_place_on_road(uintptr_t car) {
 // False: nothing has happened yet, the model is on its way.
 bool create(int id, Vehicle& v) {
     const msg::VehicleAdd& info = v.info;
-    const int model = static_cast<int>(info.model);
+    const int requested_model = static_cast<int>(info.model);
+    const bool custom = vehicleprototype::is_custom(requested_model);
+    const int model = custom ? vehicleprototype::game_model(requested_model) : requested_model;
     const ULONGLONG now = GetTickCount64();
+    if (custom) {
+        const auto state = vehicleprototype::prepare(model);
+        if (state == vehicleprototype::State::unavailable) v.impossible = true;
+        if (state != vehicleprototype::State::ready) return false;
+    }
     if (!v.asked_at) {
         const int kind = native::vehicle_kind(model);
         if (kind < 0 || kind == static_cast<int>(car::Kind::Train)) {
@@ -488,6 +508,22 @@ bool create(int id, Vehicle& v) {
     const uintptr_t c = car::from_handle(v.handle);
     if (!c) {
         SLOG("vehicles: vehicle %d, model %d: create_car failed", id, model);
+        v.handle = -1;
+        v.impossible = true;
+        return true;
+    }
+    if (!custom) {
+        const uintptr_t structure = mem::field<uintptr_t>(c, 1456);
+        if (structure) {
+            const uint8_t idx = mem::field<uint8_t>(structure, 222);
+            const uintptr_t table = mem::g_base + 0x5656020;
+            DLOG("vehicles: vanilla model %d structure+222 %u handling mask %#x", model, idx,
+                 idx < 250 ? mem::field<uint32_t>(table + static_cast<uintptr_t>(idx) * 148, 4) : 0);
+        }
+    }
+    if (custom && (!vehicleprototype::bind_handling(c) || !vehicleprototype::ensure_suspension(c))) {
+        SLOG("vehicles: vehicle %d, model %d: handling or suspension is unavailable", id, model);
+        native::Command(0x00A6).i(v.handle).run();
         v.handle = -1;
         v.impossible = true;
         return true;
@@ -752,12 +788,50 @@ void configure(const net::ServerInfo& server) { g_server = server; }
 void reset() {
     for (auto& [id, v] : g_vehicles) remove(v);
     g_vehicles.clear();
+    g_instance_handling.clear();
+    vehicleprototype::reset();
     for (EngineWish& w : g_wishes) w = EngineWish{};
     g_no_crashes = false;
 }
 
 bool on_rpc(uint8_t id, net::BitStream in) {
     using namespace net::msg;
+    if (id == 200) {
+        auto peek = in;
+        uint8_t action = 0;
+        if (peek.read_u8(action) && action == vehicle_handling_instance::kAction) {
+            vehicle_handling_instance::Message message;
+            if (!vehicle_handling_instance::decode(in, message)) {
+                SLOG("vehicle instance: rejected malformed state");
+                return true;
+            }
+            Vehicle* vehicle = get(message.vehicle);
+            if (vehicle && static_cast<uint32_t>(vehicle->info.model) != message.model) {
+                SLOG("vehicle instance: rejected model mismatch vehicle=%u model=%u", message.vehicle, message.model);
+                return true;
+            }
+            auto owner = g_instance_handling.replace(std::move(message));
+            if (!owner) {
+                SLOG("vehicle instance: rejected stale generation");
+                return true;
+            }
+            if (vehicle) vehicle->instance_handling = owner;
+            SLOG("vehicle instance: state vehicle=%u model=%u generation=%u overrides=%zu attached=%d",
+                 owner->definition.vehicle, owner->definition.model, owner->definition.generation,
+                 owner->definition.overrides.size(), vehicle != nullptr);
+            return true;
+        }
+        if (action == vehicle_handling_instance::kRetireAction) {
+            vehicle_handling_instance::Retirement retirement;
+            if (vehicle_handling_instance::decode_retirement(in, retirement)) {
+                g_instance_handling.erase(retirement.vehicle, retirement.generation);
+                SLOG("vehicle instance: retired vehicle=%u generation=%u", retirement.vehicle, retirement.generation);
+            } else SLOG("vehicle instance: rejected malformed retirement");
+            return true;
+        }
+        vehicleprototype::on_rpc(in);
+        return true;
+    }
     bool ok = true;
     const auto change = [](int vehicle, uint32_t what) {
         Vehicle* v = get(vehicle);
@@ -771,6 +845,8 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         if (Vehicle* old = get(m.id)) remove(*old);
         Vehicle v;
         v.info = m;
+        auto instance = g_instance_handling.current(m.id);
+        if (instance && instance->definition.model == static_cast<uint32_t>(m.model)) v.instance_handling = instance;
         if (m.body_colour1 != 0xFFFFFFFF) v.info.colour1 = static_cast<uint8_t>(m.body_colour1);
         if (m.body_colour2 != 0xFFFFFFFF) v.info.colour2 = static_cast<uint8_t>(m.body_colour2);
         for (const uint8_t mod : m.mods)
@@ -781,7 +857,11 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     case VehicleRemove::kId: {
         VehicleRemove m;
         if (!(ok = m.read(in))) break;
-        if (Vehicle* v = get(m.id)) remove(*v);
+        if (Vehicle* v = get(m.id)) {
+            if (v->instance_handling)
+                g_instance_handling.suspend(m.id, v->instance_handling->definition.generation);
+            remove(*v);
+        }
         g_vehicles.erase(m.id);
         break;
     }
@@ -971,6 +1051,7 @@ void trailer_at(int cab, const net::TrailerSync& s) {
 bool gliding(uintptr_t vehicle) { return std::find(g_gliding.begin(), g_gliding.end(), vehicle) != g_gliding.end(); }
 
 void install() {
+    vehicleprototype::install();
     car::install();
     carpaint::install();
     radarmap::install();
@@ -984,15 +1065,40 @@ void install() {
                   reinterpret_cast<void**>(&o_pre_collision));
 }
 
+bool prepare_prototype_physics() {
+
+    for (auto& [id, v] : g_vehicles) {
+        if (!vehicleprototype::is_custom(v.info.model) || v.handle < 0) continue;
+        const uintptr_t c = car_of(v);
+        if (c && !vehicleprototype::ensure_suspension(c)) {
+            SLOG("vehicles: vehicle %d, model %d: suspension is unavailable before physics", id, v.info.model);
+            remove(v);
+            v.impossible = true;
+            return false;
+        }
+    }
+    return true;
+}
+
 void update(bool in_world) {
     g_creating = false;
     delete_doomed();
     if (!in_world) {
-        g_gliding.clear();
+            g_gliding.clear();
         g_others.clear();
         for (auto& [id, v] : g_vehicles) remove(v);
         delete_doomed();
+        for (int model = vehicleprototype::kFirstSlot; model < vehicleprototype::kFirstSlot + (vehicleprototype::kLastSlot - vehicleprototype::kFirstSlot + 1); ++model)
+                vehicleprototype::release_if_unused(model);
         return;
+    }
+    {
+        for (int model = vehicleprototype::kFirstSlot; model < vehicleprototype::kFirstSlot + (vehicleprototype::kLastSlot - vehicleprototype::kFirstSlot + 1); ++model) {
+            if (std::none_of(g_vehicles.begin(), g_vehicles.end(), [model](const auto& item) {
+                    return vehicleprototype::is_custom(item.second.info.model) &&
+                           vehicleprototype::game_model(item.second.info.model) == model;
+                })) vehicleprototype::release_if_unused(model);
+        }
     }
     const uintptr_t me = ped::local();
     const uintptr_t mine = me ? ped::vehicle(me) : 0;
@@ -1294,7 +1400,7 @@ std::vector<Nearby> around(const Vec3& from, float within) {
         if (d > within) continue;
         Nearby n;
         n.id = id;
-        n.model = car::model(car);
+        n.model = v.info.model;
         n.kind = static_cast<int>(car::kind(car));
         n.seats = car::passenger_seats(car);
         n.trailer = v.trailer;

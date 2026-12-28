@@ -18,6 +18,8 @@ struct Player;
 // Hooks the player control of the game. False: something does not fit, no native players then.
 bool install();
 bool available();
+float local_throttle();
+float local_brake();
 
 // These five only while the scripts run (online::script_tick).
 Player* create(int skin, float x, float y, float z, float heading);  // degrees; null = it did not work now

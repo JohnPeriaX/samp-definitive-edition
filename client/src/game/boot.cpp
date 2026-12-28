@@ -1,6 +1,7 @@
 #include "game/boot.h"
 
 #include <windows.h>
+#include <intrin.h>
 
 #include <algorithm>
 #include <atomic>
@@ -53,6 +54,7 @@
 #include "game/surfing.h"
 #include "game/ue.h"
 #include "game/vehicles.h"
+#include "game/vehicleprototype.h"
 #include "game/worldmap.h"
 #include "hooks.h"
 #include "input.h"
@@ -121,9 +123,12 @@ State g;
 // CText::Get: serves our chat lines for the script text keys SAMPC0..SAMPC9.
 using TextGetFn = const wchar_t*(__fastcall*)(void* text, const char* key);
 TextGetFn o_text_get = nullptr;
+bool vehicle_name_call_verified = false;
 
 const wchar_t* __fastcall hk_text_get(void* text, const char* key) {
     if (key) {
+        if (vehicle_name_call_verified && reinterpret_cast<uintptr_t>(_ReturnAddress()) == g_base + 0x1186ef6)
+            if (const wchar_t* name = vehicleprototype::display_name_for_key(key)) return name;
         if (const wchar_t* line = chat::text_for_key(key)) return line;
     }
     return o_text_get(text, key);
@@ -451,6 +456,8 @@ void install(HMODULE exe, HMODULE self) {
     overlay::install(self);
     online::install_exit_hooks();
     auto at = [](uintptr_t rva) { return reinterpret_cast<void*>(g_base + rva); };
+    vehicle_name_call_verified = hooks::check("vehicle name call", at(0x1186ee0),
+        "48 0F BF 40 3A 48 8B 94 C7 E0 2F 24 05 48 83 C2 7A E8 DA 20 1F 00");
     hooks::attach("CText::Get", at(off::kFnTextGet), off::kSigTextGet, reinterpret_cast<void*>(&hk_text_get),
                   reinterpret_cast<void**>(&o_text_get));
     hooks::attach("StartIntroMovie", at(off::kFnStartIntroMovie), off::kSigStartIntroMovie,
