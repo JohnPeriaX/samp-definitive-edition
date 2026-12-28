@@ -73,6 +73,7 @@ constexpr float kUnderWheels = 0.5f;         // metres: the ground its driver is
 constexpr float kOnWheels = 0.9f;            // how far up the roof points: it stands on the wheels, not on its side
 constexpr float kOtherMake = 0.3f;           // metres lower: worth a line in the log
 constexpr float kDeeper = 0.4f;              // metres into the ground: no spring gives way that far
+constexpr ULONGLONG kOnSpringsMs = 500;      // it has found its feet where it was put
 constexpr float kLongest = 50.0f;            // metres: no part of a vehicle is farther from its middle
 constexpr float kSeatFromMiddle = 8.0f;      // and no seat farther than this
 constexpr int kFirstComponent = 1000, kLastComponent = 1193;
@@ -96,7 +97,9 @@ struct Vehicle {
     ULONGLONG asked_at = 0;     // when its model was requested
     bool told_slow = false;
     bool impossible = false;    // this game has no such vehicle
-    bool frozen = false;        // waits for the ground under it
+    bool frozen = false;        // waits for the ground under it, or
+    bool stays = false;         // is held where the server has it: it slides away in our game alone
+    ULONGLONG back_at = 0;      // when it was put back there
     footing::Watch watch;
     Wreck wreck;
     bool arrives = false;       // the changes are how it was when it came
@@ -171,6 +174,18 @@ Vehicle* get(int id) {
 }
 
 adrift::State state_of(uintptr_t c) { return {car::position(c), car::rotation(c), car::speed(c), car::turn_speed(c)}; }
+
+void hold(Vehicle& v, uintptr_t c) {
+    car::freeze(c);
+    car::set_speed(c, {});
+    car::set_turn_speed(c, {});
+    v.frozen = true;
+}
+
+void let_go(Vehicle& v, uintptr_t c) {
+    car::unfreeze(c);
+    v.frozen = v.stays = false;
+}
 
 // Where the server has it: a new copy of it would have to start there, and there it has to be when nobody moves it.
 void set_place(Vehicle& v, const Vec3& p, const rot::Quat& rotation) {
@@ -410,6 +425,7 @@ void apply_changes(Vehicle& v, uintptr_t c) {
     const uint32_t changes = v.changes;
     v.changes = 0;
     if (changes & kPosition) {
+        if (v.frozen) v.stays = false;  // the server has another place for it
         stay_behind(c, {v.info.pos.x, v.info.pos.y, v.info.pos.z});
         car::teleport(c, {v.info.pos.x, v.info.pos.y, v.info.pos.z});
         v.first = true;  // its driver's packets start anew there
@@ -538,6 +554,7 @@ bool create(int id, Vehicle& v) {
     set_angle(v);
     car::freeze(c);
     v.frozen = true;
+    v.stays = false;
     v.watch = {};
     v.first = true;
     v.made_at = GetTickCount64();
@@ -665,10 +682,7 @@ void follow_driver(int id, Vehicle& v, uintptr_t c, uint64_t now) {
         v.glider.on = v.turner.on = false;
         return;
     }
-    if (v.frozen) {
-        car::unfreeze(c);
-        v.frozen = false;
-    }
+    if (v.frozen) let_go(v, c);
     // One that came into view with somebody at the controls has been flying for a while.
     if (v.first && car::kind(c) == car::Kind::Heli && car::engine(c) && GetTickCount64() - v.made_at < kFlyingMs)
         car::rotor_at_speed(c);
@@ -716,6 +730,7 @@ void follow_teller(int id, Vehicle& v, uintptr_t c, uint64_t now) {
     }
     follow::Track track = v.track;
     adrift::State told = {track.last.position, track.last.rotation, track.last.speed, {}};
+    if (v.frozen && v.stays && v.fresh && !adrift::rests_there(state_of(c), told)) let_go(v, c);  // theirs goes somewhere
     if (v.frozen) {  // nothing solid is there yet
         if (std::exchange(v.fresh, false)) {
             car::teleport(c, told.position);
@@ -768,7 +783,7 @@ void check_ground(const Vec3& me) {
         const int id = g_ground_next = it->first;
         ++it;
         const uintptr_t c = car_of(v);
-        if (!c || v.driven || car::sitting(c, 0)) continue;
+        if (!c || v.driven || car::sitting(c, 0) || (v.frozen && v.stays)) continue;
         const Vec3 p = car::position(c);
         const Vec3 place = {v.info.pos.x, v.info.pos.y, v.info.pos.z};
         const bool home = std::fabs(p.x - place.x) < kHome && std::fabs(p.y - place.y) < kHome;
@@ -779,8 +794,7 @@ void check_ground(const Vec3& me) {
         // On its wheels or on its roof, its middle is above the floor.
         switch (v.watch.look(v.frozen, ground, floor, p.z)) {
         case footing::Watch::Do::kLetGo:
-            car::unfreeze(c);
-            v.frozen = false;
+            let_go(v, c);
             break;
         case footing::Watch::Do::kHold:
             if (!carried && p.z < place.z - kFallen && (home || (loaded && !ground))) {
@@ -791,10 +805,7 @@ void check_ground(const Vec3& me) {
                 car::teleport(c, place);  // the server and the other players have it there
                 set_angle(v);
             }
-            car::freeze(c);
-            car::set_speed(c, {});
-            car::set_turn_speed(c, {});
-            v.frozen = true;
+            hold(v, c);
             break;
         case footing::Watch::Do::kNothing:
             break;
@@ -1157,10 +1168,7 @@ void update(bool in_world) {
         if (v.driven && !ours) follow_driver(id, v, c, now);
         else if (v.led && !ours) follow_teller(id, v, c, now);
         if (v.towed_fresh) follow_cab(v, c);
-        if (ours && v.frozen) {
-            car::unfreeze(c);
-            v.frozen = false;
-        }
+        if (ours && v.frozen) let_go(v, c);
         const bool pulled = ours_pulls && ours_pulls == c;
         if (ours || pulled) {
             set_place(v, car::position(c), car::rotation(c));  // the server hears it with every packet of ours
@@ -1186,9 +1194,14 @@ void tell(const std::vector<Vec3>& others, net::Session& server, bool heard) {
     int told = 0;
     for (auto& [id, v] : g_vehicles) {
         const uintptr_t c = car_of(v);
-        if (!c || v.driven || v.ours) continue;
+        if (!c || v.driven || v.ours) {
+            v.stays = false;
+            continue;
+        }
         if (v.frozen) {
             v.loose.settles();
+            // Ours is the word about it now: as in SA-MP it may roll, and the server hears of it.
+            if (v.stays && heard && adrift::is_nearest(car::position(c), me_at, others)) v.stays = false;
             continue;
         }
         // samp.dll 0x6bc0: one with a driver, on a hook or with a trailer of its own is somebody else's matter.
@@ -1196,16 +1209,23 @@ void tell(const std::vector<Vec3>& others, net::Session& server, bool heard) {
         const adrift::State here = state_of(c);
         const Vec3 known = {v.info.pos.x, v.info.pos.y, v.info.pos.z};
         const bool floats = car::floats(c);
-        const auto goes_back = [&v = v] {
+        const auto goes_back = [&v = v, now] {
             v.changes |= kPosition | kAngle;
             v.loose.settles();
+            v.back_at = now;
         };
+        if (v.stays && now - v.back_at > kOnSpringsMs && car::wheels_down(c) > 0) {
+            hold(v, c);
+            continue;
+        }
         if (!v.loose.look(here, floats, now)) {
             if (std::exchange(v.telling, false))
                 DLOG("vehicles: vehicle %d has come to rest at %.1f %.1f %.1f", id, here.position.x, here.position.y, here.position.z);
             if (v.loose.astray(here.position, known, floats)) {
-                SLOG("vehicles: vehicle %d (model %u) went %.1f m in our game alone: back it goes to %.1f %.1f %.1f", id, v.info.model,
-                     std::hypot(here.position.x - known.x, here.position.y - known.y), known.x, known.y, known.z);
+                v.stays = v.loose.slides() && !floats;
+                SLOG("vehicles: vehicle %d (model %u) went %.1f m in our game alone: back it goes to %.1f %.1f %.1f%s", id, v.info.model,
+                     std::hypot(here.position.x - known.x, here.position.y - known.y), known.x, known.y, known.z,
+                     v.stays ? ", and stays there" : "");
                 goes_back();
             }
             continue;

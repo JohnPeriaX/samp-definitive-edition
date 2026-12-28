@@ -59,6 +59,8 @@ public:
     // Once after that, when it rests: it has moved in this game alone and goes back to where the server has it. The
     // next one to get in would tell of a place far off, and the server would take the vehicle back with the player on it.
     bool astray(const Vec3& here, const Vec3& known, bool floats);
+    // It goes off however often it is put back: it stands on a slope, and does so in this game alone.
+    bool slides() const { return strays_ >= 2; }
 
 private:
     enum class Mode : uint8_t { kSettles, kRests, kRolls } mode_ = Mode::kSettles;
@@ -66,6 +68,7 @@ private:
     uint64_t since_ = 0;  // in this mode
     uint64_t still_ = 0;  // since when it has not moved, 0 = it does
     bool unheard_ = false;
+    int strays_ = 0;  // since somebody left the wheel
 };
 
 // The speed to tell of a vehicle with passengers only. One that gets faster with nobody at the wheel passes for a cheat

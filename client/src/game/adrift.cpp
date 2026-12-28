@@ -104,6 +104,7 @@ void Watch::settles() {
 void Watch::rolls_on() {
     mode_ = Mode::kRolls;
     still_ = 0;
+    strays_ = 0;
 }
 
 bool Watch::look(const State& now, bool floats, uint64_t now_ms) {
@@ -139,7 +140,9 @@ bool Watch::astray(const Vec3& here, const Vec3& known, bool floats) {
     if (mode_ != Mode::kRests || !unheard_) return false;
     unheard_ = false;
     // Not by its height: this game's ground is not everywhere as high as SA's.
-    return std::hypot(here.x - known.x, here.y - known.y) > (floats ? kAstrayAfloat : kAstray);
+    if (std::hypot(here.x - known.x, here.y - known.y) <= (floats ? kAstrayAfloat : kAstray)) return false;
+    ++strays_;
+    return true;
 }
 
 Vec3 coasting(const Vec3& speed, const Vec3& told) {
