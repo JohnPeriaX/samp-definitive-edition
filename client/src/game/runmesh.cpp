@@ -1,14 +1,18 @@
 #include "game/runmesh.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <map>
+#include <set>
 #include <utility>
 
 namespace sampde::runmesh {
 namespace {
 
 constexpr float kSmoothCos = 0.64f;  // faces that meet at less than 50 degrees are one rounded surface
+constexpr uint32_t kSolid = 250;     // of 255: a corner's alpha from here on is no fading
+constexpr uint32_t kBeamEnds = 8, kBeamMost = 128;  // a beam of light is gone at its one end and see-through at the other
 
 Vector operator-(const Vector& a, const Vector& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 Vector operator+(const Vector& a, const Vector& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
@@ -46,6 +50,37 @@ uint32_t painted(const rwmodel::Model& model, const rwmodel::Part& part) {
            static_cast<uint32_t>(sum[2] / part.count);
 }
 
+struct Fading {
+    uint32_t least = 255, most = 0;  // the alpha of the part's corners
+    bool any() const { return least < kSolid; }
+};
+Fading fading_of(const rwmodel::Model& model, const rwmodel::Part& part) {
+    Fading f;
+    for (uint32_t i = part.first; i < part.first + part.count; ++i) {
+        const uint32_t alpha = model.vertices[model.indices[i]].colour >> 24;
+        f.least = std::min(f.least, alpha);
+        f.most = std::max(f.most, alpha);
+    }
+    return f;
+}
+
+// The coordinates of a beam's texture out of how solid its corners are. The gradient of this game's beams has 16 rows:
+// from the middle of the first to the middle of the last, as it would begin anew beyond.
+void lay_out_beam(Section& s, float most) {
+    float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
+    for (const Vector& v : s.vertices) {
+        lo[0] = std::min(lo[0], v.x), hi[0] = std::max(hi[0], v.x);
+        lo[1] = std::min(lo[1], v.y), hi[1] = std::max(hi[1], v.y);
+    }
+    const int across = hi[0] - lo[0] >= hi[1] - lo[1] ? 0 : 1;
+    const float width = std::max(hi[across] - lo[across], 1.0f);
+    constexpr float kRows = 16;
+    for (size_t i = 0; i < s.vertices.size(); ++i) {
+        const float at = across ? s.vertices[i].y : s.vertices[i].x, gone = 1 - std::min(s.fades[i].a / most, 1.0f);
+        s.uvs[i] = {(at - lo[across]) / width, (0.5f + gone * (kRows - 1)) / kRows};
+    }
+}
+
 }  // namespace
 
 void build(const rwmodel::Model& model, bool both_sides, Mesh& out) {
@@ -80,8 +115,12 @@ void build(const rwmodel::Model& model, bool both_sides, Mesh& out) {
                     ? model.dictionaries[static_cast<size_t>(part.texture)] : model.txd;
         const uint32_t c = part.colour;  // 0xAABBGGRR
         if (c != 0xFFFFFFFF) s.colour = (c & 0xFF00FF00) | (c & 0xFF) << 16 | (c >> 16 & 0xFF);
-        if (s.texture.empty() && !s.colour) s.colour = painted(model, part);
+        const Fading fading = fading_of(model, part);
+        s.beam = fading.least <= kBeamEnds && fading.most <= kBeamMost && fading.most > kBeamEnds &&
+                 (s.texture.empty() || s.texture == "white");
+        if ((s.texture.empty() || s.beam) && !s.colour) s.colour = painted(model, part);
         std::map<std::pair<uint32_t, std::array<int32_t, 4>>, int32_t> known;
+        std::set<std::array<Place, 3>> beam_faces;  // SA has each of a beam's twice, one for either side: one shows from both
         for (uint32_t i = part.first; i + 2 < part.first + part.count; i += 3) {
             const Face& face = faces[i / 3];
             if (!face.real) continue;
@@ -92,6 +131,11 @@ void build(const rwmodel::Model& model, bool both_sides, Mesh& out) {
                 index[k] = model.indices[i + static_cast<uint32_t>(k)];
                 p[k] = at[index[k]];
                 uv[k] = {model.vertices[index[k]].uv[0], model.vertices[index[k]].uv[1]};
+            }
+            if (s.beam) {
+                std::array<Place, 3> corners{place_of(p[0]), place_of(p[1]), place_of(p[2])};
+                std::sort(corners.begin(), corners.end());
+                if (!beam_faces.insert(corners).second) continue;
             }
             // Along u and along v, for the normal maps.
             const Vector e1 = p[1] - p[0], e2 = p[2] - p[0];
@@ -118,12 +162,14 @@ void build(const rwmodel::Model& model, bool both_sides, Mesh& out) {
                     s.normals.push_back(n);
                     s.uvs.push_back(uv[k]);
                     s.tangents.push_back({t, flip, {}});
+                    if (fading.any()) s.fades.push_back({1, 1, 1, static_cast<float>(model.vertices[index[k]].colour >> 24) / 255.0f});
                 }
                 s.triangles.push_back(it->second);
             }
         }
         if (s.triangles.empty()) continue;
-        if (both_sides) {
+        if (s.beam) lay_out_beam(s, static_cast<float>(fading.most) / 255.0f);
+        if (both_sides && !s.beam) {
             const int32_t front = static_cast<int32_t>(s.vertices.size());
             const size_t corners = s.triangles.size();
             for (int32_t i = 0; i < front; ++i) {
@@ -132,6 +178,7 @@ void build(const rwmodel::Model& model, bool both_sides, Mesh& out) {
                 s.normals.push_back(s.normals[j] * -1.0f);
                 s.uvs.push_back(Uv(s.uvs[j]));
                 s.tangents.push_back({s.tangents[j].x, !s.tangents[j].flip, {}});
+                if (!s.fades.empty()) s.fades.push_back(Colour(s.fades[j]));
             }
             for (size_t i = 0; i < corners; i += 3)
                 for (const size_t k : {i, i + 2, i + 1}) s.triangles.push_back(s.triangles[k] + front);
