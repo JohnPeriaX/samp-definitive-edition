@@ -21,6 +21,7 @@
 #include "game/gangzones.h"
 #include "game/mapmark.h"
 #include "game/memory.h"
+#include "game/mounted.h"
 #include "game/native.h"
 #include "game/objects.h"
 #include "game/offsets.h"
@@ -34,6 +35,7 @@
 #include "game/vehicleprototype.h"
 #include "game/vehicle_handling_instance.h"
 #include "game/seats.h"
+#include "game/stance.h"
 #include "game/wreck.h"
 #include "hooks.h"
 #include "log.h"
@@ -68,6 +70,9 @@ constexpr ULONGLONG kStrobeOverMs = 1500;   // a strobe light changes several ti
 constexpr ULONGLONG kFlyingMs = 2000;        // a helicopter whose pilot's first packet comes this soon was in the air
 constexpr float kMostTurn = 0.02f;           // of a followed vehicle, per tick and axis
 constexpr float kUnderWheels = 0.5f;         // metres: the ground its driver is on
+constexpr float kOnWheels = 0.9f;            // how far up the roof points: it stands on the wheels, not on its side
+constexpr float kOtherMake = 0.3f;           // metres lower: worth a line in the log
+constexpr float kDeeper = 0.4f;              // metres into the ground: no spring gives way that far
 constexpr float kLongest = 50.0f;            // metres: no part of a vehicle is farther from its middle
 constexpr float kSeatFromMiddle = 8.0f;      // and no seat farther than this
 constexpr int kFirstComponent = 1000, kLastComponent = 1193;
@@ -110,6 +115,8 @@ struct Vehicle {
     follow::Track track;
     follow::Glider glider;
     follow::Turner turner;
+    stance::Stance stance;
+    float raised = 0;           // what that adds to the height in the last packet
     ULONGLONG made_at = 0;      // when it came into the world here
     bool driven = false;
     bool own_ground = false;    // where its driver has it no other vehicle carries it
@@ -331,10 +338,8 @@ bool has_component(uintptr_t c, int component) {
     return std::find(on, on + off::kVehicleUpgradeCount, component) != on + off::kVehicleUpgradeCount;
 }
 
-// The bottles of nitro are full again (CAutomobile::NitrousControl with their number, as when they are put on).
-void refill(uintptr_t c, int component) {
-    const int8_t boosts = component == kNitro5 ? 5 : component == kNitro10 ? 10 : 2;
-    mem::fn<void(__fastcall*)(uintptr_t, int8_t)>(off::kFnNitrousControl)(c, boosts);
+bool refill(uintptr_t c, int component) {
+    return mounted::fill_nitro(c, component == kNitro5 ? 5 : component == kNitro10 ? 10 : 2);
 }
 
 // All in one frame, as samp.dll does it (0xb1a70, 0xb1b50): the car is never drawn without a part that is only changed.
@@ -350,10 +355,8 @@ void work_on_components(Vehicle& v, uintptr_t c, int id) {
     for (Parts::Step& s : steps) {
         if (s.what != Do::kRenew) continue;
         const bool nitro = s.component >= kNitro5 && s.component <= kNitro10;
-        static const bool refills = hooks::check("CAutomobile::NitrousControl", &mem::at<uint8_t>(off::kFnNitrousControl),
-                                                 off::kSigNitrousControl);
-        if (nitro && refills && has_component(c, s.component)) refill(c, s.component);
-        else if (nitro || !has_component(c, s.component)) s.what = Do::kPutOn;  // the game takes the old one off
+        const bool on = has_component(c, s.component);
+        if (nitro ? !on || !refill(c, s.component) : !on) s.what = Do::kPutOn;  // the game takes the old one off
     }
     std::erase_if(steps, [](const Parts::Step& s) { return s.what == Do::kRenew; });
 
@@ -592,6 +595,12 @@ void move(int id, Vehicle& v, uintptr_t c, const follow::Track& track, bool glid
         const follow::Body body = {car::floats(c), stands(c), [c](const Vec3& place) {
                                        float floor = 0;
                                        return footing::floor_under(place, car::depth(c) + kUnderWheels, floor, c);
+                                   },
+                                   [c, top = at.position.z](const Vec3& place) {
+                                       float floor = 0;
+                                       const float rest = car::rest_height(c);
+                                       return rest > 0 && footing::floor_under({place.x, place.y, top}, rest + kUnderWheels, floor, 0, c) &&
+                                              place.z < floor + rest - kDeeper && place.z > floor - kDeeper;
                                    }};
         to = follow::correct(at, track, frame, body, v.turner);
     }
@@ -663,12 +672,24 @@ void follow_driver(int id, Vehicle& v, uintptr_t c, uint64_t now) {
     // One that came into view with somebody at the controls has been flying for a while.
     if (v.first && car::kind(c) == car::Kind::Heli && car::engine(c) && GetTickCount64() - v.made_at < kFlyingMs)
         car::rotor_at_speed(c);
-    move(id, v, c, v.track, glides, now);
     if (v.fresh) {
+        const Vec3& there = v.track.last.position;
         float floor = 0;
-        v.own_ground = glides || car::floats(c) ||
-                       footing::floor_under(v.track.last.position, car::depth(c) + kUnderWheels, floor);
+        const bool swims = car::floats(c), ground = !swims && footing::floor_under(there, car::depth(c) + kUnderWheels, floor, 0, c);
+        v.own_ground = glides || swims || ground;
+        v.raised = 0;
+        if (const float rest = car::rest_height(c), theirs = there.z - floor; ground && rest > 0) {
+            const float before = v.stance.lift();
+            if (rot::to_basis(v.track.last.rotation).up.z > kOnWheels) v.stance.look(rest, theirs);
+            v.raised = v.stance.lift(rest, theirs);
+            if (before == 0 && v.stance.lift() > kOtherMake)
+                DLOG("vehicles: vehicle %d (model %u) is another one for its driver: %.2f m above the road, ours %.2f", id, v.info.model,
+                     theirs, rest);
+        }
     }
+    follow::Track track = v.track;
+    track.last.position.z += v.raised;
+    move(id, v, c, track, glides, now);
     if (v.own_ground) g_others.push_back(c);
     if (v.fresh) {
         car::set_health(c, s.car_health);

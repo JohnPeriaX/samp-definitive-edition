@@ -19,6 +19,9 @@ namespace sampde::net {
 namespace {
 
 constexpr size_t kMaxDatagram = 576 - 28;  // MTU minus IP and UDP headers, as RakNet counts it
+constexpr size_t kMostAckBits = kMaxDatagram * 8 - 1 - 18;  // beside the first bit and the number of ranges
+constexpr uint64_t kTellHeldMs = 10000;
+constexpr int kRefusedInARow = 5;
 constexpr uint16_t kCookieXor = 0x6969;    // SAMP_PETARDED in open.mp
 constexpr uint64_t kOpenRetryMs = 1000;
 constexpr int kOpenTriesPerReport = 8;
@@ -92,6 +95,7 @@ bool RakClient::connect(const std::string& host, uint16_t port, const std::strin
     reset_link();
     cookie_ = 0;
     open_tries_ = 0;
+    early_ = false;
     next_open_ = 0;
     state_since_ = last_recv_ = now_ms();
     state_ = State::Requesting;
@@ -127,19 +131,22 @@ void RakClient::reset_link() {
     seq_read_.fill(0);
     out_.clear();
     acks_.clear();
+    refused_ = 0;
+    hello_ = false;
     for (auto& h : held_) h.clear();
     splits_.clear();
     std::fill(seen_.begin(), seen_.end(), uint8_t{0});
     seen_any_ = false;
     seen_hi_ = 0;
-    numbers_any_ = false;
+    numbers_ = {};
     srtt_ms_ = 0;
     token_ = 0;
     player_index_ = 0;
 }
 
-void RakClient::fail(uint8_t reason, std::vector<Packet>& out) {
-    out.push_back(Packet{{reason}, 8});
+void RakClient::fail(std::vector<uint8_t> reason, std::vector<Packet>& out) {
+    const size_t bits = reason.size() * 8;
+    out.push_back(Packet{std::move(reason), bits});
     close_socket();
     state_ = State::Closed;
 }
@@ -174,6 +181,13 @@ void RakClient::send_open_request() {
     uint8_t b[3] = {id::kOpenConnectionRequest, 0, 0};
     std::memcpy(b + 1, &cookie_, 2);
     send_raw(b, 3);
+}
+
+void RakClient::request_connection() {
+    reset_link();
+    std::vector<uint8_t> request{id::kConnectionRequest};
+    request.insert(request.end(), password_.begin(), password_.end());
+    queue(request.data(), static_cast<uint32_t>(request.size() * 8), Reliability::Reliable, 0);
 }
 
 void RakClient::queue(const uint8_t* data, uint32_t bits, Reliability rel, uint8_t channel) {
@@ -218,66 +232,68 @@ void RakClient::flush(uint64_t now) {
     if (sock_of(sock_) == kNoSocket) return;
 
     std::vector<OutMsg*> due;
+    OutMsg* hello = nullptr;
     for (auto& m : out_) {
-        if (m.next_send <= now) due.push_back(&m);
+        if (hello_ && m.number == hello_number_) hello = &m;
+        else if (m.next_send <= now) due.push_back(&m);
     }
-    if (due.empty() && acks_.empty()) return;
+    if (hello && due.empty() && hello->next_send <= now) due.push_back(hello);
+
+    BitStream dg;
+    const auto put = [&](OutMsg& m) {
+        const uint8_t rel = static_cast<uint8_t>(m.rel);
+        dg.write_u16(m.number);
+        dg.write_bits(&rel, 4);
+        if (has_ordering(rel)) {
+            dg.write_bits(&m.channel, 5);
+            dg.write_u16(m.order_index);
+        }
+        dg.write_bit(false);  // never split
+        dg.write_compressed_u16(static_cast<uint16_t>(m.bits));
+        dg.write_aligned_bytes(m.data.data(), m.data.size());
+        if (m.sends++ == 0) {
+            m.first_send = now;
+            ++stats_.messages_out;
+        } else {
+            ++stats_.resent;
+        }
+        uint64_t rto = srtt_ms_ ? srtt_ms_ * 2 + 100 : 500;
+        rto = std::clamp<uint64_t>(rto, 150, 2000) * std::min(m.sends, 4);
+        m.next_send = now + rto;
+    };
 
     size_t i = 0;
-    bool first = true;
-    while (first || i < due.size()) {
-        BitStream dg;
-        if (first && !acks_.empty()) {
-            std::sort(acks_.begin(), acks_.end());
-            acks_.erase(std::unique(acks_.begin(), acks_.end()), acks_.end());
-            std::vector<std::pair<uint16_t, uint16_t>> ranges;
-            for (uint16_t n : acks_) {
-                if (!ranges.empty() && ranges.back().second + 1 == n)
-                    ranges.back().second = n;
-                else
-                    ranges.emplace_back(n, n);
-            }
-            acks_.clear();
-            dg.write_bit(true);
-            dg.write_compressed_u16(static_cast<uint16_t>(ranges.size()));
-            for (const auto& r : ranges) {
+    while (i < due.size() || acks_.any(now)) {
+        dg = BitStream();
+        const std::vector<AckPace::Range> acked = acks_.take(now, kMostAckBits);
+        dg.write_bit(!acked.empty());
+        if (!acked.empty()) {
+            dg.write_compressed_u16(static_cast<uint16_t>(acked.size()));
+            for (const AckPace::Range& r : acked) {
                 dg.write_bit(r.first == r.second);
                 dg.write_u16(r.first);
                 if (r.first != r.second) dg.write_u16(r.second);
             }
-        } else {
-            dg.write_bit(false);
         }
-        first = false;
 
+        // Until the server has the message that completes the connection it throws away whatever else comes, the request to
+        // join for good. So nothing goes without that message, or before it.
+        if (hello && i < due.size() && due[i] != hello) put(*hello);
         size_t count = 0;
         while (i < due.size()) {
             OutMsg& m = *due[i];
-            const uint8_t rel = static_cast<uint8_t>(m.rel);
-            const size_t header_bits = 16 + 4 + (has_ordering(rel) ? 21 : 0) + 1 + 17 + 7;
-            if (count > 0 && (dg.bits() + header_bits + m.bits + 7) / 8 > kMaxDatagram) break;
-            dg.write_u16(m.number);
-            dg.write_bits(&rel, 4);
-            if (has_ordering(rel)) {
-                dg.write_bits(&m.channel, 5);
-                dg.write_u16(m.order_index);
-            }
-            dg.write_bit(false);  // never split
-            dg.write_compressed_u16(static_cast<uint16_t>(m.bits));
-            dg.write_aligned_bytes(m.data.data(), m.data.size());
+            const size_t header_bits = 16 + 4 + (has_ordering(static_cast<uint8_t>(m.rel)) ? 21 : 0) + 1 + 17 + 7;
+            if ((count > 0 || !acked.empty()) && (dg.bits() + header_bits + m.bits + 7) / 8 > kMaxDatagram) break;
+            put(m);
             ++count;
             ++i;
-            if (m.sends++ == 0) {
-                m.first_send = now;
-                ++stats_.messages_out;
-            } else {
-                ++stats_.resent;
-            }
-            uint64_t rto = srtt_ms_ ? srtt_ms_ * 2 + 100 : 500;
-            rto = std::clamp<uint64_t>(rto, 150, 2000) * std::min(m.sends, 4);
-            m.next_send = now + rto;
         }
         send_raw(dg.data(), dg.bytes());
+    }
+    if (acks_.waiting() && now - held_told_ >= kTellHeldMs) {
+        held_told_ = now;
+        NLOG("net: the server sends more messages a second than it lets a client acknowledge: %zu of them wait",
+             acks_.waiting());
     }
 
     // Unreliable messages go out once; reliable ones stay until acked.
@@ -287,6 +303,7 @@ void RakClient::flush(uint64_t now) {
 }
 
 void RakClient::on_ack(uint16_t number, uint64_t now) {
+    if (number == hello_number_) hello_ = false;
     for (auto it = out_.begin(); it != out_.end(); ++it) {
         if (it->number == number && it->sends > 0 && is_reliable(static_cast<uint8_t>(it->rel))) {
             if (it->sends == 1) {
@@ -301,23 +318,6 @@ void RakClient::on_ack(uint16_t number, uint64_t now) {
     }
 }
 
-// The server numbers every message it sends: a number skipped was lost on the way, unless it comes later.
-void RakClient::count_number(uint16_t number) {
-    if (!numbers_any_) {
-        numbers_any_ = true;
-        numbers_hi_ = number;
-        return;
-    }
-    const int16_t ahead = static_cast<int16_t>(number - numbers_hi_);
-    if (ahead > 0) {
-        stats_.lost_in += static_cast<uint64_t>(ahead - 1);
-        numbers_hi_ = number;
-    } else if (ahead < 0) {
-        ++stats_.late_in;
-        if (stats_.lost_in) --stats_.lost_in;
-    }
-}
-
 RakClient::Stats RakClient::take_stats() {
     Stats s = stats_;
     s.unacked = 0;
@@ -325,6 +325,9 @@ RakClient::Stats RakClient::take_stats() {
         if (m.sends > 0 && is_reliable(static_cast<uint8_t>(m.rel))) ++s.unacked;
         if (m.sends == 0) ++s.queued;
     }
+    s.acks_held = acks_.waiting();
+    s.lost_in = numbers_.lost(now_ms());
+    s.late_in = numbers_.late();
     stats_.ack_min_ms = stats_.ack_max_ms = 0;
     return s;
 }
@@ -370,6 +373,12 @@ void RakClient::update(std::vector<Packet>& out, int wait_ms) {
             send_open_request();
             ++open_tries_;
             next_open_ = now + kOpenRetryMs;
+            if (cookie_ && !early_) {
+                // Its answer may have been lost. Then the server waits for the next step and ignores every other open request
+                // for ten seconds; and one that has not opened the connection ignores the next step.
+                request_connection();
+                early_ = true;
+            }
         }
         break;
     case State::Connecting:
@@ -379,6 +388,7 @@ void RakClient::update(std::vector<Packet>& out, int wait_ms) {
             state_ = State::Requesting;
             state_since_ = now;
             open_tries_ = 0;
+            early_ = false;
             next_open_ = now;
             out.push_back(Packet{{id::kConnectionAttemptFailed}, 8});
         }
@@ -386,7 +396,7 @@ void RakClient::update(std::vector<Packet>& out, int wait_ms) {
     case State::Connected:
         if (now - last_recv_ > kSilenceTimeoutMs) {
             NLOG("net: nothing from the server for %llu ms", static_cast<unsigned long long>(now - last_recv_));
-            fail(id::kConnectionLost, out);
+            fail({id::kConnectionLost}, out);
             return;
         }
         break;
@@ -429,7 +439,12 @@ void RakClient::receive(std::vector<Packet>& out, int wait_ms) {
         // datagram is never shorter than 3 bytes.
         if (n <= 2 || (n == 3 && buf[0] == id::kOpenConnectionCookie && state_ == State::Requesting))
             on_offline(buf, static_cast<size_t>(n), now, out);
-        else if (state_ == State::Connecting || state_ == State::Connected)
+        else if (state_ == State::Requesting && early_) {
+            NLOG("net: the server had opened the connection, its answer was lost");
+            state_ = State::Connecting;
+            state_since_ = now;
+        }
+        if (n > 2 && (state_ == State::Connecting || state_ == State::Connected))
             on_datagram(buf, static_cast<size_t>(n), now, out);
     }
 }
@@ -449,13 +464,10 @@ void RakClient::on_offline(const uint8_t* data, size_t len, uint64_t now, std::v
     case id::kOpenConnectionReply:
         if (state_ == State::Requesting) {
             NLOG("net: server opened the connection, sending the connection request");
-            reset_link();
+            if (!early_) request_connection();
+            for (OutMsg& m : out_) m.next_send = now;
             state_ = State::Connecting;
             state_since_ = now;
-            std::vector<uint8_t> req;
-            req.push_back(id::kConnectionRequest);
-            req.insert(req.end(), password_.begin(), password_.end());
-            queue(req.data(), static_cast<uint32_t>(req.size() * 8), Reliability::Reliable, 0);
         }
         break;
     case id::kNoFreeIncomingConnections:
@@ -469,7 +481,13 @@ void RakClient::on_offline(const uint8_t* data, size_t len, uint64_t now, std::v
     case id::kConnectionBanned:
         if (state_ == State::Requesting || state_ == State::Connecting) {
             NLOG("net: banned");
-            fail(id::kConnectionBanned, out);
+            fail({id::kConnectionBanned}, out);
+        } else if (state_ == State::Connected && ++refused_ >= kRefusedInARow) {
+            // Only an address without a connection gets this answer: the server has closed ours and tells nothing else.
+            acks_.stricter();
+            NLOG("net: the server has closed the connection and refuses this address for now; from now on %zu acks in %.1f s",
+                 acks_.per_window(), AckPace::kWindowMs / 1000.0);
+            fail({id::kConnectionLost, id::kConnectionBanned}, out);
         }
         break;
     default:
@@ -499,6 +517,7 @@ bool RakClient::parse_message(BitStream& bs, InMsg& m) {
 }
 
 void RakClient::on_datagram(const uint8_t* data, size_t len, uint64_t now, std::vector<Packet>& out) {
+    refused_ = 0;
     BitStream bs(data, len);
     bool has_acks = false;
     if (!bs.read_bit(has_acks)) return;
@@ -526,14 +545,14 @@ void RakClient::on_datagram(const uint8_t* data, size_t len, uint64_t now, std::
 
 void RakClient::on_message(InMsg&& m, uint64_t now, std::vector<Packet>& out) {
     if (is_reliable(m.rel)) {
-        acks_.push_back(m.number);  // ack duplicates too: our first ack may have been lost
+        acks_.came(m.number, now, srtt_ms_);  // duplicates too: our first ack may have been lost
         if (seen_before(m.number)) {
             ++stats_.twice_in;
             return;
         }
     }
     ++stats_.messages_in;
-    count_number(m.number);
+    numbers_.came(m.number, now);
 
     if (m.split) {
         if (m.split_count == 0 || m.split_count > kMaxSplitCount || m.split_index >= m.split_count) return;
@@ -644,7 +663,8 @@ void RakClient::deliver(InMsg&& m, uint64_t now, std::vector<Packet>& out) {
         hello.write_u8(id::kNewIncomingConnection);
         hello.write_u32(server_addr_);
         hello.write_u16(server_port_);
-        send(hello, Reliability::Reliable);
+        hello_number_ = next_number_;
+        hello_ = send(hello, Reliability::Reliable);
         NLOG("net: connected, player index %u", player_index_);
         out.push_back(Packet{std::move(m.data), m.bits});
         return;
@@ -655,7 +675,7 @@ void RakClient::deliver(InMsg&& m, uint64_t now, std::vector<Packet>& out) {
     case id::kConnectionLost:
         NLOG("net: closed by the server (%u)", mid);
         flush(now);  // ack it
-        fail(mid, out);
+        fail({mid}, out);
         return;
     default:
         out.push_back(Packet{std::move(m.data), m.bits});

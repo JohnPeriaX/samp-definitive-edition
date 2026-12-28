@@ -1,5 +1,6 @@
 #include "game/footing.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "game/memory.h"
@@ -17,6 +18,9 @@ using ped::Vec3;
 constexpr float kSunk = 0.35f;  // metres under its floor: it went through, or the floor came after it had fallen
 constexpr float kSame = 0.2f;   // floors that differ less are the same one
 constexpr int kTries = 3;       // a floor it went through so often does not carry it
+constexpr int kMostLinks = 4;   // one thing on another one on the vehicle,
+constexpr int kMostPast = 8;    // and their surfaces above each other
+constexpr float kThin = 0.01f;
 
 // CEventInAir::AffectsPed. The game asks it for a ped that stands on nothing: true, and the ped drops what it does and
 // falls, with the pictures of falling.
@@ -63,21 +67,37 @@ Watch::Do Watch::look(bool held, bool found, float floor, float feet) {
     return Do::kHold;
 }
 
-bool floor_under(const Vec3& p, float reach, float& height, uintptr_t but) {
+bool hangs_on(uintptr_t thing, uintptr_t carrier) {
+    for (int links = 0; thing && links < kMostLinks; ++links) {
+        if ((field<uint8_t>(thing, off::kEntityStatus) & 7) != off::kEntityIsObject) return false;
+        thing = field<uintptr_t>(thing, off::kPedAttachedTo);
+        if (thing && thing == carrier) return true;
+    }
+    return false;
+}
+
+bool floor_under(const Vec3& p, float reach, float& height, uintptr_t but, uintptr_t whose) {
     // bool CWorld::ProcessLineOfSight(a, b, CColPoint& hit, CEntity*& what, buildings, vehicles, peds, objects, dummies,
     //                                 see_through, camera, shoot_through, ?)
     using Fn = bool(__fastcall*)(const Vec3*, const Vec3*, float*, uintptr_t*, bool, bool, bool, bool, bool, bool, bool, bool,
                                  uintptr_t);
-    alignas(16) float hit[32] = {};  // the point comes first
-    uintptr_t what = 0;
+    Vec3 from = p;
     const Vec3 end = {p.x, p.y, p.z - reach};
     uintptr_t& ignored = mem::at<uintptr_t>(off::kIgnoredEntity);
     const uintptr_t before = ignored;
     ignored = but;
-    const bool found = mem::fn<Fn>(off::kFnProcessLineOfSight)(&p, &end, hit, &what, true, but != 0, false, true, false, false,
-                                                               false, false, 0);
+    bool found = false;
+    for (int past = 0; !found && past < kMostPast && from.z > end.z; ++past) {
+        alignas(16) float hit[32] = {};  // the point comes first
+        uintptr_t what = 0;
+        if (!mem::fn<Fn>(off::kFnProcessLineOfSight)(&from, &end, hit, &what, true, but != 0, false, true, false, false, false,
+                                                     false, 0))
+            break;
+        found = !hangs_on(what, but) && !hangs_on(what, whose);
+        if (found) height = hit[2];
+        else from.z = std::min(hit[2], from.z) - kThin;
+    }
     ignored = before;
-    if (found) height = hit[2];
     return found;
 }
 

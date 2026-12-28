@@ -1029,16 +1029,59 @@ void destroy(ue::Ref& component) {
     component = {};
 }
 
+// On a bone, where its relative place says there.
+bool attach(uintptr_t component, uintptr_t skeleton, const ue::Name& bone) {
+    struct {
+        uintptr_t parent;
+        ue::Name socket;
+        uint8_t location, rotation, scale;  // EAttachmentRule::KeepRelative
+        bool weld, out;
+    } p{skeleton, bone, 0, 0, 0, false, false};
+    static_assert(sizeof(p) == 24);
+    return ue::call(component, "K2_AttachToComponent", &p, sizeof(p)) && p.out;
+}
+
+bool place_there(uintptr_t component, const rot::Worn& place) {
+    // K2_SetRelativeTransform(const FTransform& NewTransform, bool bSweep, FHitResult& SweepHitResult, bool bTeleport)
+    struct alignas(16) {
+        Transform to;
+        uint8_t rest[208 - sizeof(Transform)] = {};
+    } p;
+    p.to.rotation[0] = place.rotation.x, p.to.rotation[1] = place.rotation.y;
+    p.to.rotation[2] = place.rotation.z, p.to.rotation[3] = place.rotation.w;
+    for (int i = 0; i < 3; ++i) p.to.translation[i] = place.location[i], p.to.scale[i] = place.scale[i];
+    return ue::call(component, "K2_SetRelativeTransform", &p, sizeof(p));
+}
+
+struct HangJob {
+    uintptr_t body, thing;
+    const char *socket, *bone;
+    const rot::Worn* place;
+};
+
+void hang_inner(const HangJob& job) {
+    const uintptr_t skeleton = bones::skeleton_of(job.body), root = mem::field<uintptr_t>(job.thing, off::kUeRootComponent);
+    struct {
+        ue::Name name;
+        bool there;
+    } socket{};
+    static_assert(sizeof(socket) == 12);
+    ue::Name bone;
+    if (!skeleton || !root || !ue::make_name(job.socket, socket.name) ||
+        !ue::call(skeleton, "DoesSocketExist", &socket, sizeof(socket)) || socket.there)
+        return;
+    const bool done = bones::named(skeleton, job.bone, bone) && attach(root, skeleton, bone) && place_there(root, *job.place);
+    static int told = 0;
+    if (told++ < 20)
+        SLOG("materials: %s %s %s", ue::name_of(job.thing).c_str(), done ? "hangs on" : "does not go on", job.bone);
+}
+
 void wear_inner(WearJob& job) {
     job.result = Result::not_ready;
     const Wearing& w = *job.what;
     const uintptr_t skeleton = bones::skeleton_of(job.actor);
-    if (!skeleton) return;
     ue::Name bone;
-    if (!ue::make_name(w.bone, bone)) {
-        job.result = Result::failed;
-        return;
-    }
+    if (!skeleton || !bones::named(skeleton, w.bone, bone)) return;
     Transform place;
     place.rotation[0] = w.place.rotation.x, place.rotation[1] = w.place.rotation.y;
     place.rotation[2] = w.place.rotation.z, place.rotation[3] = w.place.rotation.w;
@@ -1088,15 +1131,8 @@ void wear_inner(WearJob& job) {
     }
     uint8_t movable = 2;  // EComponentMobility::Movable: a static one does not go on a moving parent
     ue::call(made, "SetMobility", &movable, sizeof(movable));
-    struct {
-        uintptr_t parent;
-        ue::Name socket;
-        uint8_t location, rotation, scale;  // EAttachmentRule::KeepRelative: the place given stays, on the bone
-        bool weld, out;
-    } attach{skeleton, bone, 0, 0, 0, false, false};
-    static_assert(sizeof(attach) == 24);
     ue::Ref mesh = ue::ref_to(made);
-    if (!ue::call(made, "K2_AttachToComponent", &attach, sizeof(attach)) || !attach.out) {
+    if (!attach(made, skeleton, bone)) {
         destroy(mesh);
         SLOG("materials: model %d does not go on bone %s", w.model, w.bone.c_str());
         job.result = Result::failed;
@@ -1115,6 +1151,15 @@ void take_off_worn(WearJob& job) { destroy(job.worn->mesh), job.worn->actor = {}
 bool guarded(WearJob* job, void (*what)(WearJob&)) {
     __try {
         what(*job);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool guarded(const HangJob& job) {
+    __try {
+        hang_inner(job);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -1311,16 +1356,12 @@ void take_off(Worn& worn) {
 }
 
 bool put(Worn& worn, const rot::Worn& place) {
-    if (g_broken || !ue::ready() || !ue::there(worn.mesh)) return false;
-    // K2_SetRelativeTransform(const FTransform& NewTransform, bool bSweep, FHitResult& SweepHitResult, bool bTeleport)
-    struct alignas(16) {
-        Transform to;
-        uint8_t rest[208 - sizeof(Transform)] = {};
-    } p;
-    p.to.rotation[0] = place.rotation.x, p.to.rotation[1] = place.rotation.y;
-    p.to.rotation[2] = place.rotation.z, p.to.rotation[3] = place.rotation.w;
-    for (int i = 0; i < 3; ++i) p.to.translation[i] = place.location[i], p.to.scale[i] = place.scale[i];
-    return ue::call(worn.mesh.object, "K2_SetRelativeTransform", &p, sizeof(p));
+    return !g_broken && ue::ready() && ue::there(worn.mesh) && place_there(worn.mesh.object, place);
+}
+
+void hang_elsewhere(uintptr_t body, uintptr_t thing, const char* socket, const char* bone, const rot::Worn& place) {
+    if (g_broken || !body || !thing || !ue::ready()) return;
+    if (!guarded({body, thing, socket, bone, &place})) SLOG("materials: working with Unreal's objects failed on %s", socket);
 }
 
 bool where(const Worn& worn, rot::Quat& turn, float (&centimetres)[3]) {

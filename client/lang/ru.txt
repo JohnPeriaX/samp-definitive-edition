@@ -87,6 +87,7 @@ setting_fps_limit = Ограничение FPS
 setting_stream_volume = Громкость аудиопотока
 value_temporarily_disabled = Временно отключено
 setting_heli_keys = Клавиши вертолёта
+setting_list_memory = Помнить выбранный пункт в списках
 setting_reset = Вернуть как было
 value_as_the_game = как в игре ({language})
 value_solid = непрозрачные

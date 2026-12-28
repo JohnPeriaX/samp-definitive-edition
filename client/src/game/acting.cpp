@@ -90,7 +90,10 @@ void follow_animation(Act& a, uintptr_t ped, const net::FootSync& s, uint64_t no
     case Do::kPlay: {
         const char* whole = net::animations::name(s.anim_id);
         const char* colon = whole ? std::strchr(whole, ':') : nullptr;
-        if (colon) want(a, std::string(whole, colon).c_str(), colon + 1, net::animations::unpack(s.anim_flags));
+        if (!colon) break;
+        const std::string file(whole, colon);
+        want(a, file.c_str(), colon + 1, net::animations::unpack(s.anim_flags));
+        a.canopy.next = file == "PARACHUTE" ? parachute::part_of(colon + 1) : nullptr;
         break;
     }
     case Do::kEat: {
@@ -167,6 +170,7 @@ void follow_action(int player, Act& a, uintptr_t ped, int32_t handle, uint8_t ac
 void start_anew(int player, Act& a, int32_t handle) {
     if (a.thing) worn::hold(player, nullptr);
     if (a.stream >= 0) stop_stream(a.stream);
+    parachute::take_away(a.canopy);
     a = Act();
     a.ped = handle;
 }
@@ -188,6 +192,16 @@ void step(int player, Act& a, remote::Player* p, const net::FootSync& s, uint64_
     }
     follow_action(player, a, ped, handle, action, now);
     play_what_waits(a, handle, now);
+    parachute::update(a.canopy, handle);
+}
+
+bool arm_safely(Act& a, uintptr_t ped, int weapon) {
+    __try {
+        arm(a, ped, weapon);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
 }
 
 // False: the game's code failed (an access violation, caught here so the game goes on).
@@ -351,6 +365,14 @@ void on_foot(int player, Act& a, remote::Player* p, const net::FootSync& s, uint
          s.special_action);
 }
 
+// Between two guns the packets of a player on foot name none for a moment, and the first bullet often comes before the
+// next of them. samp.dll 0.3.7-R3 (0x15df0) takes the gun from the bullet.
+void fires(Act& a, remote::Player* p, int weapon) {
+    if (!remote::alive(p) || remote::dead(p) || remote::broken(p) || remote::busy(p) || a.failed || a.thing) return;
+    const uintptr_t ped = remote::ped(p);
+    if (!ped::in_vehicle(ped) && !arm_safely(a, ped, weapon)) a.failed = true;
+}
+
 void in_vehicle(int player, Act& a, remote::Player* p, const net::PassengerSync* seat) {
     if (!remote::alive(p) || remote::dead(p) || remote::broken(p)) return;
     remote::set_pose(p, seat && seat->cuffed ? poses::Pose::cuffed : poses::Pose::none);
@@ -365,6 +387,7 @@ void in_vehicle(int player, Act& a, remote::Player* p, const net::PassengerSync*
         worn::hold(player, nullptr);
     }
     if (a.stream >= 0) stop_stream(a.stream);
+    parachute::take_away(a.canopy);
     a.piss = a.jetpack = a.hands_up = false;  // sitting down has ended them
     if (!a.next.since) return;
     if (a.next.ordered && _stricmp(a.next.name.c_str(), "CAR_SIT") == 0) stop(a, p);  // see orders::animate()

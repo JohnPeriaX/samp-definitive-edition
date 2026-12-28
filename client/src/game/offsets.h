@@ -153,6 +153,7 @@ constexpr uintptr_t kPads = 0x53e8810;           // CPad[2]
 constexpr uintptr_t kPadSize = 0x188;
 constexpr uintptr_t kPadDisabled = 0x30;         // uint16: controls are off while not 0
 constexpr uintptr_t kPadNoCrouch = 0x15e;        // bool
+constexpr uintptr_t kPadNoStats = 0x163;         // bool: the box with the statistics of the player
 constexpr uintptr_t kPadsWait = 0x5725738;       // int32: frames for which some keys do not count, the crouch too
 
 // CPed
@@ -255,6 +256,8 @@ constexpr uintptr_t kFnSetCurrentWeapon = 0x1222c60;  // void CPed::SetCurrentWe
 constexpr char kSigSetCurrentWeapon[] = "48 89 5C 24 08 57 48 83 EC 20 48 63 FA 48 8B D9 83 FF FF";
 constexpr uintptr_t kFnRemoveWeaponModel = 0x1222440;  // void CPed::RemoveWeaponModel(ped, CWeapon*): out of its hand
 constexpr char kSigRemoveWeaponModel[] = "48 89 5C 24 08 57 48 83 EC 20 44 8B 1A 48 8B D9 41 8B D3 E8";
+constexpr uintptr_t kFnAddWeaponModel = 0x1222010;  // void CPed::AddWeaponModel(ped, int model, bool left): into its hand
+constexpr char kSigAddWeaponModel[] = "4C 8B DC 55 56 41 54 41 57 49 8D AB 28 FF FF FF 48 81 EC B8 01 00 00";
 // CWeapon's ways to fire: bool(weapon, CEntity* by, ...)
 constexpr uintptr_t kFnFireInstantHit = 0x13eeb10;
 constexpr char kSigFireInstantHit[] = "4C 8B DC 55 41 56 49 8D AB A8 FD FF FF 48 81 EC 48 03 00 00";
@@ -428,6 +431,8 @@ constexpr uint32_t kVehicleHydraulics = 0x20000;
 constexpr uintptr_t kVehicleHopping = 0xd0a;     // uint8, of an automobile: its hydraulics are at work
 constexpr uintptr_t kCarWheelsDown = 0xcdc;      // uint8: how many wheels are on the ground
 constexpr uintptr_t kBikeWheelsDown = 0xb98;
+constexpr uintptr_t kCarRestHeight = 0xc00;      // float: its middle above the road it stands on, GetHeightAboveRoad 0x1368780
+constexpr uintptr_t kBikeRestHeight = 0xb08;     // 0x1395730
 constexpr uintptr_t kVtAboveRoad = 0x1e0;        // float(): the height of its middle over the road
 constexpr uintptr_t kPlaneGearUp = 0xd54;        // float, 1 = retracted
 // Of something on two wheels: how it leans to the side, and how it would like to by its speed and its handlebars.
@@ -557,8 +562,30 @@ constexpr uintptr_t kPartStreaming = 0x108;     // ULevelStreaming*
 // byte. Then what the game wants of it: asked for, and there to be seen.
 constexpr uintptr_t kPartBox = 0x58;            // FBox
 constexpr uintptr_t kPartBoxes = 0x78;          // TArray<FBox>
-constexpr uintptr_t kBoxSize = 0x1c;
+constexpr uintptr_t kBoxSize = 0x1c, kBoxValid = 0x18;
 constexpr uintptr_t kPartAsked = 0xe0, kPartThere = 0xe1;  // uint8
+// The far copies of a part and of a quarter: the path of the mesh (FSoftObjectPath) and the pointer to the component, a
+// float behind it: how much of it is to be seen. A copy that is ordered has a component without a mesh.
+struct FarCopy { uintptr_t path, slot; };
+constexpr FarCopy kPartFar[] = {{0x18, 0x88}, {0x40, 0xb0}};
+constexpr FarCopy kQuarterFar[] = {{0x20, 0xf8}, {0x48, 0x120}, {0x70, 0x148}, {0x98, 0x170}};
+constexpr uintptr_t kFarSeen = 8;
+// The map takes the player's speed every four seconds, from the place of the last time (3 floats). One that is fast gets
+// parts later, at this share of the usual distance, and only those ahead.
+constexpr uintptr_t kMapMeasuredAt = 0x178, kMapFactor = 0x18c;  // float
+constexpr uintptr_t kVtDestroyComponent = 0x3b8;  // UActorComponent: void(this, bool promote children)
+// The game's orders for assets, a TArray in the UGameterface: whom they are for (an interface), the paths, a number of
+// their own; at +8 how many objects have come, all of them at once. And void(this, int32 id, target): an order's assets
+// are loaded. UObject* FSoftObjectPath::ResolveObject(), and its ==.
+constexpr uintptr_t kAssetOrders = 0x80, kAssetOrderSize = 0x48;
+constexpr uintptr_t kOrderTarget = 0x18, kOrderPaths = 0x20, kOrderId = 0x40, kPathSize = 0x18;
+constexpr uintptr_t kMapAsTarget = 0x30;  // the object that streams the map, as whom such an order is for
+constexpr uintptr_t kFnAssetsLoaded = 0xaf67c0;
+constexpr char kSigAssetsLoaded[] = "41 57 48 83 EC 30 44 8B 89 88 00 00 00 33 C0 4C 8B F9 45 85 C9 0F 8E CC 00 00 00 48 89 5C 24 40 48 8B 99 80 00 00 00 39";
+constexpr uintptr_t kFnResolvePath = 0x1c85750;
+constexpr char kSigResolvePath[] = "48 81 EC 68 08 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 50 08 00 00 48 83 39 00 0F 84 C3 00 00 00 80 3D";
+constexpr uintptr_t kFnSamePath = 0x1c85320;
+constexpr char kSigSamePath[] = "48 8B 02 48 39 01 75 73 8B 41 10 44 8B 42 10 41 3B C0 74 08 41 03 C0 83 F8 01 EB 55 83 F8 01 7E 57 4C 8B 42 08 4C 8D 1D";
 // The haste the game's map gets when a part the player is about to see is missing: AWorldSettings::bHighPriorityLoading,
 // and for as long s.PriorityAsyncLoadingExtraTime and s.PriorityLevelStreamingActorsUpdateExtraTime, milliseconds of a
 // frame. And gta.worldcomp.fadespeed: the copies of the town dissolve in and out for one to four seconds, times this.
@@ -611,6 +638,7 @@ constexpr uintptr_t kObjectPool = 0x572b588;
 // void* CObject::CreateRwObject(this): gives an object the actor that draws it, once its model is there and it is near.
 constexpr uintptr_t kFnObjectActor = 0x1213050;
 constexpr char kSigObjectActor[] = "48 89 5C 24 18 55 56 57 41 56 41 57 48 83 EC 20 48 0F BF 51 3A 4C 8D 3D";
+constexpr uintptr_t kObjectMadeBy = 0x1b8;  // uint8: 2 and 6 a script, 1 the map
 constexpr uintptr_t kObjectFlags = 0x1bc;  // uint32
 constexpr uint32_t kObjectIsPickup = 1;
 constexpr uintptr_t kObjectStride = 0x248;        // sizeof(CObject)
@@ -903,7 +931,10 @@ constexpr uintptr_t kCamBeta = 0x10;         // float, around
 constexpr uintptr_t kCamBetaSpeed = 0x14;
 constexpr uintptr_t kCamBetaMost = 0x18;     // float
 constexpr uintptr_t kCamFollows = 0x21;      // uint8
+constexpr uintptr_t kCamLooks = 0x23;        // uint8[3]: back, to the left, to the right
 constexpr uintptr_t kCamReset = 0x26;        // uint8: it starts anew
+constexpr uintptr_t kCamLooked = 0x3c;       // int32: the same, 3 = ahead
+constexpr int32_t kCamLooksAhead = 3;
 constexpr uintptr_t kCamLooksAt = 0xc8;      // vec3
 constexpr uintptr_t kCamView = 0x110;        // vec3, the way it looks
 constexpr uintptr_t kCamSource = 0x11c;      // vec3
@@ -976,6 +1007,15 @@ constexpr CodePatch kWatchedPoint[] = {
     {0x1104d2d, "44 0F 2F 05 7F 37 AC 03 0F 82", {0x44, 0x0F, 0x2F, 0x05, 0x07, 0x31, 0xAC, 0x03}, 8},  // step < 0.2: < 0.001
     {0x1104e72, "F3 41 0F 5F C7 F3 44 0F 58 25", {0x0F, 0x1F, 0x44, 0x00, 0x00}, 5},  // max(step, 1): the step itself
 };
+// For 0.2 seconds after a change of weapon this game takes neither a shot nor the next turn of the wheel; the original
+// knows no such time (0x60D850 and CTaskSimplePlayerOnFoot::ProcessPlayerWeapon there). jbe: nop.
+constexpr CodePatch kNoPauseAfterChange[] = {
+    {0x13608f9, "0F 86 0C F8 FF FF 8B CF", {0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 6},  // the shot
+    {0x125144f, "0F 86 D1 04 00 00 48 8D 4C 24", {0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00}, 6},  // the wheel
+};
+constexpr uintptr_t kFnWeaponOrder = 0x11f3410;      // TArray<int>* (TArray<int>* out): the slots of the weapon wheel, in turn
+constexpr char kSigWeaponOrder[] = "48 89 5C 24 18 48 89 7C 24 20 41 56 48 83 EC 20 0F B6 05 CF 88 03 04";
+constexpr uintptr_t kNextWeaponAsked = 0x1251462;    // where that returns to in CPlayerPed::ProcessWeaponSwitch
 // Where the colours of a vehicle go to its paint: "and eax, 7Fh", with FF for 7F all eight bits pass.
 constexpr CodePatch kColourMasks[] = {
     {0x13dcb33, "41 83 E0 7F E8 F4 F7 7E FF", {0x41, 0x83, 0xE0, 0xFF}, 4},
@@ -1032,6 +1072,7 @@ constexpr uintptr_t kFnSetFov = 0x126fd30;
 constexpr char kSigSetFov[] = "F3 0F 10 0D 34 C0 4B 04 84 D2 75 2C 38 15 EE A6 4B 04 74 10";
 constexpr uintptr_t kFov = 0x50321fc;          // float
 constexpr uintptr_t kAspect = 0x572bd6c;       // float
+constexpr uintptr_t kNearPlane = 0x5037144;    // float: Unreal's GNearClippingPlane, cm
 
 // The last steps of the camera behind a vehicle: walls, and what is told to the frame.
 constexpr uintptr_t kFnCamCollisionKind = 0x1124f70;  // void(int)
@@ -1111,6 +1152,18 @@ constexpr uintptr_t kKeyStatesSize = 0x354;
 constexpr uintptr_t kInputDevices = 0x5726100;   // IInputDevice*[2], asked for the UE input actions
 constexpr uintptr_t kInputDevice = 0x5726120;    // int32: which one the player uses
 constexpr uintptr_t kVtDeviceKind = 0x30;        // int(): 0 touch, 1 gamepad, 2 mouse and keyboard
+constexpr uintptr_t kMouseButtons = 0x5709d48;   // int32[3], left, right and middle: states like those of the keys
+// Every question for an input action of the keyboard ends in one of these two.
+constexpr uintptr_t kFnKeyboardState = 0xc09990;  // int(device, int action, float* value): 1 = up, 2 and 3 = down
+constexpr char kSigKeyboardState[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 41 57 48 8B 41 18 45 33 F6 48";
+constexpr uintptr_t kFnKeyboardLetGo = 0xc09ae0;  // bool(device, int action): in this frame
+constexpr char kSigKeyboardLetGo[] = "4C 8B 49 18 45 33 C0 48 63 C2 48 03 C0 45 8B 54 C1 08 45 85 D2";
+constexpr uintptr_t kVtKeyboard = 0x4226b20;     // the class of the mouse and the keyboard
+constexpr uintptr_t kKeyboardBindings = 0x18;    // TArray, an action each, of TArray: the keys it has
+constexpr int kInputActions = 0x85;
+constexpr uintptr_t kBindingSize = 0x14;         // int32 key, 127 = the mouse
+constexpr uintptr_t kBindingAction = 0x4;        // int32
+constexpr uintptr_t kBindingButton = 0xc;        // int32: 0 left, 1 right, 2 middle, 3 and 4 the wheel, 5 none
 constexpr uintptr_t kMouseMoved = 0x53e8830;     // float[2], of this frame
 constexpr uintptr_t kWheels[] = {0x5725688, 0x5725690};  // the wheels of the weapons and the radio, null = none yet
 constexpr uintptr_t kWheelShown = 0x178;         // float
@@ -1134,8 +1187,12 @@ constexpr uintptr_t kTimeScale = 0x523a2dc;      // float: the speed of the game
 constexpr uintptr_t kWheelSlowMotion = 0x1186a2a;
 constexpr char kSigWheelSlowMotion[] = "F3 0F 59 3D 1E 19 A4 03";
 constexpr uint8_t kNop8[8] = {0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00};
-constexpr uintptr_t kTimeMs = 0x523a458;         // uint32
+constexpr uintptr_t kTimeMs = 0x523a458;         // uint32, at most 300 a frame
+constexpr uintptr_t kTimeMsWhole = 0x523a998;    // uint32, all of them
+constexpr uintptr_t kTimeStepWhole = 0x523a518;  // float: kTimeStep before it is kept below 3
 constexpr uintptr_t kFrameCounter = 0x523a39c;   // uint32
+constexpr uintptr_t kFnTimerUpdate = 0x1186920;  // CTimer::Update()
+constexpr char kSigTimerUpdate[] = "48 83 EC 58 48 8B 0D 9D B2 0B 04 48 85 C9 0F 84 83 02 00 00 8B 05 1E 41";
 
 // Player control. All of them work for "the" player, so remote.cpp steers them per ped.
 constexpr uintptr_t kFnPlayerProcessControl = 0x124eaf0;  // CPlayerPed::ProcessControl(this), vtable 0x50
@@ -1203,6 +1260,29 @@ constexpr uintptr_t kFnPadGun = 0x1158a60;          // int16 CPad::...(this, boo
 constexpr char kSigPadGun[] = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 20 0F B6 05";
 constexpr uintptr_t kFnPadRocket = 0x1159070;       // bool CPad::...(this): the rockets of an aircraft
 constexpr char kSigPadRocket[] = "48 83 EC 28 66 83 79 30 00 75 66";
+// The weapons that are part of a vehicle, see mounted.h.
+// CEntity* CVehicle::GetPlaneWeaponFiringStatus(this, bool& gun, int32& rocket): what the keys fire. rocket: 1 one, 2 one
+// that follows what it answers with.
+constexpr uintptr_t kFnAircraftFires = 0x13d90a0;
+constexpr char kSigAircraftFires[] = "48 89 5C 24 20 56 57 41 55 41 56 41 57 48 83 EC 60 45 33 FF 4C 8D 2D";
+// CEntity* CVehicle::ScanAndMarkTargetForHeatSeekingMissile(this, CEntity* last)
+constexpr uintptr_t kFnMarkTarget = 0x13da750;
+constexpr char kSigMarkTarget[] = "48 89 6C 24 18 56 41 56 41 57 48 83 EC 70 4C 8B 41 18 4C 8D 79 08 48 89 54 24 28";
+constexpr uintptr_t kCrosshair = 0x5685090;         // where it draws that for the player
+constexpr size_t kCrosshairSize = 0x2c;
+constexpr uintptr_t kPlaneFlares = 0x7b0;           // uint8, of a vehicle: it drops some when it is asked next
+constexpr uintptr_t kPlaneMarksSince = 0xd74;       // uint32, ms of the game, 0: it does not
+constexpr uintptr_t kPlaneMarks = 0xd78;            // CEntity*
+constexpr uintptr_t kFnTankControl = 0x138f080;     // void CAutomobile::TankControl(this)
+constexpr char kSigTankControl[] = "48 8B C4 48 89 58 20 55 56 57 48 8D A8 F8 FE FF FF 48 81 EC F0 01 00 00 0F 29 70 D8 0F 29 78 C8";
+constexpr uintptr_t kFnWaterControl = 0x1290c30;    // void CAutomobile::FireTruckControl(this, CFire*)
+constexpr char kSigWaterControl[] = "4C 8B DC 55 53 56 41 54 41 55 48 8D 6C 24 90 48 81 EC 70 01 00 00 41 0F 29 73 C8 45 0F 29 43 A8";
+// Where they go on after they have asked a pad whether the driver fires, and the control of a Predator.
+constexpr uintptr_t kTankAsks = 0x138f663, kWaterAsks = 0x12910a0, kPredatorAsks = 0x13a9191;
+constexpr uintptr_t kPlayerInFocus = 0x522bcf6;     // uint8: which of the two in kPlayers
+constexpr uintptr_t kPlayerInfoBigGun = 0x120;      // uint32, ms of the game: when that player's tank has fired last
+constexpr uintptr_t kCarNitro = 0x6f6;              // int8: the bottles that are left
+constexpr uintptr_t kCarNitroLeft = 0xc0c;          // float, of a car: 1 full, below 0 it burns, else it fills up again
 constexpr uintptr_t kFnPadSprint = 0x115a610;       // bool CPad::GetSprint(this, int, bool)
 constexpr char kSigPadSprint[] = "48 89 6C 24 10 48 89 74 24 18 48 89 7C 24";
 // float CPlayerPed::ControlButtonSprint(ped, int what, bool no_key): see legs::pace. On a bicycle the key is the gas.

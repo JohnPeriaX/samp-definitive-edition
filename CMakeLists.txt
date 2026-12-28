@@ -132,6 +132,7 @@ add_library(samp_client SHARED
   client/src/game/damage.cpp
   client/src/game/firstsight.cpp
   client/src/game/gunwalk.cpp
+  client/src/game/weaponswitch.cpp
   client/src/game/socialclub.cpp
   client/src/game/enginesound.cpp
   client/src/game/firstperson.cpp
@@ -175,6 +176,7 @@ add_library(samp_client SHARED
   client/src/game/grass_stub.asm
   client/src/game/followcam.cpp
   client/src/game/sacamera.cpp
+  client/src/game/sakeys.cpp
   client/src/game/seats.cpp
   client/src/game/mapactors.cpp
   client/src/game/ue.cpp
@@ -190,6 +192,9 @@ add_library(samp_client SHARED
   client/src/game/airborne.cpp
   client/src/game/surfing.cpp
   client/src/game/carriage.cpp
+  client/src/game/mounted.cpp
+  client/src/game/parachute.cpp
+  client/src/game/gametime.cpp
   client/src/game/route.cpp
   client/src/game/mapmark.cpp
   client/src/game/modeltable.cpp
@@ -201,6 +206,7 @@ add_library(samp_client SHARED
   client/src/game/contact.cpp
   client/src/game/farsounds.cpp
   client/src/game/cameratarget.cpp
+  client/src/game/worldcopies.cpp
   client/src/game/worldmap.cpp
   client/src/game/roomlight.cpp
   client/src/game/roomsky.cpp

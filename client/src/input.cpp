@@ -5,6 +5,7 @@
 #include "ui/chat.h"
 #include "ui/dialog.h"
 #include "ui/palette.h"
+#include "ui/scoreboard.h"
 
 namespace sampde::input {
 
@@ -41,6 +42,7 @@ uint16_t extra_keys(bool in_vehicle) {
 }
 
 Arrows arrows() {
+    if (scoreboard::is_open()) return {};  // it scrolls with them
     const auto axis = [](int less, int more) { return static_cast<int16_t>((down(more) ? 128 : 0) - (down(less) ? 128 : 0)); };
     return {axis(VK_LEFT, VK_RIGHT), axis(VK_UP, VK_DOWN)};
 }

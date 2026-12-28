@@ -56,6 +56,7 @@
 #include "game/riders.h"
 #include "game/rotation.h"
 #include "game/sacamera.h"
+#include "game/sakeys.h"
 #include "game/shotrules.h"
 #include "game/shots.h"
 #include "game/skins.h"
@@ -505,7 +506,7 @@ void replay_shots(bool in_world) {
     const double turn = static_cast<double>(net::now_us()) / 1000.0 + std::clamp(mem::at<float>(off::kTimeStep), 0.0f, 2.0f) * 10.0;
     const int me = g_session->my_id();
     for (const Shot& s : shots) {
-        const Remote* r = streamed(s.by);
+        Remote* r = streamed(s.by);
         if (!r || !r->native || now - s.at > kShotKeptMs) continue;
         if (s.due > turn) {
             g_shots.push_back(s);
@@ -521,6 +522,7 @@ void replay_shots(bool in_world) {
         } else if (s.bullet.hit == Bullet::kObject) {
             target = objects::find(s.bullet.id);
         }
+        if (shots::believable(s.bullet)) acting::fires(r->act, r->native, s.bullet.weapon);
         shots::replay(r->native, s.bullet, target);
     }
 }
@@ -1382,6 +1384,7 @@ void script_tick() {
         perf::Scope t(Part::Camera);
         camera::run(spawning);
         sacamera::update();
+        sakeys::update();
         if (g_session) cameratarget::update(*g_session);
     }
     {
@@ -1492,7 +1495,6 @@ void tick() {
         s.x = bridge::get_float(bridge::kPosX);
         s.y = bridge::get_float(bridge::kPosY);
         s.z = bridge::get_float(bridge::kPosZ);
-        s.heading = bridge::get_float(bridge::kPosA);
         s.health = static_cast<float>(bridge::get(bridge::kHealth));
         s.vx = bridge::get_float(bridge::kVelX);
         s.vy = bridge::get_float(bridge::kVelY);

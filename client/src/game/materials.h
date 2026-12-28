@@ -93,6 +93,8 @@ struct Wearing {
 Result wear(uintptr_t actor, const Wearing& what, Worn& worn);
 void take_off(Worn& worn);
 bool put(Worn& worn, const rot::Worn& place);                            // elsewhere on its bone
+// What this game holds in a hand because the body has no such socket for it goes on that bone instead.
+void hang_elsewhere(uintptr_t body, uintptr_t thing, const char* socket, const char* bone, const rot::Worn& place);
 bool where(const Worn& worn, rot::Quat& turn, float (&centimetres)[3]);  // in Unreal's world
 
 // A material of its own on a component's first slot: `parent` with other textures, by the names of its parameters.

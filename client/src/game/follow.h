@@ -73,6 +73,7 @@ struct Body {
     bool floats = false;  // a boat or an aircraft: moves up and down more than the suspension of a car does
     bool stands = false;  // its wheels are on something solid here
     std::function<bool(const ped::Vec3& place)> solid;  // would they be with the vehicle at this place?
+    std::function<bool(const ped::Vec3& place)> buried;  // or would they be in the ground?
 };
 
 // What correct() remembers of it: how it turned it last, for how many packets something has kept it away, and how much of

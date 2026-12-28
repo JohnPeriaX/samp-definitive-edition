@@ -37,6 +37,14 @@ inline Stick tipped(Stick s, bool nose_down, bool nose_up) {
     return s;
 }
 
+// San Andreas steers everything else with the arrow keys as well: to the side as with the keys to steer, up and down tip a
+// car in the air and lean a bike. This game has no key that tips a car. arrow: -128..128, as its stick; game: what this game
+// has for the same, more than that where its own keys lean a bike.
+inline int16_t with_arrow(int32_t game, int32_t arrow) {
+    const int32_t own = static_cast<int16_t>(game);
+    return static_cast<int16_t>(arrow == 0 ? own : std::clamp(own + arrow, -128, 128));
+}
+
 struct Keys {
     bool gas = false, brake = false, look_left = false, look_right = false;
     bool left = false, right = false, nose_down = false, nose_up = false;  // the arrow keys

@@ -17,6 +17,7 @@
 #include "game/footing.h"
 #include "game/heads.h"
 #include "game/memory.h"
+#include "game/mounted.h"
 #include "game/native.h"
 #include "game/objects.h"
 #include "game/offsets.h"
@@ -639,8 +640,7 @@ void fill_aim(uintptr_t me, net::LocalState& s) {
         s.aim.weapon = mem::field<int32_t>(weapon, off::kWeaponState) == 2 ? net::AimSync::kReloading
                                                                            : static_cast<uint8_t>(std::clamp(clip, 0, 2));
     }
-    const int model = c ? mem::field<int16_t>(c, off::kEntityModel) : 0;
-    s.turret = model == 432 || model == 564 || model == 407 || model == 601;  // samp.dll 0xb0f50
+    s.turret = c && mounted::has_turret(mem::field<int16_t>(c, off::kEntityModel));
     s.has_aim = true;
 }
 
@@ -671,8 +671,12 @@ void fill(net::LocalState& s) {
     s.vx = v.x;
     s.vy = v.y;
     s.vz = v.z;
-    s.heading = ped::heading(me) * 57.2957795f;
-    while (s.heading < 0.0f) s.heading += 360.0f;
+    // The whole of it, as samp.dll does: the parachute's script turns the body every way.
+    const rot::Quat turn = rot::conjugate(car::rotation(me));
+    s.qw = turn.w;
+    s.qx = turn.x;
+    s.qy = turn.y;
+    s.qz = turn.z;
     s.armour = ped::armour(me);
     s.weapon = static_cast<uint8_t>(ped::weapon(me));
     if (remote::available()) {

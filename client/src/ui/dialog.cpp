@@ -12,8 +12,10 @@
 #include <utility>
 
 #include "log.h"
+#include "settings.h"
 #include "ui/chat.h"
 #include "ui/keyboard.h"
+#include "ui/listmemory.h"
 #include "ui/overlay.h"
 #include "ui/text.h"
 #include "ui/textfield.h"
@@ -57,6 +59,7 @@ bool g_have_pending = false;
 bool g_hide_pending = false;
 std::deque<Key> g_keys;
 std::vector<Response> g_responses;
+ListMemory g_lists;
 std::atomic<bool> g_open{false};
 std::atomic<int> g_id{-1};
 std::atomic<int> g_selected_now{0};
@@ -113,6 +116,13 @@ bool is_input(int style) { return style == kInput || style == kPassword; }
 bool has_header() { return g_dialog.style == kTabListHeaders && !g_dialog.rows.empty(); }
 int items() { return static_cast<int>(g_dialog.rows.size()) - (has_header() ? 1 : 0); }
 
+ListMemory::List list_of(const Dialog& d) {
+    ListMemory::List list{d.id, d.style, text::plain(d.title), {}};
+    for (size_t r = d.style == kTabListHeaders ? 1 : 0; r < d.rows.size(); ++r)
+        list.rows.push_back(d.rows[r].empty() ? std::string() : d.rows[r][0].plain);
+    return list;
+}
+
 void respond(int button, double now) {
     Response r;
     r.id = g_dialog.id;
@@ -135,6 +145,7 @@ void respond(int button, double now) {
     g_answered_at = GetTickCount64();
     {
         std::lock_guard<std::mutex> lock(g_mutex);
+        if (is_list(g_dialog.style) && g_dialog.id < kLocal) g_lists.left_at(list_of(g_dialog), g_selected);
         g_responses.push_back(std::move(r));
         if (!g_have_pending) g_open = false;
     }
@@ -602,12 +613,13 @@ void show(int id, int style, const std::string& title, const std::string& button
     }
     SLOG("dialog: show %d, style %d, %zu lines", id, d.style, d.rows.size());
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (list && id < kLocal && settings::get(settings::Key::ListMemory)) d.selected = g_lists.row_of(list_of(d));
+    g_selected_now = d.selected;
     g_pending = std::move(d);
     g_have_pending = true;
     g_hide_pending = false;
     g_keys.clear();  // meant for the one before
     g_id = id;
-    g_selected_now = selected;
     g_open = true;
 }
 

@@ -11,7 +11,8 @@ pass; only the code of the MAIN thread is ours:
 * SA-MP "connecting" view: player hidden and frozen, HUD off, camera over the LS beach;
 * every frame draws CHAT_LINES text lines (GXT keys SAMPC0..SAMPC9, served by the client
   DLL's CText::Get hook) with colours from bridge globals;
-* executes commands the client DLL writes into bridge globals (spawn, back to the view).
+* executes commands the client DLL writes into bridge globals (spawn, back to the view);
+* starts the game's own script for the parachute, as its MAIN and SA-MP's do.
 
 Bridge globals (keep in sync with client/src/game/bridge.h):
   $12000 CMD    DLL -> SCM: 1 = spawn, 2 = connecting view, 3 = set position (args 0-2),
@@ -37,6 +38,9 @@ MAIN_CODE_OFFSET = 0xF1A8  # first opcode of MAIN (03A4 script_name 'MAIN')
 GLOBALS_END = 0xC180       # end of the global variable space (first segment)
 
 
+END = ('end',)             # after the last argument of a command that takes any number of them
+
+
 class Asm:
     def __init__(self, base):
         self.base, self.buf, self.labels, self.fixups = base, bytearray(), {}, []
@@ -57,6 +61,8 @@ class Asm:
                 self.buf += b'\x02' + struct.pack('<H', a[1] * 4)
             elif isinstance(a, tuple) and a[0] == 'str8':
                 self.buf += b'\x09' + a[1].encode().ljust(8, b'\0')
+            elif a is END:
+                self.buf += b'\x00'
             elif isinstance(a, tuple) and a[0] == 'label':
                 self.buf += b'\x01'
                 self.fixups.append((len(self.buf), a[1]))
@@ -97,6 +103,11 @@ SLOT_CREATE, SLOT_DELETE, SLOT_TELEPORT, SLOT_WALK, SLOT_STOP = 1, 2, 3, 4, 5
 PEDTYPE_CIVMALE = 4
 STATE_VIEW, STATE_SPAWNED = 1, 2
 
+# The parachute: free fall, opening, steering and landing are a streamed script of the game's, the first in its header.
+# MAIN gives it the numbers of the flight and runs it while the player has a parachute.
+WEAPON_PARACHUTE, SCRIPT_PARACHUTE, PARACHUTES_RUNNING = 46, 0, G(716)
+PARACHUTE_FLIGHT = ((2910, 5.0), (2911, -5.0), (2912, 8.5), (2913, -1.5), (2914, -30.0), (2915, 32.0), (2920, 1))
+
 CHAT_LINES = 10
 CHAT_X, CHAT_Y, CHAT_STEP = 3.0, 4.0, 9.0  # 640x448 script text space
 CHAT_SCALE = (0.21, 0.90)
@@ -132,6 +143,25 @@ def chat_lines(a):
         a.op(0x0340, r, g, b, 255)        # set_text_colour
         a.op(0x081C, 1, 0, 0, 0, 255)     # set_text_edge 1, black
         a.op(0x033E, CHAT_X, CHAT_Y + CHAT_STEP * i, ('str8', 'SAMPC%d' % i))  # display_text
+
+
+def parachute(a):
+    a.op(0x00D6, 0)                       # if
+    a.op(0x0491, PLAYER_ACTOR, WEAPON_PARACHUTE)  # has_char_got_weapon
+    a.op(0x004D, L('no_parachute'))       # else_jump
+    a.op(0x0926, SCRIPT_PARACHUTE, PARACHUTES_RUNNING)  # get_number_of_instances_of_streamed_script
+    a.op(0x00D6, 0)                       # if
+    a.op(0x0038, PARACHUTES_RUNNING, 0)   #   none
+    a.op(0x004D, L('parachute_done'))     # else_jump
+    a.op(0x08A9, SCRIPT_PARACHUTE)        # stream_script
+    a.op(0x00D6, 0)                       # if
+    a.op(0x08AB, SCRIPT_PARACHUTE)        #   has_streamed_script_loaded
+    a.op(0x004D, L('parachute_done'))     # else_jump: again next frame
+    a.op(0x0913, SCRIPT_PARACHUTE, END)   # start_new_streamed_script
+    a.op(0x0002, L('parachute_done'))
+    a.label('no_parachute')
+    a.op(0x090F, SCRIPT_PARACHUTE)        # mark_streamed_script_as_no_longer_needed
+    a.label('parachute_done')
 
 
 def spawn(a):
@@ -247,6 +277,8 @@ def main_code():
     a.op(0x01F0, 0)                       # max wanted level 0
     a.op(0x04BB, 0)                       # interior 0
     a.op(0x060A, 0, DECISION_MAKER)       # load_char_decision_maker 0 = m_empty.ped
+    for number, value in PARACHUTE_FLIGHT:
+        a.op(0x0005 if isinstance(value, float) else 0x0004, G(number), value)
     a.op(0x0004, MAGIC, MAGIC_VALUE)
     a.label('view')
     connecting_view(a)
@@ -256,6 +288,7 @@ def main_code():
     a.op(0x01EB, 0.0)                     # car density 0
     a.op(0x03DE, 0.0)                     # ped density 0
     chat_lines(a)
+    parachute(a)
     # While spawned, report the player for the on-foot sync.
     a.op(0x00D6, 0)                       # if
     a.op(0x0038, STATE, STATE_SPAWNED)    #   $STATE == spawned

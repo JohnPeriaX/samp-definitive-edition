@@ -115,6 +115,12 @@ float wide_angle(float fov, float aspect) {
     return std::atan(std::tan(half) * aspect * 0.75f) * 360 / kPi;
 }
 
+float nearest_drawn(float own, float across, float aspect) {
+    constexpr float kFarthest = 16.6f;  // times 1e18: a tenth below the root of the largest float
+    const float side = std::tan(across * kPi / 360), up = side / aspect;
+    return std::min(own, kFarthest / std::sqrt(1 + side * side + up * up));
+}
+
 View behind_car(State& s, const Car& car, const Frame& f) {
     const Rule& rule = kRules[car.row];
     const float dt = f.dt;

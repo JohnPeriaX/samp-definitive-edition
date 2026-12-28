@@ -30,6 +30,7 @@ void submit(const std::string& text);  // as if the player had typed it, CP1251
 void open();    // the input line
 bool typing();  // it is open
 void set_names(std::vector<std::string> names);  // the players on the server
+void note(const std::string& text);              // UTF-8, for a moment below the lines: what a key has just done to them
 
 // Game thread, for every message the game takes from its queue. True: the game must not see it.
 bool handle_message(const MSG& msg);

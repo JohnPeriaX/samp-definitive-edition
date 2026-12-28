@@ -4,6 +4,7 @@
 #include <string>
 
 #include "game/actrules.h"
+#include "game/parachute.h"
 #include "game/remote.h"
 #include "net/messages.h"
 #include "net/samp.h"
@@ -33,6 +34,7 @@ struct Act {
     uint8_t thing = 0;
     bool phone = false, jetpack = false, hands_up = false, piss = false;
     int32_t stream = -1;  // the game's effect of kActionPiss
+    parachute::Canopy canopy;
     uint64_t acted = 0;
     uint64_t leaned = 0;  // when it was told to lean out of its vehicle
     bool failed = false;
@@ -42,6 +44,8 @@ void order(Act& a, const net::msg::ActorAnimation& m);  // ApplyAnimation on it
 void stop(Act& a, remote::Player* p);                   // ClearAnimations
 // Every frame among the scripts, with its last packet: time_us tells a new one.
 void on_foot(int player, Act& a, remote::Player* p, const net::FootSync& s, uint64_t time_us);
+// A bullet of its own is about to be seen: that brings its gun into the hand.
+void fires(Act& a, remote::Player* p, int weapon);
 void in_vehicle(int player, Act& a, remote::Player* p, const net::PassengerSync* seat);  // null: it drives
 void gone(int player, Act& a);  // before its ped goes
 

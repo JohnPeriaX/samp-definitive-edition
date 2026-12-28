@@ -24,8 +24,9 @@ private:
 };
 
 // Something solid (a building, an object of the server, with `but` any vehicle except that one) within `reach` metres
-// under p; its height.
-bool floor_under(const ped::Vec3& p, float reach, float& height, uintptr_t but = 0);
+// under p; its height. What the server has attached to `but` or `whose` is no floor.
+bool floor_under(const ped::Vec3& p, float reach, float& height, uintptr_t but = 0, uintptr_t whose = 0);
+bool hangs_on(uintptr_t thing, uintptr_t carrier);  // also by way of another object
 
 // Nothing moves a held ped, and it does not take itself for falling; its animations go on.
 void hold(uintptr_t ped);

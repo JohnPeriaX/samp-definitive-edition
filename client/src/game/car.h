@@ -102,6 +102,7 @@ void install();  // what set_damage needs
 bool ground_loaded(uintptr_t car);  // the game loads it by itself around the player and script vehicles that are not frozen
 float depth(uintptr_t car);         // metres from its middle down to the lowest point of its shape
 int wheels_down(uintptr_t car);     // how many of its wheels stand on something
+float rest_height(uintptr_t car);   // its middle above the road when it stands on its wheels, 0 = it has none
 void freeze(uintptr_t car);
 void unfreeze(uintptr_t car);
 void wake(uintptr_t car);           // a parked one does not move by itself

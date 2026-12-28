@@ -85,6 +85,7 @@ setting_name_tags = Namen über den Köpfen
 setting_paused_sign = Sanduhr über minimierten Spielern
 setting_fps_limit = FPS-Limit
 setting_heli_keys = Tasten im Hubschrauber
+setting_list_memory = Zuletzt gewählte Zeile in Listen merken
 setting_reset = Zurücksetzen
 value_as_the_game = wie im Spiel ({language})
 value_solid = deckend

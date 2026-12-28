@@ -85,6 +85,7 @@ setting_name_tags = 머리 위 이름
 setting_paused_sign = 최소화한 플레이어에 모래시계
 setting_fps_limit = FPS 제한
 setting_heli_keys = 헬리콥터 키
+setting_list_memory = 목록에서 고른 항목 기억
 setting_reset = 기본값으로 되돌리기
 value_as_the_game = 게임과 같음 ({language})
 value_solid = 불투명

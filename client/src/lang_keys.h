@@ -21,7 +21,8 @@
     X(settings_title) X(settings_name) X(settings_change) \
     X(setting_language) X(setting_accent) X(setting_window_opacity) X(setting_font_size) \
     X(setting_chat_lines) X(setting_chat_opacity) X(setting_timestamp) X(setting_name_tags) \
-    X(setting_paused_sign) X(setting_fps_limit) X(setting_stream_volume) X(value_temporarily_disabled) X(setting_heli_keys) X(setting_reset) \
+    X(setting_paused_sign) X(setting_fps_limit) X(setting_stream_volume) X(value_temporarily_disabled) X(setting_heli_keys) X(setting_list_memory) \
+    X(setting_reset) \
     X(value_as_the_game) X(value_solid) X(value_normal) X(value_hidden) \
     X(value_no_limit) X(value_keys_game) X(value_keys_original) \
     X(colour_blue) X(colour_sky) X(colour_teal) X(colour_violet) \

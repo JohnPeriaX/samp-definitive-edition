@@ -43,6 +43,8 @@ constexpr uint32_t kVersion037 = 4057;  // LegacyClientVersion_037
 constexpr uint32_t kStatusColour = 0xA9C4E4;  // SA-MP client messages
 constexpr uint32_t kInfoColour = 0x88AA62;    // and its own remarks
 constexpr uint64_t kReconnectMs = 3000;
+// A server bans an address for a minute or two on its own, for too much at once, and lets it in again afterwards.
+constexpr uint64_t kRefusedForAWhileMs = 150000;
 // After a restart it was told of, SA-MP's client waits for the server for good, also when the connection was closed
 // meanwhile. This one looks whether the server is back.
 constexpr uint64_t kLookAgainMs = 10000;
@@ -358,9 +360,7 @@ BitStream foot_packet(const LocalState& local) {
     s.write_u16(static_cast<uint16_t>(local.up_down));
     s.write_u16(local.keys);
     for (float v : {local.x, local.y, local.z}) s.write_float(v);
-    FootSync rotation;
-    rotation.set_heading(local.heading);
-    for (float v : {rotation.qw, rotation.qx, rotation.qy, rotation.qz}) s.write_float(v);
+    for (float v : {local.qw, local.qx, local.qy, local.qz}) s.write_float(v);
     s.write_u8(percent(local.health));
     s.write_u8(percent(local.armour));
     s.write_u8(weapon_byte(local));
@@ -476,7 +476,7 @@ bool busy(const LocalState& s) {
 // whole packet): one who has stopped and is not told so slides on for the others until the next packet.
 bool same(const LocalState& a, const LocalState& b) {
     auto close = [](float x, float y, float tolerance) { return std::fabs(x - y) <= tolerance; };
-    constexpr float kSpeed = 0.001f;
+    constexpr float kSpeed = 0.001f, kTurn = 0.002f;
     const CarSync &c = a.car, &d = b.car;
     const Surf &s = a.surf, &t = b.surf;
     return a.keys == b.keys && a.left_right == b.left_right && a.up_down == b.up_down && a.weapon == b.weapon &&
@@ -488,9 +488,10 @@ bool same(const LocalState& a, const LocalState& b) {
            close(a.vz, b.vz, kSpeed) && close(c.vx, d.vx, kSpeed) && close(c.vy, d.vy, kSpeed) &&
            close(c.vz, d.vz, kSpeed) && close(a.health, b.health, 0.5f) && close(a.armour, b.armour, 0.5f) &&
            close(a.x, b.x, 0.01f) && close(a.y, b.y, 0.01f) && close(a.z, b.z, 0.01f) &&
-           close(a.heading, b.heading, 0.5f) && close(c.x, d.x, 0.01f) && close(c.y, d.y, 0.01f) &&
-           close(c.z, d.z, 0.01f) && close(c.qw, d.qw, 0.002f) && close(c.qx, d.qx, 0.002f) &&
-           close(c.qy, d.qy, 0.002f) && close(c.qz, d.qz, 0.002f) && close(c.car_health, d.car_health, 0.5f);
+           close(a.qw, b.qw, kTurn) && close(a.qx, b.qx, kTurn) && close(a.qy, b.qy, kTurn) && close(a.qz, b.qz, kTurn) &&
+           close(c.x, d.x, 0.01f) && close(c.y, d.y, 0.01f) && close(c.z, d.z, 0.01f) && close(c.qw, d.qw, kTurn) &&
+           close(c.qx, d.qx, kTurn) && close(c.qy, d.qy, kTurn) && close(c.qz, d.qz, kTurn) &&
+           close(c.car_health, d.car_health, 0.5f);
 }
 
 // Another key than in the last packet: SA-MP tells at once then, whatever the rate (samp.dll 0x4120).
@@ -555,12 +556,12 @@ struct NetFigures {
         auto d = [](uint64_t a, uint64_t b) { return static_cast<unsigned long long>(a - b); };
         DLOG("net: ping %u ms (acks %u..%u ms) | out %llu datagrams %llu B, %llu messages, %llu sent again | "
              "in %llu datagrams %llu B, %llu messages, %llu lost, %llu late, %llu twice, %llu too old | "
-             "%zu without ack | %.1f s",
+             "%zu without ack | %zu acks held | %.1f s",
              rak.ping_ms(), s.ack_min_ms, s.ack_max_ms, d(s.datagrams_out, last.datagrams_out),
              d(s.bytes_out, last.bytes_out), d(s.messages_out, last.messages_out), d(s.resent, last.resent),
              d(s.datagrams_in, last.datagrams_in), d(s.bytes_in, last.bytes_in), d(s.messages_in, last.messages_in),
              d(s.lost_in, last.lost_in), d(s.late_in, last.late_in), d(s.twice_in, last.twice_in),
-             d(s.too_old, last.too_old), s.unacked, seconds);
+             d(s.too_old, last.too_old), s.unacked, s.acks_held, seconds);
         DLOG("net: packets in%s | out%s", ids(in).c_str(), ids(out).c_str());
         for (auto& [player, x] : senders) {
             if (!x.count) continue;
@@ -941,6 +942,8 @@ void Session::run() {
     uint16_t my_id = 0xFFFF;
     uint64_t reconnect_at = now_ms();
     bool first_attempt = true;
+    uint64_t refused_until = 0;   // the server had let us in and refuses us now: a ban that ends by itself
+    bool told_connecting = false;
     bool restarting = false;  // the server's mode ended and no new one has begun
     uint64_t next_sync = 0;
     uint64_t idle_until = 0;
@@ -1523,7 +1526,9 @@ void Session::run() {
             my_id_ = -1;
             accepted_ = false;
             const std::string address = cfg_.host + ":" + std::to_string(cfg_.port);
-            if (!first_attempt) chat(kStatusColour, tr(Id::net_connecting, {{"server", address}}));
+            if (!first_attempt && !(told_connecting && now < refused_until))
+                chat(kStatusColour, tr(Id::net_connecting, {{"server", address}}));
+            told_connecting = !first_attempt;
             first_attempt = false;
             if (!rak.connect(cfg_.host, cfg_.port, cfg_.password)) {
                 chat(kStatusColour, tr(Id::net_cannot_connect, {{"server", address}}));
@@ -1549,6 +1554,7 @@ void Session::run() {
             switch (pid) {
             case id::kConnectionRequestAccepted: {
                 chat(kStatusColour, tr(Id::net_joining));
+                refused_until = 0;
                 phase = Phase::Joining;
                 accepted_ = true;
                 BitStream bs;
@@ -1580,6 +1586,10 @@ void Session::run() {
                 if (restarting) reconnect_at = now + kLookAgainMs;
                 break;
             case id::kConnectionBanned:
+                if (now < refused_until) {
+                    reconnect_at = now + kReconnectMs;
+                    break;
+                }
                 chat(kStatusColour, tr(Id::net_banned));
                 leave("banned");
                 break;
@@ -1593,6 +1603,8 @@ void Session::run() {
                 leave("lost");
                 chat(kInfoColour, tr(Id::net_restarting));
                 reconnect_at = now + kReconnectMs;
+                refused_until = p.data.size() > 1 && p.data[1] == id::kConnectionBanned ? now + kRefusedForAWhileMs : 0;
+                told_connecting = false;
                 break;
             case id::kMarkersSync: {
                 GameEvent e = event(GameEvent::Kind::Markers);

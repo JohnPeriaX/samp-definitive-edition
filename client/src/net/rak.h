@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "net/ackpace.h"
+#include "net/lostcount.h"
 #include "net/bitstream.h"
 
 namespace sampde::net {
@@ -77,7 +79,8 @@ public:
 
     // Socket I/O, handshake and resend timers. Waits up to wait_ms for data.
     // Messages for the application are appended to `out`; connection events come
-    // as one-byte messages like RakNet's (kConnectionRequestAccepted carries its data).
+    // as one-byte messages like RakNet's (kConnectionRequestAccepted carries its data;
+    // after kConnectionLost stands kConnectionBanned if the server refuses this address now).
     void update(std::vector<Packet>& out, int wait_ms);
 
     bool send(const BitStream& bs, Reliability rel, uint8_t channel = 0);
@@ -95,13 +98,14 @@ public:
         uint64_t messages_in = 0;   // new ones, a message that came again is not counted
         uint64_t messages_out = 0;  // first sends
         uint64_t resent = 0;        // our reliable messages sent again: lost on the way, or their ack was
-        uint64_t lost_in = 0;       // message numbers of the server that never came
+        uint64_t lost_in = 0;       // messages of the server that never came, see LostCount
         uint64_t late_in = 0;       // came after a newer one
         uint64_t twice_in = 0;      // reliable messages that came again: our ack was lost or late
         uint64_t too_old = 0;       // sequenced messages older than the newest one: thrown away
         uint32_t ack_min_ms = 0, ack_max_ms = 0;  // how long the acks took since the last take_stats()
         size_t unacked = 0;         // our reliable messages without an ack yet
         size_t queued = 0;          // messages not sent yet
+        size_t acks_held = 0;       // the server's messages whose ack has to wait, see AckPace
     };
     Stats take_stats();
 
@@ -138,9 +142,10 @@ private:
 
     void reset_link();
     void close_socket();
-    void fail(uint8_t reason, std::vector<Packet>& out);
+    void fail(std::vector<uint8_t> reason, std::vector<Packet>& out);
     void send_raw(const uint8_t* data, size_t len);
     void send_open_request();
+    void request_connection();
     void queue(const uint8_t* data, uint32_t bits, Reliability rel, uint8_t channel);
     void flush(uint64_t now);
     void receive(std::vector<Packet>& out, int wait_ms);
@@ -151,7 +156,6 @@ private:
     void deliver(InMsg&& m, uint64_t now, std::vector<Packet>& out);
     void on_ack(uint16_t number, uint64_t now);
     bool seen_before(uint16_t number);
-    void count_number(uint16_t number);
 
     State state_ = State::Idle;
     uintptr_t sock_ = ~uintptr_t(0);
@@ -161,6 +165,7 @@ private:
 
     uint16_t cookie_ = 0;
     int open_tries_ = 0;
+    bool early_ = false;      // the connection request is on its way although nobody has said that the server opened it
     uint64_t next_open_ = 0;
     uint64_t state_since_ = 0;
     uint64_t last_recv_ = 0;
@@ -172,7 +177,11 @@ private:
     std::array<uint16_t, 32> order_write_{};
     std::array<uint16_t, 32> seq_write_{};
     std::deque<OutMsg> out_;
-    std::vector<uint16_t> acks_;
+    AckPace acks_;
+    uint64_t held_told_ = 0;  // when the log last said that acks have to wait
+    int refused_ = 0;         // answers in a row that the server has banned this address
+    bool hello_ = false;      // the message that completes the connection has not been acknowledged yet
+    uint16_t hello_number_ = 0;
     std::array<uint16_t, 32> order_read_{};
     std::array<uint16_t, 32> seq_read_{};
     std::array<std::map<uint16_t, InMsg>, 32> held_;
@@ -183,8 +192,7 @@ private:
     uint32_t srtt_ms_ = 0;
 
     Stats stats_;
-    bool numbers_any_ = false;
-    uint16_t numbers_hi_ = 0;
+    LostCount numbers_;
 };
 
 }  // namespace sampde::net

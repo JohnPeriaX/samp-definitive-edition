@@ -29,6 +29,7 @@
 #include "game/footing.h"
 #include "game/goggles.h"
 #include "game/gamefiles.h"
+#include "game/gametime.h"
 #include "game/grass.h"
 #include "game/heads.h"
 #include "game/gunwalk.h"
@@ -37,15 +38,18 @@
 #include "game/mapactors.h"
 #include "game/mapmark.h"
 #include "game/memory.h"
+#include "game/mounted.h"
 #include "game/native.h"
 #include "game/offsets.h"
 #include "game/online.h"
+#include "game/parachute.h"
 #include "game/photos.h"
 #include "game/pillion.h"
 #include "game/acting.h"
 #include "game/remote.h"
 #include "game/shots.h"
 #include "game/sacamera.h"
+#include "game/sakeys.h"
 #include "game/seats.h"
 #include "game/shapes.h"
 #include "game/singleplayer.h"
@@ -54,6 +58,7 @@
 #include "game/surfing.h"
 #include "game/ue.h"
 #include "game/vehicles.h"
+#include "game/weaponswitch.h"
 #include "game/vehicleprototype.h"
 #include "game/worldmap.h"
 #include "hooks.h"
@@ -477,18 +482,22 @@ void install(HMODULE exe, HMODULE self) {
     socialclub::install();
     links::install();
     limits::install();
+    gametime::install();
     shapes::install();
     worldmap::install();
     arrival::install();
     singleplayer::remove();
     remote::install();
     carriage::install(&remote::running_keys, [] { return input::extra_keys(true); });
+    mounted::install(&remote::running_driver);
     pillion::install();
     driveby::install();
     acting::install();
+    parachute::install();
     shots::install();
     photos::install();
     gunwalk::install();
+    weaponswitch::install();
     vehicles::install();
     crowd::install();
     contact::install();
@@ -505,6 +514,7 @@ void install(HMODULE exe, HMODULE self) {
     mapactors::install();
     grass::install();
     sacamera::install();
+    sakeys::install();
     screenshot::set_finer(&finescene::set);
 }
 

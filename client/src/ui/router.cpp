@@ -1,5 +1,7 @@
 #include "ui/router.h"
 
+#include <bitset>
+
 #include "ui/chat.h"
 #include "ui/classselect.h"
 #include "ui/dialog.h"
@@ -22,10 +24,7 @@ bool passenger_key(const MSG& msg) {
     return (msg.message == WM_KEYDOWN || msg.message == WM_KEYUP) && msg.wParam == 'G';
 }
 
-}  // namespace
-
-bool handle_message(const MSG& msg) {
-    keyboard::note(msg);
+bool taken(const MSG& msg) {
     if (pointer::handle_message(msg) || menu::handle_message(msg) || palette::handle_message(msg)) return true;
     if (dialog::is_open() && !dialog::is_local() && chat::handle_over_dialog(msg)) return true;
     if (dialog::handle_message(msg)) return true;
@@ -34,6 +33,21 @@ bool handle_message(const MSG& msg) {
     return (search ? scoreboard::handle_message(msg) || chat::handle_message(msg)
                    : chat::handle_message(msg) || scoreboard::handle_message(msg)) ||
            classselect::handle_message(msg) || editor::handle_message(msg) || textdraws::handle_message(msg) || passenger_key(msg);
+}
+
+// Keys whose press one of the windows took. Enter held for a moment after an answer goes on arriving when the dialog is
+// gone, and would get the player out of their vehicle.
+std::bitset<256> g_ours;
+
+}  // namespace
+
+bool handle_message(const MSG& msg) {
+    keyboard::note(msg);
+    const bool ours = taken(msg);
+    if (msg.message != WM_KEYDOWN) return ours;
+    const size_t key = msg.wParam & 0xFF;
+    if (!(msg.lParam & 0x40000000)) g_ours.set(key, ours);
+    return ours || g_ours.test(key);
 }
 
 bool wants_pointer() {

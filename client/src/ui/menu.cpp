@@ -101,6 +101,7 @@ constexpr SettingRow kSettings[] = {
     {Id::setting_fps_limit, Key::FpsLimit},
     {Id::setting_stream_volume, Key::StreamVolume},
     {Id::setting_heli_keys, Key::HeliKeys},
+    {Id::setting_list_memory, Key::ListMemory},
     {Id::setting_reset, Key::Count},
 };
 
@@ -108,7 +109,7 @@ constexpr int kChatSteps[] = {100, 60, 30, 0};
 
 bool is_switch(Key key) {
     return key == Key::Timestamp || key == Key::NameTags || key == Key::PausedSign || key == Key::VehicleLabels ||
-           key == Key::HeadMove || key == Key::CameraTarget;
+           key == Key::HeadMove || key == Key::CameraTarget || key == Key::ListMemory;
 }
 
 std::vector<int> choices(Key key) {
@@ -117,7 +118,7 @@ std::vector<int> choices(Key key) {
     case Key::FontStep: return {-3, -2, -1, 0, 1, 2, 3, 4, 5};
     case Key::ChatLines: return {10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
     case Key::ChatOpacity: return {std::begin(kChatSteps), std::end(kChatSteps)};
-    case Key::FpsLimit: return {0, 30, 60, 75, 90, 120, 144, 165, 240};
+    case Key::FpsLimit: return {0, 30, 60, 75, 90, 120, 144, 165, 240, 360};
     case Key::StreamVolume: return {0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
     case Key::HeliKeys: return {0, 1};
     default: return {};
@@ -286,6 +287,8 @@ void press(int key) {
             }
         }
         settings::set(Key::ChatOpacity, next);
+        // The key lies between F6 and F8: who hits it by chance sees why the chat has gone.
+        chat::note(std::string(tr(Id::setting_chat_opacity)) + ": " + value_name(Key::ChatOpacity, next));
         break;
     }
     case VK_F4: classselect::ask_again(); break;
