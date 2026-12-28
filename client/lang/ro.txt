@@ -85,6 +85,7 @@ setting_name_tags = Nume deasupra capului
 setting_paused_sign = Clepsidră la cei cu jocul minimizat
 setting_fps_limit = Limita de FPS
 setting_heli_keys = Tastele elicopterului
+setting_mouse_flight = Pilotarea avioanelor cu mouse-ul
 setting_list_memory = Reține rândul ales din liste
 setting_reset = Resetează
 value_as_the_game = ca jocul ({language})

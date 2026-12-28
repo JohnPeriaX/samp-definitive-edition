@@ -85,6 +85,7 @@ setting_name_tags = 頭上の名前
 setting_paused_sign = 最小化中のプレイヤーに砂時計
 setting_fps_limit = FPS の上限
 setting_heli_keys = ヘリコプターのキー
+setting_mouse_flight = マウスで飛行機を操縦
 setting_list_memory = リストで選んだ行を記憶
 setting_reset = 初期設定に戻す
 value_as_the_game = ゲームと同じ ({language})

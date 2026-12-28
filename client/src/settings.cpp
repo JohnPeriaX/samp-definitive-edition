@@ -35,6 +35,7 @@ constexpr Info kInfo[kCount] = {
     {L"music_messages", 1, 0, 1},
     {L"stream_volume", 100, 0, 100},
     {L"heli_keys", 0, 0, 1},
+    {L"mouse_flight", 1, 0, 1},
     {L"list_memory", 1, 0, 1},
 };
 

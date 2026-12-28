@@ -22,6 +22,7 @@ enum class Key {
     MusicMessages,  // /audiomsg
     StreamVolume,   // percent
     HeliKeys,       // of a helicopter: 0 = this game's, 1 = San Andreas's
+    MouseFlight,    // a plane follows the mouse while the game's key for it is held; 0 = never
     ListMemory,     // a list of the server comes back at the row it was left at
     Count
 };

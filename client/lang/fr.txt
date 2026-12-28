@@ -85,6 +85,7 @@ setting_name_tags = Noms au-dessus des têtes
 setting_paused_sign = Sablier des joueurs au jeu réduit
 setting_fps_limit = Limite de FPS
 setting_heli_keys = Touches de l'hélicoptère
+setting_mouse_flight = Piloter les avions à la souris
 setting_list_memory = Retenir la ligne choisie des listes
 setting_reset = Réinitialiser
 value_as_the_game = comme le jeu ({language})

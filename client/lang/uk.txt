@@ -87,6 +87,7 @@ setting_fps_limit = Обмеження FPS
 setting_stream_volume = Гучність аудіопотоку
 value_temporarily_disabled = Тимчасово вимкнено
 setting_heli_keys = Клавіші вертольота
+setting_mouse_flight = Керувати літаком мишею
 setting_list_memory = Пам'ятати вибраний пункт у списках
 setting_reset = Повернути як було
 value_as_the_game = як у грі ({language})

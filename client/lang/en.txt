@@ -88,6 +88,7 @@ setting_fps_limit = FPS limit
 setting_stream_volume = Audio stream volume
 value_temporarily_disabled = Temporarily disabled
 setting_heli_keys = Helicopter keys
+setting_mouse_flight = Mouse steers planes
 setting_list_memory = Lists reopen at the row chosen last
 setting_reset = Reset to defaults
 value_as_the_game = same as the game ({language})
