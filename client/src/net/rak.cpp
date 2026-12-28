@@ -138,7 +138,7 @@ void RakClient::reset_link() {
     std::fill(seen_.begin(), seen_.end(), uint8_t{0});
     seen_any_ = false;
     seen_hi_ = 0;
-    numbers_any_ = false;
+    numbers_ = {};
     srtt_ms_ = 0;
     token_ = 0;
     player_index_ = 0;
@@ -318,23 +318,6 @@ void RakClient::on_ack(uint16_t number, uint64_t now) {
     }
 }
 
-// The server numbers every message it sends: a number skipped was lost on the way, unless it comes later.
-void RakClient::count_number(uint16_t number) {
-    if (!numbers_any_) {
-        numbers_any_ = true;
-        numbers_hi_ = number;
-        return;
-    }
-    const int16_t ahead = static_cast<int16_t>(number - numbers_hi_);
-    if (ahead > 0) {
-        stats_.lost_in += static_cast<uint64_t>(ahead - 1);
-        numbers_hi_ = number;
-    } else if (ahead < 0) {
-        ++stats_.late_in;
-        if (stats_.lost_in) --stats_.lost_in;
-    }
-}
-
 RakClient::Stats RakClient::take_stats() {
     Stats s = stats_;
     s.unacked = 0;
@@ -343,6 +326,8 @@ RakClient::Stats RakClient::take_stats() {
         if (m.sends == 0) ++s.queued;
     }
     s.acks_held = acks_.waiting();
+    s.lost_in = numbers_.lost(now_ms());
+    s.late_in = numbers_.late();
     stats_.ack_min_ms = stats_.ack_max_ms = 0;
     return s;
 }
@@ -567,7 +552,7 @@ void RakClient::on_message(InMsg&& m, uint64_t now, std::vector<Packet>& out) {
         }
     }
     ++stats_.messages_in;
-    count_number(m.number);
+    numbers_.came(m.number, now);
 
     if (m.split) {
         if (m.split_count == 0 || m.split_count > kMaxSplitCount || m.split_index >= m.split_count) return;

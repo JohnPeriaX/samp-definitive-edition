@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "net/ackpace.h"
+#include "net/lostcount.h"
 #include "net/bitstream.h"
 
 namespace sampde::net {
@@ -97,7 +98,7 @@ public:
         uint64_t messages_in = 0;   // new ones, a message that came again is not counted
         uint64_t messages_out = 0;  // first sends
         uint64_t resent = 0;        // our reliable messages sent again: lost on the way, or their ack was
-        uint64_t lost_in = 0;       // message numbers of the server that never came
+        uint64_t lost_in = 0;       // messages of the server that never came, see LostCount
         uint64_t late_in = 0;       // came after a newer one
         uint64_t twice_in = 0;      // reliable messages that came again: our ack was lost or late
         uint64_t too_old = 0;       // sequenced messages older than the newest one: thrown away
@@ -155,7 +156,6 @@ private:
     void deliver(InMsg&& m, uint64_t now, std::vector<Packet>& out);
     void on_ack(uint16_t number, uint64_t now);
     bool seen_before(uint16_t number);
-    void count_number(uint16_t number);
 
     State state_ = State::Idle;
     uintptr_t sock_ = ~uintptr_t(0);
@@ -192,8 +192,7 @@ private:
     uint32_t srtt_ms_ = 0;
 
     Stats stats_;
-    bool numbers_any_ = false;
-    uint16_t numbers_hi_ = 0;
+    LostCount numbers_;
 };
 
 }  // namespace sampde::net
