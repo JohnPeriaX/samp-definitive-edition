@@ -61,7 +61,25 @@ export const checkResourceFilesAvailability = async () => {
   return Promise.all(checks);
 };
 
-export const startGame = async (
+let launchInProgress = false;
+
+export async function startGame(
+  server: Server,
+  nickname: string,
+  gtasaPath: string,
+  password: string,
+  versionOverride?: SAMPDLLVersions
+) {
+  if (launchInProgress) return;
+  launchInProgress = true;
+  try {
+    await launchGame(server, nickname, gtasaPath, password, versionOverride);
+  } finally {
+    launchInProgress = false;
+  }
+}
+
+const launchGame = async (
   server: Server,
   nickname: string,
   gtasaPath: string,
@@ -84,13 +102,14 @@ export const startGame = async (
   const { setSelected } = useServers.getState();
 
   if (IN_GAME) {
-    invoke("send_message_to_game", {
+    const attempt = invoke("send_message_to_game", {
       id: IN_GAME_PROCESS_ID,
       message: `connectv2:${await getIpAddress(server.ip)}:${
         server.port
       }:${encodeURIComponent(nickname)}:${encodeURIComponent(password)}`,
     });
     useSettings.getState().addRecentNickname(nickname);
+    await attempt;
     return;
   }
 
@@ -242,7 +261,7 @@ export const startGame = async (
         ? await getLocalPath(file.path, file.name)
         : idealSAMPDllPath;
 
-  invoke("inject", {
+  await invoke("inject", {
     name: nickname,
     ip: await getIpAddress(server.ip),
     port: server.port,
@@ -327,6 +346,25 @@ export const exportFavoriteListFile = async () => {
     return;
   }
 
+  if (favorites.some((server) => server.password)) {
+    useMessageBox.getState().showMessageBox({
+      title: t("settings_export_favorite_list_file"),
+      description: t("export_saved_passwords_warning"),
+      buttons: [
+        { title: t("cancel"), onPress: () => {} },
+        {
+          title: t("export_favorites_confirm"),
+          onPress: () => void saveFavoriteListFile(favorites),
+        },
+      ],
+    });
+    return;
+  }
+
+  await saveFavoriteListFile(favorites);
+};
+
+async function saveFavoriteListFile(favorites: Server[]) {
   try {
     const exportData = {
       version: 1,
@@ -356,7 +394,7 @@ export const exportFavoriteListFile = async () => {
     Log.debug("Error exporting servers:", error);
     showOkModal(t("export_failed_title"), t("export_failed_description"));
   }
-};
+}
 
 export const importFavoriteListFile = async () => {
   try {

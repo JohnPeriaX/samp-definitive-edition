@@ -94,6 +94,7 @@ export interface SearchData {
   query: string;
   ompOnly: boolean;
   nonEmpty: boolean;
+  notFull: boolean;
   unpassworded: boolean;
   sortPlayer: SortType;
   sortPing: SortType;
