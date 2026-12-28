@@ -85,6 +85,7 @@ setting_name_tags = Nazwy nad głowami
 setting_paused_sign = Klepsydra nad zminimalizowanymi
 setting_fps_limit = Limit FPS
 setting_heli_keys = Klawisze śmigłowca
+setting_mouse_flight = Sterowanie samolotem myszą
 setting_list_memory = Pamiętaj wybrany wiersz listy
 setting_reset = Przywróć domyślne
 value_as_the_game = tak jak gra ({language})

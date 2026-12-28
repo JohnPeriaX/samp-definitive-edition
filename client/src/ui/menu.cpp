@@ -100,6 +100,7 @@ constexpr SettingRow kSettings[] = {
     {Id::setting_paused_sign, Key::PausedSign},
     {Id::setting_fps_limit, Key::FpsLimit},
     {Id::setting_heli_keys, Key::HeliKeys},
+    {Id::setting_mouse_flight, Key::MouseFlight},
     {Id::setting_list_memory, Key::ListMemory},
     {Id::setting_reset, Key::Count},
 };
@@ -108,7 +109,8 @@ constexpr int kChatSteps[] = {100, 60, 30, 0};
 
 bool is_switch(Key key) {
     return key == Key::Timestamp || key == Key::NameTags || key == Key::PausedSign || key == Key::VehicleLabels ||
-           key == Key::HeadMove || key == Key::CameraTarget || key == Key::ListMemory;
+           key == Key::HeadMove || key == Key::CameraTarget || key == Key::ListMemory ||
+           key == Key::MouseFlight;
 }
 
 std::vector<int> choices(Key key) {

@@ -85,6 +85,7 @@ setting_name_tags = Vardai virš galvų
 setting_paused_sign = Smėlio laikrodis virš sumažinusių
 setting_fps_limit = FPS riba
 setting_heli_keys = Sraigtasparnio klavišai
+setting_mouse_flight = Lėktuvo valdymas pele
 setting_list_memory = Prisiminti pasirinktą sąrašo eilutę
 setting_reset = Atkurti numatytuosius
 value_as_the_game = kaip žaidime ({language})

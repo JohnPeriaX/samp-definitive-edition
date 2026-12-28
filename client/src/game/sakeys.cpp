@@ -12,6 +12,7 @@
 #include "game/offsets.h"
 #include "game/ped.h"
 #include "hooks.h"
+#include "settings.h"
 #include "ui/scoreboard.h"
 
 namespace sampde::sakeys {
@@ -130,7 +131,13 @@ ULONGLONG g_looked_at = 0;
 int state_of(int key) { return key == kMouseLeft ? at<int32_t>(off::kMouseButtons) : at<int32_t>(off::kKeyStates + 4 * static_cast<uintptr_t>(key)); }
 bool is_free(int key) { return !g_taken.test(static_cast<size_t>(key)); }
 
+// "Fly with mouse" of San Andreas's mouse settings, which this game does not have any more: it asks for a key instead, the
+// left button as delivered, and as long as it takes that for held every movement of the mouse rolls and pitches a plane.
+constexpr int kFlyWithMouse = 0x79, kNotPressed = 1;
+bool not_wanted(int32_t action) { return action == kFlyWithMouse && !settings::get(settings::Key::MouseFlight); }
+
 int32_t __fastcall hk_state(uintptr_t device, int32_t action, float* value) {
+    if (not_wanted(action)) return kNotPressed;
     const int32_t own = o_state(device, action, value);
     if (own == kPressed || own == kHeld || g_place == kNowhere) return own;
     float way = 0;
@@ -141,6 +148,7 @@ int32_t __fastcall hk_state(uintptr_t device, int32_t action, float* value) {
 }
 
 uint8_t __fastcall hk_let_go(uintptr_t device, int32_t action) {
+    if (not_wanted(action)) return 0;
     if (const uint8_t own = o_let_go(device, action)) return own;
     if (g_place == kNowhere) return 0;
     // This game changes the weapon when the key is let go, the original when it goes down.

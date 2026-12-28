@@ -85,6 +85,7 @@ setting_name_tags = Tên trên đầu
 setting_paused_sign = Đồng hồ cát khi thu nhỏ game
 setting_fps_limit = Giới hạn FPS
 setting_heli_keys = Phím trực thăng
+setting_mouse_flight = Lái máy bay bằng chuột
 setting_list_memory = Nhớ dòng đã chọn trong danh sách
 setting_reset = Về mặc định
 value_as_the_game = như game ({language})

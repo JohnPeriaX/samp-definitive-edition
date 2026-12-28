@@ -84,6 +84,7 @@ setting_name_tags = Ники над головой
 setting_paused_sign = Песочные часы у свернувших игру
 setting_fps_limit = Ограничение FPS
 setting_heli_keys = Клавиши вертолёта
+setting_mouse_flight = Управлять самолётом мышью
 setting_list_memory = Помнить выбранный пункт в списках
 setting_reset = Вернуть как было
 value_as_the_game = как в игре ({language})

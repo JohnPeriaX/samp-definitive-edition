@@ -85,6 +85,7 @@ setting_name_tags = Başların üstünde isimler
 setting_paused_sign = Oyunu küçültenlerde kum saati
 setting_fps_limit = FPS sınırı
 setting_heli_keys = Helikopter tuşları
+setting_mouse_flight = Uçağı fareyle yönlendir
 setting_list_memory = Listelerde seçilen satırı hatırla
 setting_reset = Varsayılana dön
 value_as_the_game = oyunla aynı ({language})

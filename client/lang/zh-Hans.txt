@@ -85,6 +85,7 @@ setting_name_tags = 头顶名字
 setting_paused_sign = 最小化玩家显示沙漏
 setting_fps_limit = FPS 上限
 setting_heli_keys = 直升机按键
+setting_mouse_flight = 用鼠标操控飞机
 setting_list_memory = 记住列表中选过的项
 setting_reset = 恢复默认
 value_as_the_game = 与游戏相同 ({language})
