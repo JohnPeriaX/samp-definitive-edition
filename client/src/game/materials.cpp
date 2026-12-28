@@ -413,16 +413,41 @@ bool waits(const Look& look) {
            picture_of(look, picture) == pictures::State::waiting;
 }
 
+// This game's own beams of light add theirs to what is behind them, with dust drifting through. Its artists have them
+// indoors only: of the lamps of the building sites they left the beams out, or solid white.
+constexpr const char* kBeams = "SanAndreas/Environment/Props/MI_ws_volumetriclight";
+constexpr float kBeamGlow = 0.2f;  // at its brightest, as theirs
+
+bool shine(uintptr_t component, int slot, uint32_t argb) {
+    Value glow, lit;
+    if (!ue::make_name("EmissiveMult", glow.name) || !ue::make_name("ColorMult", lit.name)) return false;
+    const uintptr_t material = ue::asset(pakindex::object_path(kBeams)), dynamic = material ? make_dynamic(component, slot, material) : 0;
+    if (!dynamic) return false;
+    const float rgb[3] = {linear(argb >> 16), linear(argb >> 8), linear(argb)}, most = std::max({rgb[0], rgb[1], rgb[2]});
+    for (int i = 0; i < 3; ++i) {
+        glow.rgba[i] = kBeamGlow * (most > 0 ? rgb[i] / most : 1.0f);
+        lit.rgba[i] = 0;  // the sun and the lamps around do not light it
+    }
+    if (argb) lit.rgba[3] = static_cast<float>(argb >> 24) / 255.0f;
+    return ue::call(dynamic, "SetVectorParameterValue", &glow, sizeof(glow)) && ue::call(dynamic, "SetVectorParameterValue", &lit, sizeof(lit));
+}
+
 // Puts the look into the component's slot. `bare`: the slot has no material yet and gets one in any case; `both_sides`:
-// what is there is seen from both sides.
-Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both_sides, std::string& how) {
+// what is there is seen from both sides; `section`: what is drawn there, of a mesh made here.
+Done paint(uintptr_t component, int slot, const Look& look, bool bare, bool both_sides, std::string& how,
+           const runmesh::Section* section = nullptr) {
+    if (section && section->beam && !look.text && look.texture == section->texture && shine(component, slot, look.colour)) {
+        how = "a beam of light";
+        return Done::yes;
+    }
+    const bool fades = section && !section->fades.empty();  // the blended bases take a corner's alpha, the others do not
     // SA-MP: any colour but 0 counts, with its opacity: 0x00FFFFFF makes it disappear.
     const bool tinted = look.colour != 0 && look.colour != 0xFFFFFFFF;
     const bool named = !look.text && !look.texture.empty();
     const matrules::Soft* soft = named ? matrules::soft(look.txd, look.texture) : nullptr;
     const matrules::Twin* twin = named ? matrules::twin(look.txd, look.texture) : nullptr;
     using matrules::Through;
-    const Through through = tinted && (look.colour >> 24) < 0xF0 ? Through::glass : soft ? soft->how : Through::nothing;
+    const Through through = fades || (tinted && (look.colour >> 24) < 0xF0) ? Through::glass : soft ? soft->how : Through::nothing;
     const bool clear = through == Through::glass;
     how = own_path(look);
     uintptr_t material = how.empty() ? 0 : ue::asset(how);
@@ -614,11 +639,11 @@ uintptr_t add_mesh(uintptr_t actor, const runmesh::Mesh& mesh, const Transform* 
             ue::Array<const int32_t> triangles;
             ue::Array<const runmesh::Vector> normals;
             ue::Array<const runmesh::Uv> uv[4];
-            ue::Array<const float> colours;  // none: white, as the meshes of this game without any
+            ue::Array<const runmesh::Colour> colours;  // none: white, as the meshes of this game without any
             ue::Array<const runmesh::Tangent> tangents;
             bool collision;
-        } p{static_cast<int32_t>(i), 0, array_of(s.vertices), array_of(s.triangles), array_of(s.normals), {array_of(s.uvs)}, {},
-            array_of(s.tangents), false};
+        } p{static_cast<int32_t>(i), 0, array_of(s.vertices), array_of(s.triangles), array_of(s.normals), {array_of(s.uvs)},
+            array_of(s.fades), array_of(s.tangents), false};
         static_assert(sizeof(p) == 160);
         if (!ue::call(add.out, "CreateMeshSection_LinearColor", &p, sizeof(p))) return 0;
     }
@@ -661,9 +686,9 @@ void move_texture(uintptr_t component, int index, const runmesh::Section& s, con
         int32_t index, pad;
         ue::Array<const runmesh::Vector> vertices, normals;
         ue::Array<const runmesh::Uv> uv[4];
-        ue::Array<const float> colours;
+        ue::Array<const runmesh::Colour> colours;
         ue::Array<const runmesh::Tangent> tangents;
-    } p{index, 0, array_of(s.vertices), {}, {array_of(std::as_const(uvs))}, {}, {}};
+    } p{index, 0, array_of(s.vertices), {}, {array_of(std::as_const(uvs))}, array_of(s.fades), {}};
     static_assert(sizeof(p) == 136);
     ue::call(component, "UpdateMeshSection_LinearColor", &p, sizeof(p));
 }
@@ -966,8 +991,9 @@ void apply_own_inner(Job& job) {
     }
     for (const auto& [section, look] : looks) {
         std::string how;
-        const Done done = paint(own.mesh.object, section, look, fresh, false, how);  // its mesh has both sides if need be
-        tell("SA-MP's model", job.model, mesh->sections[static_cast<size_t>(section)].material, section, look, how, done);
+        const runmesh::Section& s = mesh->sections[static_cast<size_t>(section)];
+        const Done done = paint(own.mesh.object, section, look, fresh, false, how, &s);  // its mesh has both sides if need be
+        tell("SA-MP's model", job.model, s.material, section, look, how, done);
     }
     job.result = Result::done;
 }
@@ -1122,7 +1148,7 @@ void wear_inner(WearJob& job) {
         if (made) watch_slides(ue::ref_to(made), mesh);
         for (size_t i = 0; made && i < looks.size(); ++i) {
             std::string how;
-            paint(made, static_cast<int>(i), looks[i], true, false, how);
+            paint(made, static_cast<int>(i), looks[i], true, false, how, &mesh->sections[i]);
         }
     }
     if (!made) {
@@ -1288,13 +1314,14 @@ void geometry_inner(GeometryJob& job) {
         off_by = std::max({off_by, std::fabs(lo[i] - box.min[i]), std::fabs(hi[i] - box.max[i])});
         size = std::max(size, hi[i] - lo[i]);
     }
-    const bool differs = off_by > std::max(kGeometryCm, size * kGeometryPart);
+    const bool beam = std::any_of(mesh->sections.begin(), mesh->sections.end(), [](const runmesh::Section& s) { return s.beam; });
+    const bool differs = beam || off_by > std::max(kGeometryCm, size * kGeometryPart);
     job.result = differs ? Geometry::differs : Geometry::same;
     if (!differs) pictures::forget_mesh(job.model);  // not wanted then, unless a text comes
     static int told = 0;
     if (differs && told++ < 300)
-        SLOG("materials: model %d (%s): this game's mesh is off SA's by %.0f cm (size %.0f cm): SA's is drawn", job.model,
-             mesh->name.c_str(), off_by, size);
+        SLOG("materials: model %d (%s): this game's mesh is off SA's by %.0f cm (size %.0f cm)%s: SA's is drawn", job.model,
+             mesh->name.c_str(), off_by, size, beam ? ", a beam of light" : "");
 }
 
 bool guarded(GeometryJob* job) {

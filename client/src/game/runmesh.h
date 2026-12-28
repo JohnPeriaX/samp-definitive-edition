@@ -18,12 +18,15 @@ struct Vector {
 struct Uv {
     float u = 0, v = 0;
 };
+struct Colour {  // FLinearColor
+    float r = 1, g = 1, b = 1, a = 1;
+};
 struct Tangent {  // FProcMeshTangent
     Vector x;
     bool flip = false;
     uint8_t pad[3] = {};
 };
-static_assert(sizeof(Vector) == 12 && sizeof(Uv) == 8 && sizeof(Tangent) == 16);
+static_assert(sizeof(Vector) == 12 && sizeof(Uv) == 8 && sizeof(Tangent) == 16 && sizeof(Colour) == 16);
 
 struct Section {  // one material
     std::vector<Vector> vertices, normals;
@@ -35,6 +38,11 @@ struct Section {  // one material
     std::string txd, texture;  // lower case; texture empty: none
     uint32_t colour = 0;       // ARGB; 0: as the texture is
     std::shared_ptr<const rwmodel::Slide> slide;  // how the texture moves over it, null: it does not
+    // How solid each corner is (the alpha of its own colour), where SA lets the model fade out; empty: all of it is solid.
+    std::vector<Colour> fades;
+    // A beam of light: nothing to see on it but that it fades. Its texture's coordinates are those of this game's own
+    // beams then: v from 0 where it is the strongest to 1 where it ends, u across it.
+    bool beam = false;
 };
 
 struct Mesh {
