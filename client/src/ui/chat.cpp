@@ -72,7 +72,6 @@ struct Note {
     ImVec2 at;
     double since = -10;
 } g_note;
-std::string g_next_note;  // from the game thread, g_mutex
 std::atomic<bool> g_has_mouse{false};
 
 // Game thread only.
@@ -387,7 +386,7 @@ bool line_under_mouse(const overlay::Frame& f, const Layout& l, const std::vecto
     return true;
 }
 
-// Says for a moment what the click or the key did.
+// Says for a moment what the click did.
 void draw_note(const overlay::Frame& f) {
     const float age = static_cast<float>(f.time - g_note.since), s = f.ui;
     const float alpha = std::min(theme::ease(age / 0.1f), 1 - std::clamp((age - 1.1f) / 0.25f, 0.0f, 1.0f));
@@ -441,11 +440,6 @@ bool draw_input(const overlay::Frame& f, float top, bool live) {
 
 }  // namespace
 
-void note(const std::string& text) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    g_next_note = text;
-}
-
 void draw(const overlay::Frame& f) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!dialog::is_open()) g_over_dialog = false;
@@ -491,9 +485,7 @@ void draw(const overlay::Frame& f) {
     float y = top;
     for (size_t i = rows.size(); i-- > 0; y += l.step) text::draw(f.draw, l.font, l.size, ImVec2(left, y), rows[i].text, {edge, rows[i].alpha});
 
-    const float below = std::round(top + height + 8 * s);
-    if (!g_next_note.empty()) g_note = {std::exchange(g_next_note, {}), ImVec2(left, below), f.time};
-    mouse = draw_input(f, below, live) || mouse;
+    mouse = draw_input(f, std::round(top + height + 8 * s), live) || mouse;
     g_has_mouse = mouse;
     draw_note(f);
 }
