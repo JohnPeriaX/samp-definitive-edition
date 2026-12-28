@@ -241,7 +241,7 @@ struct ObjectMaterial {
     // type 1
     uint16_t model = 0;
     std::string txd, texture;
-    uint32_t colour = 0;  // ARGB; 0: as it is
+    uint32_t colour = 0;  // ARGB, on the wire red and blue change places; 0: as it is
     // type 2
     uint8_t size = 0;  // OBJECT_MATERIAL_SIZE_*: 10 (32x32) ... 140 (512x512)
     std::string font;

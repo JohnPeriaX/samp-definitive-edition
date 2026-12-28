@@ -205,7 +205,12 @@ bool ObjectCreate::read(BitStream& in) {
 
 bool ObjectMaterial::read(BitStream& in) {
     if (!(in.read_u8(type) && in.read_u8(index))) return false;
-    if (type == 1) return in.read_u16(model) && in.read_str8(txd) && in.read_str8(texture) && in.read_u32(colour);
+    if (type == 1) {
+        if (!(in.read_u16(model) && in.read_str8(txd) && in.read_str8(texture) && in.read_u32(colour))) return false;
+        // samp.dll writes it into RenderWare's material as it comes (R3 0xa808e): red is the lowest byte.
+        colour = (colour & 0xFF00FF00) | (colour & 0xFF) << 16 | (colour >> 16 & 0xFF);
+        return true;
+    }
     if (type == 2)
         return in.read_u8(size) && in.read_str8(font) && in.read_u8(font_size) && in.read_u8(bold) &&
                in.read_u32(font_colour) && in.read_u32(back_colour) && in.read_u8(align) &&
