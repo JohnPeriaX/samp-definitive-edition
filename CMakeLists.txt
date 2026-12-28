@@ -202,6 +202,7 @@ add_library(samp_client SHARED
   client/src/game/contact.cpp
   client/src/game/farsounds.cpp
   client/src/game/cameratarget.cpp
+  client/src/game/worldcopies.cpp
   client/src/game/worldmap.cpp
   client/src/game/roomlight.cpp
   client/src/game/roomsky.cpp

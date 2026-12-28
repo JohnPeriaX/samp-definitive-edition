@@ -18,6 +18,7 @@
 #include "game/roomlight.h"
 #include "game/roomsky.h"
 #include "game/streamer.h"
+#include "game/worldcopies.h"
 #include "hooks.h"
 #include "log.h"
 
@@ -112,11 +113,13 @@ struct {
 constexpr float kNearView = 15000.0f;       // centimetres: what stands this near is waited for
 constexpr float kHasteLoad = 30.0f, kHasteActors = 20.0f;  // milliseconds more of a frame; nobody sees it
 constexpr float kFadeAtOnce = 1000.0f;
+constexpr ULONGLONG kAskWithinMs = 1500;    // the game asks for a part this soon after a jump, or something is wrong
 constexpr ULONGLONG kSettleMs = 3000;       // after the haste what is far away still comes, and does not dissolve either
 
 struct {
     bool on = false;
     float load = 0, actors = 0, fade = 0;  // the game's own
+    ULONGLONG since = 0;
     ULONGLONG settles = 0;                 // the fades are the game's again from then on
 } g_haste;
 Round g_round;
@@ -211,6 +214,12 @@ void __fastcall hk_stream(uintptr_t map, float seconds, const float* at, uint8_t
         if (half_way(at, area)) return;
     }
     g_jumping = false;
+    // A jump is no fast flight. The game took it for one, and for up to eight seconds asked only for the parts that lay
+    // ahead: the ground under a player who walked away from the door came late.
+    if (ours && (!g_last.known || area != g_last.area || apart(at, g_last.at) > kElsewhere)) {
+        memcpy(&field<float>(map, off::kMapMeasuredAt), at, 3 * sizeof(float));
+        field<float>(map, off::kMapFactor) = 1;
+    }
 
     Rooms before{};
     static std::vector<Room> rooms;
@@ -247,6 +256,12 @@ void __fastcall hk_stream(uintptr_t map, float seconds, const float* at, uint8_t
     g_round.area = area;
     for (int k = 0; k < 3; ++k) g_round.at[k] = (k == 1 ? -at[k] : at[k]) / 100;
     g_round.coming = g_haste.on && !inside_one ? coming(map, at) : 0;
+    if (ours && !area) {
+        if (!g_last.known || g_last.area || apart(at, g_last.at) > kElsewhere) worldcopies::forget();
+        worldcopies::update(map, at);
+        // Right after a jump the game has not asked for the ground there yet.
+        if (g_haste.on && GetTickCount64() - g_haste.since < kAskWithinMs) g_round.coming += worldcopies::not_asked(map, at);
+    }
     if (!g_haste.on || !inside_one) {
         g_round.room = true;
     } else if (games) {
@@ -314,6 +329,7 @@ void hurry(bool on) {
         g_haste.actors = actors;
         if (!g_haste.settles) g_haste.fade = fade;
         g_haste.settles = 0;
+        g_haste.since = GetTickCount64();
         fade = kFadeAtOnce;
     } else {
         load = g_haste.load;
@@ -330,6 +346,7 @@ void install() {
     roomlight::install();
     roomsky::install();
     outside::install();
+    worldcopies::install();
     hooks::attach("world zones", &mem::at<uint8_t>(off::kFnWorldZones), off::kSigWorldZones,
                   reinterpret_cast<void*>(&hk_stream), reinterpret_cast<void**>(&o_stream));
     hooks::attach("UWorld::AddToWorld", &mem::at<uint8_t>(off::kFnAddToWorld), off::kSigAddToWorld,

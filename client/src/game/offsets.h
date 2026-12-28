@@ -559,8 +559,30 @@ constexpr uintptr_t kPartStreaming = 0x108;     // ULevelStreaming*
 // byte. Then what the game wants of it: asked for, and there to be seen.
 constexpr uintptr_t kPartBox = 0x58;            // FBox
 constexpr uintptr_t kPartBoxes = 0x78;          // TArray<FBox>
-constexpr uintptr_t kBoxSize = 0x1c;
+constexpr uintptr_t kBoxSize = 0x1c, kBoxValid = 0x18;
 constexpr uintptr_t kPartAsked = 0xe0, kPartThere = 0xe1;  // uint8
+// The far copies of a part and of a quarter: the path of the mesh (FSoftObjectPath) and the pointer to the component, a
+// float behind it: how much of it is to be seen. A copy that is ordered has a component without a mesh.
+struct FarCopy { uintptr_t path, slot; };
+constexpr FarCopy kPartFar[] = {{0x18, 0x88}, {0x40, 0xb0}};
+constexpr FarCopy kQuarterFar[] = {{0x20, 0xf8}, {0x48, 0x120}, {0x70, 0x148}, {0x98, 0x170}};
+constexpr uintptr_t kFarSeen = 8;
+// The map takes the player's speed every four seconds, from the place of the last time (3 floats). One that is fast gets
+// parts later, at this share of the usual distance, and only those ahead.
+constexpr uintptr_t kMapMeasuredAt = 0x178, kMapFactor = 0x18c;  // float
+constexpr uintptr_t kVtDestroyComponent = 0x3b8;  // UActorComponent: void(this, bool promote children)
+// The game's orders for assets, a TArray in the UGameterface: whom they are for (an interface), the paths, a number of
+// their own; at +8 how many objects have come, all of them at once. And void(this, int32 id, target): an order's assets
+// are loaded. UObject* FSoftObjectPath::ResolveObject(), and its ==.
+constexpr uintptr_t kAssetOrders = 0x80, kAssetOrderSize = 0x48;
+constexpr uintptr_t kOrderTarget = 0x18, kOrderPaths = 0x20, kOrderId = 0x40, kPathSize = 0x18;
+constexpr uintptr_t kMapAsTarget = 0x30;  // the object that streams the map, as whom such an order is for
+constexpr uintptr_t kFnAssetsLoaded = 0xaf67c0;
+constexpr char kSigAssetsLoaded[] = "41 57 48 83 EC 30 44 8B 89 88 00 00 00 33 C0 4C 8B F9 45 85 C9 0F 8E CC 00 00 00 48 89 5C 24 40 48 8B 99 80 00 00 00 39";
+constexpr uintptr_t kFnResolvePath = 0x1c85750;
+constexpr char kSigResolvePath[] = "48 81 EC 68 08 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 50 08 00 00 48 83 39 00 0F 84 C3 00 00 00 80 3D";
+constexpr uintptr_t kFnSamePath = 0x1c85320;
+constexpr char kSigSamePath[] = "48 8B 02 48 39 01 75 73 8B 41 10 44 8B 42 10 41 3B C0 74 08 41 03 C0 83 F8 01 EB 55 83 F8 01 7E 57 4C 8B 42 08 4C 8D 1D";
 // The haste the game's map gets when a part the player is about to see is missing: AWorldSettings::bHighPriorityLoading,
 // and for as long s.PriorityAsyncLoadingExtraTime and s.PriorityLevelStreamingActorsUpdateExtraTime, milliseconds of a
 // frame. And gta.worldcomp.fadespeed: the copies of the town dissolve in and out for one to four seconds, times this.
