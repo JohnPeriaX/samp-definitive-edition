@@ -281,8 +281,6 @@ void press(int key) {
             }
         }
         settings::set(Key::ChatOpacity, next);
-        // The key lies between F6 and F8: who hits it by chance sees why the chat has gone.
-        chat::note(std::string(tr(Id::setting_chat_opacity)) + ": " + value_name(Key::ChatOpacity, next));
         break;
     }
     case VK_F4: classselect::ask_again(); break;
