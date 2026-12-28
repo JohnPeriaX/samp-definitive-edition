@@ -520,6 +520,8 @@ constexpr char kSigPickupInvisible[] = "48 83 EC 28 80 3D 85 1E 68 04 00 0F 85 9
 // (never by touch), pickupsave, killfrenzy2plyr and 2player (only when the player could start a mission).
 constexpr uintptr_t kModelBribe = 0x50316c0, kModelCameraPickup = 0x50316bc;
 constexpr uintptr_t kModelsForMissions[] = {0x50316b8, 0x50316d0, 0x50316cc};
+constexpr uintptr_t kFnSphereTouchesVehicle = 0x13cb150;  // bool(CVehicle*, float x, float y, float z, float radius): its box does
+constexpr char kSigSphereTouchesVehicle[] = "40 53 48 83 EC 50 4C 8B 41 18 48 8D 51 08 0F 29 74 24 40 4D 85 C0 0F 29 7C 24 30 0F 28 F2";
 
 // Memory pools, see limits.cpp
 // What shows the levels of the world around the player, every frame: (self, float seconds, const float position[3],
