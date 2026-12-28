@@ -45,4 +45,7 @@ void spawn(const net::SpawnInfo& s);   // SA-MP's: no weapons but the ones of th
 void zone_names(bool on);              // EnableZoneNames
 void kill(int32_t ped);  // another player died: play its death
 
+// The server hid the interior entrances: a shop script the server did not set goes away.
+void clear_shop_without_entrances();
+
 }  // namespace sampde::orders

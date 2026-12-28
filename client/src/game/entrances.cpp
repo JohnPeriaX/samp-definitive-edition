@@ -6,6 +6,7 @@
 
 #include "game/memory.h"
 #include "game/offsets.h"
+#include "game/orders.h"
 #include "game/pool.h"
 #include "log.h"
 
@@ -36,6 +37,7 @@ void reset() {
 
 void update() {
     if (!g_off && g_closed.empty()) return;
+    if (g_off) orders::clear_shop_without_entrances();
     const ULONGLONG now = GetTickCount64();
     if (now < g_next) return;
     g_next = now + kEveryMs;

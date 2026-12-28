@@ -334,6 +334,11 @@ struct CheckpointSet {
     float size = 0;
     bool read(BitStream& in);
 };
+struct SetPlayerShopName {  // loads or unloads a shop script of the game; empty = none
+    static constexpr uint8_t kId = 33;
+    std::string name;  // 32 bytes, filled up with zeros
+    bool read(BitStream& in);
+};
 
 // ---- actors
 struct ActorShow {
@@ -411,6 +416,16 @@ struct PlayerSpeed {
 struct DrunkLevel {
     static constexpr uint8_t kId = 35;
     int32_t level = 0;
+    bool read(BitStream& in);
+};
+struct DrunkEffect {
+    static constexpr uint8_t kId = 92;
+    uint32_t level = 0;
+    bool read(BitStream& in);
+};
+struct PlayerOpcode03FD {
+    static constexpr uint8_t kId = 150;
+    uint32_t value = 0;
     bool read(BitStream& in);
 };
 struct WantedLevel {
@@ -652,6 +667,34 @@ struct Scores {  // the answer to our request for the score board
         uint32_t ping = 0;
     };
     std::vector<Row> rows;
+    bool read(BitStream& in);
+};
+
+// An unused word, followed by no action.
+struct Rpc64 {
+    static constexpr uint8_t kId = 64;
+    uint16_t ignored = 0;
+    bool read(BitStream& in);
+};
+// Twenty-four network stat samples from the server, kept for the connection panel.
+struct SrvNetStats {
+    static constexpr uint8_t kId = 102;
+    uint8_t history[0x128] = {};
+    bool read(BitStream& in);
+};
+// A short crime preview: whose crime, which model and colour, and where it happened.
+struct PlayCrimeReport {
+    static constexpr uint8_t kId = 112;
+    bool use_vehicle = false;
+    uint32_t model = 0, colour = 0, first = 0;
+    Vec pos;
+    bool read(BitStream& in);
+};
+constexpr uint8_t kRpc125 = 125;  // an empty notification
+// A weapon pickup removed by its owner.
+struct DestroyWeaponPickup {
+    static constexpr uint8_t kId = 151;
+    uint8_t owner = 0;
     bool read(BitStream& in);
 };
 

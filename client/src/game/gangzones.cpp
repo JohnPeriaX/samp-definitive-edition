@@ -63,7 +63,7 @@ uintptr_t own_paint(uintptr_t r) {
 }
 
 // The mesh of the areas, made anew when the list has changed. Each lies a little above the one before, the 60th as high
-// as the marks: made for the story's, a server may have 1024.
+// as the marks.
 constexpr float kRoom = 0.08f;  // between the lowest of them and the line of the route above
 using AreasFn = bool(__fastcall*)(uintptr_t);
 AreasFn o_areas = nullptr;

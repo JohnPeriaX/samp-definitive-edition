@@ -243,6 +243,8 @@ bool MapIconRemove::read(BitStream& in) { return in.read_u8(id); }
 
 bool CheckpointSet::read(BitStream& in) { return msg::read(in, pos) && number(in, size); }
 
+bool SetPlayerShopName::read(BitStream& in) { return read_fixed(in, name); }
+
 bool ActorShow::read(BitStream& in) {
     return in.read_u16(id) && in.read_u32(skin) && msg::read(in, pos) && number(in, angle) &&
            number(in, health) && in.read_u8(invulnerable);
@@ -277,6 +279,22 @@ bool DrunkLevel::read(BitStream& in) {
     level = static_cast<int32_t>(v);
     return ok;
 }
+
+bool DrunkEffect::read(BitStream& in) { return in.read_u32(level); }
+
+bool PlayerOpcode03FD::read(BitStream& in) { return in.read_u32(value); }
+
+bool Rpc64::read(BitStream& in) { return in.read_u16(ignored); }
+
+bool SrvNetStats::read(BitStream& in) { return in.read_bytes(history, sizeof(history)); }
+
+bool PlayCrimeReport::read(BitStream& in) {
+    uint16_t unused = 0;
+    return in.read_u16(unused) && in.read_bit(use_vehicle) && in.read_u32(model) && in.read_u32(colour) &&
+           in.read_u32(first) && in.read_float(pos.x) && in.read_float(pos.y) && in.read_float(pos.z);
+}
+
+bool DestroyWeaponPickup::read(BitStream& in) { return in.read_u8(owner); }
 
 bool WantedLevel::read(BitStream& in) { return in.read_u8(level); }
 
@@ -403,10 +421,11 @@ bool is_world_rpc(uint8_t id) {
     case ObjectCreate::kId: case ObjectDestroy::kId: case ObjectPos::kId: case ObjectRot::kId: case ObjectMove::kId:
     case ObjectStop::kId: case ObjectMaterialSet::kId:
     case PickupCreate::kId: case PickupDestroy::kId: case MapIconSet::kId: case MapIconRemove::kId:
-    case CheckpointSet::kId: case 37:
+    case CheckpointSet::kId: case 37: case SetPlayerShopName::kId:
     case ActorShow::kId: case ActorHide::kId: case ActorAnimation::kId: case ActorAnimation::kPlayerId:
     case ActorStop::kId: case ActorStop::kPlayerId: case ActorAngle::kId: case ActorPos::kId: case ActorHealth::kId:
-    case ArmedWeapon::kId: case Ammo::kId: case SpecialAction::kId: case PlayerSpeed::kId: case DrunkLevel::kId:
+    case ArmedWeapon::kId: case Ammo::kId: case SpecialAction::kId: case PlayerSpeed::kId: case DrunkLevel::kId: case DrunkEffect::kId:
+    case PlayerOpcode03FD::kId:
     case WantedLevel::kId: case PosFindZ::kId: case FightingStyle::kId: case SkillLevel::kId: case PlayerTeam::kId:
     case WorldBounds::kId: case WorldTime::kId: case Clock::kId: case Gravity::kId: case VirtualWorld::kId:
     case Widescreen::kId: case PlaySound::kId: case Explosion::kId: case PlayerDeath::kId: case DeathMessage::kId:
@@ -418,6 +437,7 @@ bool is_world_rpc(uint8_t id) {
     case CameraOnObject::kId: case ObjectNoCamera::kId: case CameraTargeting::kId:
     case AudioStream::kId: case kAudioStreamStop:
     case kObjectSelect: case kEditCancel: case EditWorn::kId: case EditObject::kId:
+    case Rpc64::kId: case SrvNetStats::kId: case PlayCrimeReport::kId: case kRpc125: case DestroyWeaponPickup::kId: case 200:  // custom vehicle model definition
         return true;
     default:
         return false;
@@ -671,6 +691,11 @@ std::string describe(uint8_t id, BitStream& in) {
     case 37:
         out = "checkpoint gone";
         break;
+    case SetPlayerShopName::kId: {
+        SetPlayerShopName m;
+        if (parse(in, m, out)) out = format("shop name '%s'", m.name.c_str());
+        break;
+    }
     case ActorShow::kId: {
         ActorShow m;
         if (parse(in, m, out))
@@ -739,6 +764,41 @@ std::string describe(uint8_t id, BitStream& in) {
     case DrunkLevel::kId: {
         DrunkLevel m;
         if (parse(in, m, out)) out = format("drunk level %d", m.level);
+        break;
+    }
+    case DrunkEffect::kId: {
+        DrunkEffect m;
+        if (parse(in, m, out)) out = format("drunk effect %u", m.level);
+        break;
+    }
+    case PlayerOpcode03FD::kId: {
+        PlayerOpcode03FD m;
+        if (parse(in, m, out)) out = format("player opcode 03fd %u", m.value);
+        break;
+    }
+    case Rpc64::kId: {
+        Rpc64 m;
+        if (parse(in, m, out)) out = format("ignored word %u", m.ignored);
+        break;
+    }
+    case SrvNetStats::kId: {
+        SrvNetStats m;
+        if (parse(in, m, out)) out = format("server net stats %zu bytes", sizeof(m.history));
+        break;
+    }
+    case PlayCrimeReport::kId: {
+        PlayCrimeReport m;
+        if (parse(in, m, out))
+            out = format("crime report vehicle %d model %u colour %08X first %u at %.1f %.1f %.1f", m.use_vehicle ? 1 : 0,
+                         m.model, m.colour, m.first, m.pos.x, m.pos.y, m.pos.z);
+        break;
+    }
+    case kRpc125:
+        out = "empty notification 125";
+        break;
+    case DestroyWeaponPickup::kId: {
+        DestroyWeaponPickup m;
+        if (parse(in, m, out)) out = format("destroy weapon pickup owner %u", m.owner);
         break;
     }
     case WantedLevel::kId: {

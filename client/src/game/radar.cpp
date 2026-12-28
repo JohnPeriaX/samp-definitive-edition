@@ -10,6 +10,7 @@
 #include "game/memory.h"
 #include "game/native.h"
 #include "game/offsets.h"
+#include "game/radar_icons.h"
 #include "log.h"
 #include "net/messages.h"
 
@@ -18,11 +19,12 @@ namespace {
 
 namespace msg = net::msg;
 
-constexpr int kIcons = 100;           // SetPlayerMapIcon ids
+constexpr int kIcons = 256;           // SetPlayerMapIcon IDs fit in one byte
 constexpr size_t kMostMarkers = 90;   // the game has 175 blips for everything; the nearest players get them
 constexpr uint32_t kCheckpointRed = 0xAA0000FF;  // colour 1005 of samp.dll's radar table (0x100ad570)
 constexpr int kDisplayBlipOnly = 2;   // on the radar and the map, nothing above the head
 constexpr ULONGLONG kFarForgetMs = 10000;
+constexpr int kLastPicture = 63;
 
 struct Icon {
     bool want = false, dirty = false;
@@ -59,6 +61,7 @@ Checkpoint g_check, g_race;
 std::map<int, Far> g_far;        // players far away, by id
 std::map<int, Marker> g_marks;   // by player id
 bool g_clear = false;
+ULONGLONG g_icon_retry_at = 0;
 
 void remove_blip(int32_t& blip) {
     if (blip >= 0) native::Command(0x0164).i(blip).run();  // remove_blip
@@ -86,7 +89,6 @@ void paint_square(int32_t blip, uint32_t colour) {
 }
 
 void make_icon(Icon& i) {
-    constexpr int kLastPicture = 63;
     if (i.type > kLastPicture) return;  // the game would look its name up behind the end of the list
     // As samp.dll's CreateRadarMarkerIcon (0x1009c350): MAPICON_LOCAL 0 (and any other) 04CE, GLOBAL 1 02A8,
     // LOCAL_CHECKPOINT 2 0570, GLOBAL_CHECKPOINT 3 02A7. 0570 and 02A7 are SA's contact points, with the red sphere in
@@ -117,6 +119,7 @@ void drop_checkpoint(Checkpoint& c) {
 }
 
 void clear_all() {
+    g_icon_retry_at = 0;
     for (Icon& i : g_icons) {
         remove_blip(i.blip);
         i = Icon();
@@ -156,7 +159,7 @@ bool on_rpc(uint8_t id, const net::BitStream& data) {
     switch (id) {
     case msg::MapIconSet::kId: {
         msg::MapIconSet m;
-        if (m.read(in) && m.id < kIcons) {
+        if (m.read(in)) {
             Icon& i = g_icons[m.id];
             i.want = i.dirty = true;
             i.pos = m.pos;
@@ -168,7 +171,7 @@ bool on_rpc(uint8_t id, const net::BitStream& data) {
     }
     case msg::MapIconRemove::kId: {
         msg::MapIconRemove m;
-        if (m.read(in) && m.id < kIcons) {
+        if (m.read(in)) {
             g_icons[m.id].want = false;
             g_icons[m.id].dirty = true;
         }
@@ -237,12 +240,9 @@ void run(const std::vector<Player>& players, int32_t me, const ped::Vec3& me_at)
     }
     open_map();
 
-    for (Icon& i : g_icons) {
-        if (!i.dirty) continue;
-        i.dirty = false;
-        remove_blip(i.blip);
-        if (i.want) make_icon(i);
-    }
+    const ULONGLONG now = GetTickCount64();
+    detail::update_icons(g_icons, static_cast<std::uint64_t>(now), g_icon_retry_at, remove_blip, make_icon,
+                         [](const Icon& icon) { return icon.type <= kLastPicture; });
 
     // The checkpoint is the game's locate cylinder, drawn while it is asked for each frame.
     if (g_check.dirty) {
@@ -261,7 +261,6 @@ void run(const std::vector<Player>& players, int32_t me, const ped::Vec3& me_at)
     }
 
     // The players' markers: on the ped of one streamed in, at its place of the markers packet for one far away.
-    const ULONGLONG now = GetTickCount64();
     struct Want {
         int id;
         Marker m;

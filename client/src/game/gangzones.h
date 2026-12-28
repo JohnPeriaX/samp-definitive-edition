@@ -4,8 +4,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <unordered_map>
-#include <vector>
 
 #include "net/bitstream.h"
 
@@ -75,10 +75,10 @@ struct Area {
 };
 static_assert(sizeof(Area) == 0x20);
 
-// samp.dll's pool (0.3.7-R1, 0x2170 to 0x2260).
+// The areas supplied by the server, ordered by their IDs.
 class Zones {
   public:
-    static constexpr int kMost = 1024;  // of its pool: beyond it samp.dll writes over something else
+    static constexpr int kMost = 65536;
     static constexpr uint64_t kBeatMs = 500;
 
     // One of that id that is there already goes, with its flashing.
@@ -87,22 +87,21 @@ class Zones {
         hide(id);
         for (const float v : {min_x, min_y, max_x, max_y})
             if (!std::isfinite(v)) return;
-        if (zones_.empty()) zones_.resize(kMost);
-        Zone& z = zones_[static_cast<size_t>(id)];
+        Zone& z = zones_[id];
         z.shown = true;
         z.area = {side(min_x), -side(min_y), 0, side(max_x), -side(max_y), 0, 0, 0};
         z.own = z.other = painted(abgr);
         ++count_;
     }
     void flash(int id, uint32_t abgr) {
-        if (known(id)) zones_[static_cast<size_t>(id)].other = painted(abgr);
+        if (known(id)) zones_[id].other = painted(abgr);
     }
     void stop(int id) {
-        if (known(id)) zones_[static_cast<size_t>(id)].other = zones_[static_cast<size_t>(id)].own;
+        if (known(id)) zones_[id].other = zones_[id].own;
     }
     void hide(int id) {
         if (!known(id)) return;
-        zones_[static_cast<size_t>(id)] = {};
+        zones_.erase(id);
         --count_;
     }
     void clear() {
@@ -123,7 +122,7 @@ class Zones {
     // fn(area) for each one that can be seen, the lowest id first: a later one lies over it.
     template <typename Fn>
     void each(bool second, Fn&& fn) const {
-        for (const Zone& z : zones_) {
+        for (const auto& [id, z] : zones_) {
             const uint32_t colour = second ? z.other : z.own;
             if (!z.shown || colour >> 24 == 0) continue;
             Area area = z.area;
@@ -138,7 +137,7 @@ class Zones {
         uint32_t own = 0, other = 0;
         bool shown = false;
     };
-    bool known(int id) const { return id >= 0 && static_cast<size_t>(id) < zones_.size() && zones_[static_cast<size_t>(id)].shown; }
+    bool known(int id) const { return zones_.find(id) != zones_.end(); }
     uint32_t painted(uint32_t abgr) {  // a server has a few colours for all of its zones
         if (paints_.size() > 256) paints_.clear();
         const auto [at, fresh] = paints_.try_emplace(abgr, 0u);
@@ -148,7 +147,7 @@ class Zones {
     // Servers darken everything with a zone far larger than the map; the mesh need not be larger than one can see.
     static float side(float metres) { return std::clamp(metres, -20000.0f, 20000.0f) * 100.0f; }
 
-    std::vector<Zone> zones_;
+    std::map<int, Zone> zones_;
     std::unordered_map<uint32_t, uint32_t> paints_;
     int count_ = 0;
     bool second_ = false;

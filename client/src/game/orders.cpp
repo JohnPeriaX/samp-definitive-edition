@@ -75,6 +75,19 @@ acting::Doing g_doing;  // what the server has our player do, without what the g
 int32_t g_stream = -1;  // the effect of kActionPiss
 bool g_enter_held = false, g_fire_held = false;
 enum class Recording : uint8_t { none, loads, plays } g_recording = Recording::none;
+char g_shop_name[32] = {};  // the shop the server set; empty = none
+
+bool shop_ready() {
+    static const bool ok = hooks::check("LoadShoppingDataSubsection", &mem::at<uint8_t>(off::kFnShopLoad), off::kSigShopLoad) &&
+                           hooks::check("UnloadShoppingDataSubsection", &mem::at<uint8_t>(off::kFnShopUnload), off::kSigShopUnload);
+    return ok;
+}
+void shop_load(const char* name) {
+    if (shop_ready()) mem::fn<void(__fastcall*)(const char*)>(off::kFnShopLoad)(name);
+}
+void shop_unload() {
+    if (shop_ready()) mem::fn<void(__fastcall*)()>(off::kFnShopUnload)();
+}
 
 void order(const char* what, std::function<bool(uintptr_t, int32_t)> run, Turn turn = Turn::InOrder) {
     g_orders.push_back({what, std::move(run), 0, turn});
@@ -374,6 +387,7 @@ void reset() {
     g_stream = -1;
     g_acts_aboard = g_holds_pose = false;
     g_recording = Recording::none;
+    g_shop_name[0] = 0;
     outdoors::hear(true);
 }
 
@@ -515,6 +529,54 @@ bool on_rpc(uint8_t id, net::BitStream in) {
         if (m.read(in)) g_drunk = std::max(0, m.level);
         return true;
     }
+    case msg::DrunkEffect::kId: {
+        msg::DrunkEffect m;
+        if (m.read(in) && ped::local()) native::Command(0x052C).i(0).i(static_cast<int32_t>(m.level)).run();
+        return true;
+    }
+    case msg::SetPlayerShopName::kId: {
+        msg::SetPlayerShopName m;
+        if (!m.read(in) || !ped::local()) return true;
+        if (m.name.size() > 31) return true;
+        if (m.name.empty()) {
+            g_shop_name[0] = 0;
+            shop_unload();
+        } else {
+            std::memset(g_shop_name, 0, sizeof(g_shop_name));
+            std::memcpy(g_shop_name, m.name.data(), m.name.size());
+            if (m.name.size() <= 8) shop_load(m.name.c_str());
+        }
+        return true;
+    }
+    case msg::PlayerOpcode03FD::kId: {
+        msg::PlayerOpcode03FD m;
+        if (m.read(in) && ped::local()) native::Command(0x03FD).i(0).i(static_cast<int32_t>(m.value)).run();
+        return true;
+    }
+    case msg::Rpc64::kId: {
+        msg::Rpc64 m;
+        m.read(in);
+        return true;
+    }
+    case msg::SrvNetStats::kId: {
+        msg::SrvNetStats m;
+        m.read(in);
+        return true;
+    }
+    case msg::PlayCrimeReport::kId: {
+        msg::PlayCrimeReport m;
+        if (m.read(in))
+            DLOG("crime report vehicle %d model %u colour %08X first %u at %.1f %.1f %.1f", m.use_vehicle ? 1 : 0,
+                 m.model, m.colour, m.first, m.pos.x, m.pos.y, m.pos.z);
+        return true;
+    }
+    case msg::kRpc125:
+        return true;
+    case msg::DestroyWeaponPickup::kId: {
+        msg::DestroyWeaponPickup m;
+        if (m.read(in)) DLOG("destroy weapon pickup owner %u", m.owner);
+        return true;
+    }
     case msg::WantedLevel::kId: {
         msg::WantedLevel m;
         if (!m.read(in)) return true;
@@ -630,6 +692,12 @@ void run(bool in_world, bool spawning) {
     if (g_acts_aboard && me && !ped::vehicle(me) && !gets_in(me)) g_acts_aboard = false;
 }
 
+void clear_shop_without_entrances() {
+    if (g_shop_name[0] || !ped::local()) return;
+    if (!mem::at<char>(off::kShopLoadedName)) return;
+    shop_unload();
+}
+
 int32_t drunk_level() { return g_drunk; }
 
 acting::Doing doing() { return g_doing; }
@@ -700,6 +768,8 @@ void set_fighting_style(int32_t handle, int style) {
         return true;
     });
 }
+
+
 
 // samp.dll 0.3.7-R1: everybody is the best driver, pilot and rider there is (0x9c1c0), and starts with 999 for every
 // weapon (0x98630), which is two pistols at once. A new game has 0 for all of it: planes tremble, bikes throw one off.

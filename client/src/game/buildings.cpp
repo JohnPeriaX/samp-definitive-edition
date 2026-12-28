@@ -27,7 +27,7 @@ namespace {
 namespace msg = net::msg;
 using ped::Vec3;
 
-constexpr size_t kMost = 1000;           // SA-MP keeps as many
+constexpr size_t kMost = 4096;           // server removals kept for the session
 constexpr float kDown = 2000.0f;         // how far down SA-MP puts them
 constexpr float kAway = -1000.0f;        // an entity below this has been put away already
 constexpr uint8_t kAwayArea = 1;         // the interior they go to: not drawn and not hit outside it
@@ -58,6 +58,7 @@ constexpr Vec3 kStrayLamps[] = {
 bool g_strays_added = false;
 
 std::vector<Removal> g_all;
+size_t g_server_removals = 0;
 std::vector<std::string> g_names;        // of the removals' models, "" for any
 std::unordered_set<size_t> g_described;  // removals near the player already in the log
 ULONGLONG g_near_at = 0;
@@ -358,10 +359,17 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     r.at = {m.pos.x, m.pos.y, m.pos.z};
     r.radius = m.radius;
     // The same again, after a reconnection: it is there already.
-    for (const Removal& o : g_all)
-        if (o.model == r.model && o.at.x == r.at.x && o.at.y == r.at.y && o.at.z == r.at.z && o.radius == r.radius)
-            return true;
-    if (g_all.size() >= kMost) {
+    const auto by_model = g_by_model.find(r.model);
+    const std::vector<size_t>* candidates = r.model < 0 ? &g_any_model :
+        by_model != g_by_model.end() ? &by_model->second : nullptr;
+    if (candidates) {
+        for (size_t index : *candidates) {
+            const Removal& o = g_all[index];
+            if (o.model == r.model && o.at.x == r.at.x && o.at.y == r.at.y && o.at.z == r.at.z && o.radius == r.radius)
+                return true;
+        }
+    }
+    if (g_server_removals >= kMost) {
         SLOG("buildings: more than %zu removals, model %d at %.1f %.1f %.1f left", kMost, r.model, r.at.x, r.at.y,
              r.at.z);
         return true;
@@ -369,6 +377,7 @@ bool on_rpc(uint8_t id, net::BitStream in) {
     std::string name = r.model < 0 ? std::string() : model_name(r.model);
     if (r.model >= 0 && name.empty()) name = "#missing";  // this game has no such model: no actor is it
     add(r, name);
+    ++g_server_removals;
     return true;
 }
 

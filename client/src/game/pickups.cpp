@@ -89,6 +89,15 @@ bool invisible(uintptr_t pickup) {
     return ok && reinterpret_cast<Fn>(mem::g_base + off::kFnPickupInvisible)(pickup);
 }
 
+// Whether the vehicle's collision box reaches a point within two metres of it.
+bool vehicle_touches(uintptr_t vehicle, float x, float y, float z) {
+    using Fn = bool (*)(uintptr_t, float, float, float, float);
+    static const bool ok = hooks::check("CVehicle::IsSphereTouchingVehicle",
+                                        reinterpret_cast<void*>(mem::g_base + off::kFnSphereTouchingVehicle),
+                                        off::kSigSphereTouchingVehicle);
+    return ok && reinterpret_cast<Fn>(mem::g_base + off::kFnSphereTouchingVehicle)(vehicle, x, y, z, 2.0f);
+}
+
 // Whether the player touches it now, as the game's CPickup::Update (0x10a6110 here, 0x457410 in SA) decides before
 // it does anything with the touch: samp.dll hooks in right there (0x4579c6) and tells the server, whatever the type
 // does then, also of the types the game does nothing for (1, 23 and up), which it never counts as picked up.
@@ -103,7 +112,15 @@ bool touched(uintptr_t pickup, uintptr_t player) {
     const auto mi = [](uintptr_t at) { return static_cast<int>(mem::field<uint16_t>(mem::g_base, at)); };
     const bool in_car = ped::in_vehicle(player);
     if (model == mi(off::kModelBribe)) {
-        if (in_car) return false;  // the game asks whether the car touches a sphere of 2 m: not done here
+        if (in_car) {
+            const uintptr_t vehicle = ped::vehicle(player);
+            const uintptr_t matrix = mem::field<uintptr_t>(object, off::kEntityMatrix);
+            const uintptr_t at = matrix ? matrix + 0x30 : object + off::kEntityPosition;
+            if (!vehicle ||
+                !vehicle_touches(vehicle, mem::field<float>(at, 0), mem::field<float>(at, 4), mem::field<float>(at, 8)))
+                return false;
+            return !invisible(pickup);
+        }
     } else {
         if (model == mi(off::kModelCameraPickup)) return false;
         for (const uintptr_t at : off::kModelsForMissions)
@@ -287,8 +304,8 @@ void update(net::Session& session) {
     for (auto& [id, p] : g_pickups) {
         if (p.missing) continue;
         if (p.handle >= 0) {
-            const bool taken = native::Command(0x0214).i(p.handle).run();  // has_pickup_been_collected
-            if (p.type == 14) {  // picked up with a car: samp.dll asks the game in its runs, and tells every time
+            const bool taken = (p.type != 14 || run) && native::Command(0x0214).i(p.handle).run();  // has_pickup_been_collected
+            if (p.type == 14) {
                 if (taken) session.send_pickup(id);
             } else {
                 if (run && p.timer > 0) --p.timer;

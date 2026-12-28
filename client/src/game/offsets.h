@@ -515,6 +515,9 @@ constexpr char kSigPickupInvisible[] = "48 83 EC 28 80 3D 85 1E 68 04 00 0F 85 9
 // (never by touch), pickupsave, killfrenzy2plyr and 2player (only when the player could start a mission).
 constexpr uintptr_t kModelBribe = 0x50316c0, kModelCameraPickup = 0x50316bc;
 constexpr uintptr_t kModelsForMissions[] = {0x50316b8, 0x50316d0, 0x50316cc};
+// bool CVehicle::IsSphereTouchingVehicle(this, float x, float y, float z, float radius)
+constexpr uintptr_t kFnSphereTouchingVehicle = 0x13cb150;
+constexpr char kSigSphereTouchingVehicle[] = "40 53 48 83 EC 50 4C 8B 41 18 48 8D 51 08 0F 29 74 24 40 4D 85 C0 0F 29 7C 24 30 0F 28 F2 44 0F 29 44 24 20 0F 28 FB";
 
 // Memory pools, see limits.cpp
 // What shows the levels of the world around the player, every frame: (self, float seconds, const float position[3],
@@ -1444,6 +1447,13 @@ constexpr char kSigAnimGroupsWeapons[] = "8D 47 FB 83 F8 02";  // lea eax, [rdi 
 constexpr char kAnimGroupsWeaponsJump[] = "\xEB\x5D\x90";   // jmp 0x1251cce (mov r9d, 0x36; jne; the model's group)
 
 constexpr uintptr_t kFnGetAnimationBlock = 0xff0fa0;  // CAnimManager::GetAnimationBlock(name), null = none
+
+// A shop script of the game: its section of data\shopping.dat with its items and prices.
+constexpr uintptr_t kFnShopLoad = 0x1101c20;  // void(const char* name)
+constexpr char kSigShopLoad[] = "40 53 56 48 83 EC 58 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 48 4C 8D 15 ?? ?? ?? ?? 4C 8B D9";
+constexpr uintptr_t kFnShopUnload = 0x1102200;  // void()
+constexpr char kSigShopUnload[] = "48 83 EC 28 48 63 0D ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C6 05 ?? ?? ?? ?? 00 48 8B 0C C8 E8";
+constexpr uintptr_t kShopLoadedName = 0x572b430;  // char[]: the loaded shop's name, empty = none
 
 // LaunchWebURL(const FString& address, FString* error): starts the browser that Windows has for such addresses.
 constexpr uintptr_t kFnOpenPage = 0x1a93780;
