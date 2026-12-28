@@ -15,7 +15,7 @@ constexpr int kFiner = 2;
 
 struct Run {
     std::wstring text;
-    uint32_t rgb;
+    uint32_t colour;  // ARGB
 };
 
 bool code_at(const std::string& s, size_t i, uint32_t& rgb) {  // {RRGGBB}
@@ -31,19 +31,21 @@ bool code_at(const std::string& s, size_t i, uint32_t& rgb) {  // {RRGGBB}
     return true;
 }
 
+// What comes after a code is solid, however faint or unseen the text's own colour is (samp.dll R3 0x73456): servers give 0
+// for that one and put codes into the text.
 std::vector<std::vector<Run>> lines_of(const Text& t) {
     std::vector<std::vector<Run>> lines(1);
-    uint32_t rgb = t.colour & 0xFFFFFF;
+    uint32_t colour = t.colour;
     std::string run;
     const auto flush = [&] {
-        if (!run.empty()) lines.back().push_back({text::widen_server(run), rgb});
+        if (!run.empty()) lines.back().push_back({text::widen_server(run), colour});
         run.clear();
     };
     for (size_t i = 0; i < t.text.size(); ++i) {
         uint32_t next = 0;
         if (code_at(t.text, i, next)) {
             flush();
-            rgb = next;
+            colour = 0xFF000000 | next;
             i += 7;
         } else if (t.text[i] == '\n') {
             flush();
@@ -115,7 +117,6 @@ bool draw(const Text& t, txd::Image& out) {
         const std::vector<std::vector<Run>> lines = lines_of(t);
         const int tall = static_cast<int>(lines.size()) * metrics.tmHeight;
         int y = t.align == 1 ? (h - tall) / 2 : 0;
-        const uint32_t strength = t.colour >> 24;
         const auto* drawn = static_cast<const uint32_t*>(bits);
         for (const std::vector<Run>& line : lines) {
             int wide_line = 0;
@@ -132,17 +133,20 @@ bool draw(const Text& t, txd::Image& out) {
                 const int out_of = metrics.tmHeight;
                 const int x0 = std::clamp(x - out_of, 0, w), x1 = std::clamp(x + static_cast<int>(s.cx) + out_of, 0, w);
                 const int y0 = std::clamp(y - out_of, 0, h), y1 = std::clamp(y + 2 * out_of, 0, h);
+                const uint32_t strength = run.colour >> 24;
                 PatBlt(dc, x0, y0, x1 - x0, y1 - y0, BLACKNESS);
                 TextOutW(dc, x, y, run.text.c_str(), static_cast<int>(run.text.size()));
                 GdiFlush();
                 for (int row = y0; row < y1; ++row) {
                     const size_t first = static_cast<size_t>(row) * static_cast<size_t>(w);
-                    for (size_t i = first + static_cast<size_t>(x0); i < first + static_cast<size_t>(x1); ++i) {
+                    for (int column = x0; column < x1; ++column) {
+                        const size_t i = first + static_cast<size_t>(column);
                         const uint32_t cover = (drawn[i] & 0xFF) * strength / 255;
-                        if (!cover) continue;
                         uint8_t* p = &out.data[i * 4];
+                        // Between its own letters what cannot be seen has their colour too: their edges are soft.
+                        if (!cover && (t.back || p[3] || column < x || column >= x + s.cx)) continue;
                         for (int c = 0; c < 3; ++c) {
-                            const uint32_t ink = run.rgb >> (8 * c) & 0xFF;
+                            const uint32_t ink = run.colour >> (8 * c) & 0xFF;
                             p[c] = static_cast<uint8_t>(t.back ? (p[c] * (255 - cover) + ink * cover) / 255 : ink);
                         }
                         if (!t.back) p[3] = std::max(p[3], static_cast<uint8_t>(cover));
