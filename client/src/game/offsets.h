@@ -1545,6 +1545,12 @@ constexpr char kAnimGroupsWeaponsJump[] = "\xEB\x5D\x90";   // jmp 0x1251cce (mo
 
 constexpr uintptr_t kFnGetAnimationBlock = 0xff0fa0;  // CAnimManager::GetAnimationBlock(name), null = none
 
+constexpr uintptr_t kFnShopLoad = 0x1101c20;
+constexpr char kSigShopLoad[] = "40 53 56 48 83 EC 58 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 48 4C 8D 15 ?? ?? ?? ?? 4C 8B D9";
+constexpr uintptr_t kFnShopUnload = 0x1102200;
+constexpr char kSigShopUnload[] = "48 83 EC 28 48 63 0D ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? C6 05 ?? ?? ?? ?? 00 48 8B 0C C8 E8";
+constexpr uintptr_t kShopLoadedName = 0x572b430;
+
 // LaunchWebURL(const FString& address, FString* error): starts the browser that Windows has for such addresses.
 constexpr uintptr_t kFnOpenPage = 0x1a93780;
 constexpr char kSigOpenPage[] = "4C 8B DC 49 89 53 10 49 89 4B 08 55 53 49 8D 6B A1 48 81 EC C8 00 00 00 49 89 7B E0 B8 00 02 00 00";

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "servertext.h"
+#include "ui/text.h"
 
 namespace sampde::signtext {
 namespace {
@@ -18,43 +19,15 @@ struct Run {
     uint32_t colour;  // ARGB
 };
 
-bool code_at(const std::string& s, size_t i, uint32_t& rgb) {  // {RRGGBB}
-    if (i + 8 > s.size() || s[i] != '{' || s[i + 7] != '}') return false;
-    uint32_t v = 0;
-    for (size_t k = i + 1; k < i + 7; ++k) {
-        const char c = s[k];
-        const int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-        if (d < 0) return false;
-        v = v << 4 | static_cast<uint32_t>(d);
-    }
-    rgb = v;
-    return true;
-}
-
-// What comes after a code is solid, however faint or unseen the text's own colour is (samp.dll R3 0x73456): servers give 0
-// for that one and put codes into the text.
 std::vector<std::vector<Run>> lines_of(const Text& t) {
-    std::vector<std::vector<Run>> lines(1);
-    uint32_t colour = t.colour;
-    std::string run;
-    const auto flush = [&] {
-        if (!run.empty()) lines.back().push_back({text::widen_server(run), colour});
-        run.clear();
-    };
-    for (size_t i = 0; i < t.text.size(); ++i) {
-        uint32_t next = 0;
-        if (code_at(t.text, i, next)) {
-            flush();
-            colour = 0xFF000000 | next;
-            i += 7;
-        } else if (t.text[i] == '\n') {
-            flush();
-            lines.emplace_back();
-        } else if (t.text[i] != '\r') {
-            run.push_back(t.text[i]);
+    std::vector<std::vector<Run>> lines;
+    for (const text::Rich& line : text::parse_lines(t.text, t.colour)) {
+        lines.emplace_back();
+        for (const text::Segment& run : line) {
+            const uint32_t alpha = run.coded ? 0xFF000000 : (t.colour & 0xFF000000);
+            lines.back().push_back({text::widen_utf8(run.text.c_str()), alpha | run.rgb});
         }
     }
-    flush();
     return lines;
 }
 
