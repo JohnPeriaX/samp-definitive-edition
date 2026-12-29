@@ -3,6 +3,87 @@
 What changed in each release. The launcher installs new releases by itself; the newest one is on the
 [releases page](https://github.com/PainFrenemy2/samp-definitive-edition/releases).
 
+## [1.4.0](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.4.0) - 2026-12-29
+
+**Players**
+
+- Fixed the parachute, which stayed in the hand and never opened. It opens, steers and lands as in SA-MP, and the packs and open canopies of others are shown. ([#19]), ([dbd9c9e])
+- Fixed players being seen shooting with empty hands after they changed the weapon. ([c7a3647])
+- Fixed the mouse wheel going through the weapons in another order than San Andreas's, and the 0.2 seconds without a shot after every change. ([31a61d4])
+- Fixed what a server attaches to the back of CJ or of skin 165, which hung in the middle of the body. ([dbd9c9e])
+
+**Vehicles**
+
+- Added the guns, rockets, flares, water cannons and nitro of vehicles that others drive. ([963aabb])
+- Changed the Rhino and the rockets of aircraft: one shot a press, as in San Andreas. ([963aabb])
+- Fixed vehicles of others jumping on the road where the server gives its players other models, or where the ground of this game is higher. ([008eb9c]), ([d4a572f])
+- Fixed the bikes of others jerking in every bend, most of all for somebody on the back seat. ([a6e1f9b])
+- Fixed parked vehicles on steep slopes, which slid off and jumped back again and again. ([eccf6cc])
+- Fixed the arrow keys doing nothing at the wheel: they steer, tip a car in the air and lean a bike. ([#16]), ([1d1cd6f])
+- Added *Mouse steers planes* to F3: switched off, the mouse never steers a plane. ([#20]), ([529b406])
+
+**World and screen**
+
+- Fixed objects of a server that one could walk into but not see: fences, trees and other models of the game's own map. ([5017cde])
+- Fixed the light beams of floodlights being solid white shapes, and SA-MP's arrows, rings and area borders not fading out. ([6881091])
+- Fixed red and blue being swapped in the colours of object materials. ([#22]), ([9bef803])
+- Fixed letters after a colour code on objects being see-through. ([#22]), ([b63ad6b])
+- Fixed bribes and pickups of type 14, which could not be picked up from a vehicle. ([#22]), ([7ae9c77])
+- Fixed weapons and money of the original game lying in the houses, and pickups of the server vanishing there. ([0028fa0])
+- Fixed the coarse ground after going through a door or being moved far away. ([f843ea5])
+- Fixed the camera sitting inside one's own vehicle beyond the edge of the map, as on islands of a server. ([fe2188c])
+- Fixed the circle and the flashes in the rain at high speed with DLSS. ([#10]), ([b94a098])
+- Fixed the game's clock running slow: at 72 % of its speed at 360 frames per second, at 96 % at 240 and at 60. ([d9aa355])
+
+**Keys and menus**
+
+- Added San Andreas's second keys beside the game's own: Enter gets in and out, the arrows walk, right Ctrl jumps, Num 0 fires, Caps Lock aims, Q and E change the weapon. A key that has another use in the game's settings keeps it. ([8f1e2e2])
+- Added 360 to the frame limits in F3. ([#18]), ([d9aa355])
+- Added a memory for lists: they open at the row chosen last. F3 has a switch for it. ([e363c07])
+- Fixed left Alt opening the game's statistics. ([8f1e2e2])
+
+**Network**
+
+- Fixed bans of a minute by servers that had sent more than 3000 messages in a second themselves. ([a446b09])
+- Fixed *Joining the game* never ending, and ten seconds of waiting for the connection, both after a lost packet. ([a446b09])
+- Fixed F5 showing losses that had not happened. ([1e574da])
+
+**Launcher**
+
+- Changed to open.mp's launcher 1.8.0: its new design, the *SA-MP Legacy* theme, and filters for full, empty and unprotected servers. ([3c30923])
+
+[#10]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/10
+[#16]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/16
+[#18]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/18
+[#19]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/19
+[#20]: https://github.com/PainFrenemy2/samp-definitive-edition/issues/20
+[#22]: https://github.com/PainFrenemy2/samp-definitive-edition/pull/22
+[0028fa0]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/0028fa0
+[008eb9c]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/008eb9c
+[1d1cd6f]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/1d1cd6f
+[1e574da]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/1e574da
+[31a61d4]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/31a61d4
+[3c30923]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/3c30923
+[5017cde]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/5017cde
+[529b406]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/529b406
+[6881091]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/6881091
+[7ae9c77]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/7ae9c77
+[8f1e2e2]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/8f1e2e2
+[963aabb]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/963aabb
+[9bef803]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/9bef803
+[a446b09]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/a446b09
+[a6e1f9b]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/a6e1f9b
+[b63ad6b]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/b63ad6b
+[b94a098]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/b94a098
+[c7a3647]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/c7a3647
+[d4a572f]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/d4a572f
+[d9aa355]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/d9aa355
+[dbd9c9e]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/dbd9c9e
+[e363c07]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/e363c07
+[eccf6cc]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/eccf6cc
+[f843ea5]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/f843ea5
+[fe2188c]: https://github.com/PainFrenemy2/samp-definitive-edition/commit/fe2188c
+
 ## [1.3.0](https://github.com/PainFrenemy2/samp-definitive-edition/releases/tag/v1.3.0) - 2026-12-27
 
 **Players**

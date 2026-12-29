@@ -19,10 +19,12 @@
 
 <p align="center">
   <a href="#install"><b>Install</b></a> ·
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#what-is-done">What is done</a> ·
   <a href="#keys-and-commands">Keys and commands</a> ·
   <a href="#faq">FAQ</a> ·
   <a href="docs/INSTALL.md">Mods and problems</a> ·
+  <a href="CHANGELOG.md">Changes</a> ·
   <a href="#building">Building</a> ·
   <a href="#license">License</a>
 </p>
@@ -37,17 +39,56 @@ The client is one file, `version.dll`, next to the game; the game itself is not 
 [open.mp launcher](launcher/), as SA-MP's were from its server browser; started by itself, the game stays the plain
 game with its story.
 
+- **The servers you know.** SA-MP 0.3.7 and open.mp servers need no change for it.
+- **SA-MP's rules.** Sync, damage, lag compensation, camera, dialogs and text draws do what SA-MP's do. Where they do not, it is a
+  bug: [tell us](https://github.com/PainFrenemy2/samp-definitive-edition/issues).
+- **This game's art.** Characters, vehicles, weapons and the models in text draws are those of the Definitive Edition.
+- **Simple to install.** One setup, updates that install themselves, texts in 21 languages.
+
 <p align="center">
   <a href="https://www.youtube.com/watch?v=RdYp5cEgyu8"><img src="docs/screens/city.jpg" alt="A car in Commerce, Los Santos, on a server: watch the video" width="100%"></a>
   <br><a href="https://www.youtube.com/watch?v=RdYp5cEgyu8"><b>▶ Watch it on YouTube</b></a> · channel <a href="https://www.youtube.com/@null-code">null code</a>
 </p>
 
-<p align="center">
-  <img src="docs/screens/hall.jpg" alt="A city hall a server has built from objects" width="49%">
-  <img src="docs/screens/quarry.jpg" alt="Players aiming at each other in the quarry" width="49%">
-  <img src="docs/screens/dialog.jpg" alt="A server's dialog" width="49%">
-  <img src="docs/screens/faces.jpg" alt="Two players with things a server has attached to them" width="49%">
-</p>
+## Screenshots
+
+Taken in the game on servers, with F8.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screens/biker.jpg" alt="A player on a Sanchez beside a wall with palms" width="100%"><br><sub>On the road in Los Santos</sub></td>
+    <td width="50%"><img src="docs/screens/helicopter.jpg" alt="A helicopter over a car park at night" width="100%"><br><sub>Over Commerce at night</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/shop.jpg" alt="A shop a server has made of text draws" width="100%"><br><sub>A server's shop: text draws with this game's own models in them</sub></td>
+    <td width="50%"><img src="docs/screens/hall.jpg" alt="A city hall a server has built from objects" width="100%"><br><sub>A city hall a server has built from objects</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/drift.jpg" alt="A tuned Elegy on a wet car park" width="100%"><br><sub>Tuning parts and paintjobs, on wet asphalt</sub></td>
+    <td width="50%"><img src="docs/screens/quarry.jpg" alt="Players aiming at each other in the quarry" width="100%"><br><sub>A fight in the quarry</sub></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>More screenshots</b></summary>
+<br>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screens/country.jpg" alt="A player on a Sanchez in the grass, a plane upside down above" width="100%"><br><sub>Somebody is showing off over the Randolph Industrial Estate</sub></td>
+    <td width="50%"><img src="docs/screens/garage.jpg" alt="A player in front of an old car and its garages" width="100%"><br><sub>A garage, and things a server attaches to its players</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/dialog.jpg" alt="A server's dialog" width="100%"><br><sub>A dialog, laid out as SA-MP's</sub></td>
+    <td width="50%"><img src="docs/screens/faces.jpg" alt="Two players in a city hall" width="100%"><br><sub>The characters are those of this game</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/classes.jpg" alt="Choosing a character at the airport" width="100%"><br><sub>Choosing a character</sub></td>
+    <td width="50%"><img src="docs/screens/derby.jpg" alt="A derby car in the rain" width="100%"><br><sub>A derby in the rain</sub></td>
+  </tr>
+</table>
+
+</details>
 
 ## Install
 
@@ -133,12 +174,11 @@ A SA-MP 0.3.7 server can send 133 different instructions to the games of its pla
 | **Sound** | `PlayerPlaySound` with its ambient tracks and recorded voices, music files and radio stations |
 | **Client** | Setup, server browser, automatic updates, texts in 21 languages, screenshots, crash reports |
 
-**Not there yet:** trains, changes made in mod shops, stunt bonuses, the crime reports of the police radio, shop names, bribes picked up
-from a vehicle, and the guns, rockets and water cannons of vehicles that others drive.
+**Not there yet:** trains, changes made in mod shops, stunt bonuses, the crime reports of the police radio, and shop names.
 
 ### The whole list
 
-**116 of 126 points are done.** Click a part to open it. The names in it are the functions of a server's script; a point without a tick
+**121 of 128 points are done.** Click a part to open it. The names in it are the functions of a server's script; a point without a tick
 is not done yet.
 
 <details>
@@ -157,7 +197,7 @@ is not done yet.
 </details>
 
 <details>
-<summary><b>Sync</b> (16 of 18)</summary>
+<summary><b>Sync</b> (18 of 18)</summary>
 
 - [x] On foot, with jumps, falls, climbing, swimming and jetpacks
 - [x] Driver
@@ -175,8 +215,8 @@ is not done yet.
 - [x] Unoccupied vehicles
 - [x] Trailers
 - [x] Players who stand on moving vehicles and objects (`GetPlayerSurfingVehicleID`, `GetPlayerSurfingObjectID`)
-- [ ] Guns, rockets and water cannons of vehicles that others drive
-- [ ] The open parachute of others
+- [x] Guns, rockets, water cannons and nitro of vehicles that others drive
+- [x] Parachutes, also the open ones of others
 
 </details>
 
@@ -227,14 +267,14 @@ is not done yet.
 - [x] `DisableRemoteVehicleCollisions`
 - [x] `SetVehicleNumberPlate`: in the letters of this game, any others in ones made to match
 - [x] Parts moved by their driver: Hydra nozzles, ramps, forks, beds, blades, tow hooks, hydraulics
-- [x] Helicopters and planes as their pilots fly them; a helicopter has the keys of this game or San Andreas's (F3)
+- [x] Helicopters and planes as their pilots fly them; a helicopter has the keys of this game or San Andreas's, and the mouse steers planes or does not (F3)
 - [ ] Changes made in mod shops (`OnVehicleMod`, `OnVehiclePaintjob`, `OnVehicleRespray`)
 - [ ] Trains
 
 </details>
 
 <details>
-<summary><b>Objects and the world</b> (19 of 20)</summary>
+<summary><b>Objects and the world</b> (20 of 20)</summary>
 
 - [x] `CreateObject`, `CreatePlayerObject`, `DestroyObject`
 - [x] `MoveObject`, `StopObject`, `SetObjectPos`, `SetObjectRot`
@@ -255,7 +295,7 @@ is not done yet.
 - [x] Menus: `CreateMenu`, `ShowMenuForPlayer`, `OnPlayerSelectedMenuRow`
 - [x] `EditObject`, `EditPlayerObject`, `SelectObject`, `EditAttachedObject`, `CancelEdit`
 - [x] `SetObjectNoCameraCol`
-- [ ] Bribe and other pickups picked up from a vehicle
+- [x] The pickups taken from a vehicle: bribes and those of type 14
 
 </details>
 
@@ -304,9 +344,11 @@ is not done yet.
 </details>
 
 <details>
-<summary><b>Keys and client commands</b> (6 of 6)</summary>
+<summary><b>Keys and client commands</b> (8 of 8)</summary>
 
 - [x] T and F6 (chat), Tab (score board), F5 (network), F7 (chat display), F8 (screenshot)
+- [x] SA's second keys: Enter, the arrows, right Ctrl, Num 0, Q, E, Caps Lock and the others
+- [x] Lists of the server open at the row chosen last (a switch in F3)
 - [x] `/q`, `/quit`, `/save`, `/rs`, `/fpslimit`, `/pagesize`, `/fontsize`, `/timestamp`
 - [x] `/dl`, `/mem`, `/interior`, `/nametagstatus`, `/rcon`
 - [x] F4 (class selection after the next death)
@@ -342,10 +384,14 @@ is not done yet.
 | F7 | Chat: dimmer or hidden |
 | F8 | Screenshot to `Documents\GTA San Andreas User Files\SAMP\screens`; the camera's photographs go to `Gallery` beside `SAMP` |
 | F9 | Kill list |
+| Enter, arrows, right Ctrl, Num 0, Q, E, left Alt … | SA's second keys, beside the game's own: Enter gets in and out, the arrows walk, right Ctrl jumps, Num 0 fires, Q and E change the weapon. A key you have given to something else in the game's settings stays with that |
 | G | Get in as a passenger |
 | H as a passenger | Lean out of the window and shoot, H again to sit back |
+| ←, →, ↑, ↓ at the wheel | Steer, tip the car in the air and lean on a bike, as in SA |
+| Mouse wheel | The next weapon and the one before, in SA's order; the game's key settings turn it round |
 | Num 8, 2, 4, 6 in a vehicle | Move its ramp, forks, hook or nozzles, tilt it with hydraulics, as in SA |
 | ↑, ↓ or Num 8, 2 in a helicopter | Nose down and up, as W and S; the mouse buttons go up and down. F3 → *Helicopter keys* brings San Andreas's: W, S up and down, Q, E turn, A, D roll, the arrows tip |
+| The mouse in a plane | Steers it while the game's key for that is held. F3 → *Mouse steers planes* switches that off |
 
 | Command | What it does |
 | --- | --- |
@@ -385,6 +431,9 @@ game, and some antiviruses flag that. All of its source is here; allow the game'
 **Do I need the original GTA San Andreas (2004)?** No. SA-MP's own objects come from the files the open.mp launcher
 keeps. If the original is installed, set its folder as `original_game` in `samp-de.ini` and the client uses its pictures
 for text draws the Definitive Edition does not have.
+
+**The picture flickers, or things flash up in the wrong place.** Direct3D 12 is experimental here: take `-dx12` out of the game's
+launch options in Steam, and the game draws with Direct3D 11.
 
 **A game update came out.** It can move the addresses the client uses; then a new build follows, and the launcher
 installs it by itself.
