@@ -30,6 +30,7 @@ void trailer_at(int cab, const net::TrailerSync& s);
 void tell(const std::vector<ped::Vec3>& others, net::Session& server, bool heard);
 // It goes along its driver's way at the speed update() gave it for this frame: the game's own physics must leave that be.
 bool gliding(uintptr_t vehicle);
+bool leaning(uintptr_t vehicle, float& angle);  // and how a two-wheeler is to lean after that
 
 // Creates, removes, repaints and moves them. Every frame while the scripts run, before anything else that
 // touches a vehicle.

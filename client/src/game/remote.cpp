@@ -20,6 +20,7 @@
 #include "game/aboard.h"
 #include "game/airborne.h"
 #include "game/car.h"
+#include "game/carriage.h"
 #include "game/crouch.h"
 #include "game/crowd.h"
 #include "game/enginesound.h"
@@ -914,6 +915,7 @@ void vehicle_control(uintptr_t vehicle, ControlFn original) {
     const float turned = rotor ? *rotor : 0.0f;
     drive(vehicle, original);
     if (rotor) *rotor = rotor::speed(turned, *rotor, at<float>(off::kTimeStep));
+    if (float angle = 0; vehicles::leaning(vehicle, angle)) carriage::lean(vehicle, angle);
     if (!glides) return;
     car::set_speed(vehicle, speed);
     car::set_turn_speed(vehicle, {});

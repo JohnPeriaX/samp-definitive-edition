@@ -446,6 +446,7 @@ constexpr uintptr_t kVtAboveRoad = 0x1e0;        // float(): the height of its m
 constexpr uintptr_t kPlaneGearUp = 0xd54;        // float, 1 = retracted
 // Of something on two wheels: how it leans to the side, and how it would like to by its speed and its handlebars.
 constexpr uintptr_t kBikeLean = 0x960, kBikeLeanWanted = 0x964;  // float
+constexpr uintptr_t kBikeLeanDone = 0x8d0;  // bool: the matrix it is drawn with, and its people sit on, has that lean
 // The part a driver moves with keys of its own: a ramp, forks, a bed, a hook, the nozzles of a Hydra. See carriage.h.
 constexpr uintptr_t kVehiclePart = 0xbd4;        // uint16: where it is, from 0 to 2500, 5000 or 20000
 constexpr uintptr_t kVehiclePartBefore = 0xbd6;  // uint16: and where it was in the frame before
