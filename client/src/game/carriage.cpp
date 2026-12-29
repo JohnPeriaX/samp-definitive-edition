@@ -23,6 +23,7 @@ constexpr uint32_t kAway = 500;      // ms of the game that our player was not a
 constexpr ULONGLONG kJustNow = 250;  // ms: longer ago is a game that stands still
 constexpr int kTowing = 10000;       // the hook goes no higher with something on it
 constexpr ULONGLONG kToldFor = 150;  // ms, some packets: a key that was pressed and let go at once
+constexpr float kLater = 1.2f, kLatest = 12;  // a packet may take that much longer than usual, and ticks at most
 
 const uint16_t* (*g_theirs)() = nullptr;
 uint16_t (*g_ours)() = nullptr;
@@ -278,8 +279,6 @@ void __fastcall hk_hydraulics(uintptr_t car) {
     by_keys(car, keys, horn);
 }
 
-bool on_two_wheels(uintptr_t car) { return car::kind(car) == car::Kind::Bike || car::kind(car) == car::Kind::Bmx; }
-
 }  // namespace
 
 int moved(const Part& p, int from, int way, float ticks, float& left) {
@@ -300,6 +299,29 @@ bool lean_of(uint32_t special, float& lean) {
     return true;
 }
 
+void Lean::hear(uint32_t special, float every) {
+    float lean = 0;
+    if (!lean_of(special, lean) || (!told_ && lean == 0)) return;
+    to_ = lean;
+    left_ = told_ ? std::min(every * kLater, kLatest) : 0;
+    told_ = true;
+}
+
+float Lean::next(float from, float ticks) {
+    const float part = left_ > ticks ? ticks / left_ : 1;
+    left_ = std::max(left_ - ticks, 0.0f);
+    return from + (to_ - from) * part;
+}
+
+bool on_two_wheels(uintptr_t car) { return car::kind(car) == car::Kind::Bike || car::kind(car) == car::Kind::Bmx; }
+
+float lean(uintptr_t car) { return field<float>(car, off::kBikeLean); }
+
+void lean(uintptr_t car, float angle) {
+    field<float>(car, off::kBikeLean) = field<float>(car, off::kBikeLeanWanted) = angle;
+    field<uint8_t>(car, off::kBikeLeanDone) = 0;
+}
+
 void install(const uint16_t* (*theirs)(), uint16_t (*ours)()) {
     g_theirs = theirs;
     g_ours = ours;
@@ -316,7 +338,7 @@ void install(const uint16_t* (*theirs)(), uint16_t (*ours)()) {
 
 uint32_t told(uintptr_t car) {
     if (car::model(car) == kHydra) return pack(place(car), g_own.car == car ? g_own.before : place(car));
-    return on_two_wheels(car) ? std::bit_cast<uint32_t>(field<float>(car, off::kBikeLean)) : 0;
+    return on_two_wheels(car) ? std::bit_cast<uint32_t>(lean(car)) : 0;
 }
 
 uint16_t keys(uintptr_t car) {
@@ -328,13 +350,10 @@ uint16_t keys(uintptr_t car) {
 }
 
 void hear(uintptr_t car, uint32_t special) {
-    if (car::model(car) == kHydra) {
-        const auto angle = [&](int shift) { return static_cast<uint16_t>(std::min(special >> shift & 0xffff, 5000u)); };
-        place(car) = angle(0);
-        field<uint16_t>(car, off::kVehiclePartBefore) = angle(16);
-    } else if (on_two_wheels(car)) {
-        lean_of(special, field<float>(car, off::kBikeLeanWanted));
-    }
+    if (car::model(car) != kHydra) return;
+    const auto angle = [&](int shift) { return static_cast<uint16_t>(std::min(special >> shift & 0xffff, 5000u)); };
+    place(car) = angle(0);
+    field<uint16_t>(car, off::kVehiclePartBefore) = angle(16);
 }
 
 }  // namespace sampde::carriage

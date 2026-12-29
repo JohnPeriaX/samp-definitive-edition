@@ -44,11 +44,29 @@ constexpr uint32_t pack(uint16_t angle, uint16_t before) { return angle | uint32
 // Something on two wheels: its lean, a float. False: nonsense, samp.dll (0xb1d80) takes -1 to 1.
 bool lean_of(uint32_t special, float& lean);
 
+// How a two-wheeler of another player leans. SA-MP gives it its driver's lean with every packet and leaves the rest to the
+// game, which works a lean out of what the wheels do. But they fight the push that every packet gives them: ten times a
+// second it leaned as far as its driver's and at once some degrees less, most of all to see for somebody on its back seat.
+// Here the packets alone say how it leans, evenly from one to the next.
+class Lean {
+public:
+    void hear(uint32_t special, float every);  // every: ticks between two packets
+    bool told() const { return told_; }        // false: the driver's game leaves it at nothing, so ours works it out
+    float next(float from, float ticks);       // from: how it leaned in the last frame
+
+private:
+    float to_ = 0, left_ = 0;  // ticks until it leans like that
+    bool told_ = false;
+};
+bool on_two_wheels(uintptr_t car);
+float lean(uintptr_t car);
+void lean(uintptr_t car, float angle);  // after the game's own step for it
+
 // theirs: the keys of the player whose vehicle the game's code runs for at that moment, null: not another player's.
 // ours: what our own player holds down of the number pad and of kMission.
 void install(const uint16_t* (*theirs)(), uint16_t (*ours)());
 uint32_t told(uintptr_t car);                // for our packet: its `special`,
 uint16_t keys(uintptr_t car);                // and the keys that move its part as this game's key does it here
-void hear(uintptr_t car, uint32_t special);  // from another player's
+void hear(uintptr_t car, uint32_t special);  // from another player's: where the nozzles of a Hydra are
 
 }  // namespace sampde::carriage

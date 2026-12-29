@@ -115,6 +115,7 @@ struct Vehicle {
     follow::Glider glider;
     follow::Turner turner;
     stance::Stance stance;
+    carriage::Lean lean;
     float raised = 0;           // what that adds to the height in the last packet
     ULONGLONG made_at = 0;      // when it came into the world here
     bool driven = false;
@@ -151,6 +152,7 @@ net::ServerInfo g_server;
 std::map<int, Vehicle> g_vehicles;
 std::vector<int32_t> g_doomed;  // handles the server does not know any more
 std::vector<uintptr_t> g_gliding;  // in this frame
+std::vector<std::pair<uintptr_t, float>> g_leaning;
 std::vector<uintptr_t> g_others;   // those other players drive in this frame, with a ground of their own
 bool g_no_crashes = false;         // the server's word: vehicles with drivers pass through each other
 int g_ground_next = 0;          // where the round of the parked cars goes on
@@ -676,6 +678,8 @@ void follow_driver(int id, Vehicle& v, uintptr_t c, uint64_t now) {
         if (car::kind(c) == car::Kind::Plane && car::gear_up(c) != s.gear_up)
             native::Command(0x08E6).i(v.handle).i(s.gear_up ? 1 : 0).run();  // set_plane_undercarriage_up
         carriage::hear(c, s.special);
+        if (v.first) v.lean = {};
+        if (carriage::on_two_wheels(c)) v.lean.hear(s.special, v.track.every);
         const int trailer = s.trailer ? s.trailer : -1;
         const bool lost = trailer >= 0 && car::trailer(c) != find(trailer) && GetTickCount64() - v.hitched_at > kHitchAgainMs;
         if (trailer != v.trailer || lost) {
@@ -683,6 +687,7 @@ void follow_driver(int id, Vehicle& v, uintptr_t c, uint64_t now) {
             v.changes |= kTrailer;
         }
     }
+    if (v.lean.told()) g_leaning.emplace_back(c, v.lean.next(carriage::lean(c), mem::at<float>(off::kTimeStep)));
     v.fresh = v.first = false;
 }
 
@@ -1002,6 +1007,12 @@ void trailer_at(int cab, const net::TrailerSync& s) {
 
 bool gliding(uintptr_t vehicle) { return std::find(g_gliding.begin(), g_gliding.end(), vehicle) != g_gliding.end(); }
 
+bool leaning(uintptr_t vehicle, float& angle) {
+    const auto it = std::find_if(g_leaning.begin(), g_leaning.end(), [vehicle](const auto& l) { return l.first == vehicle; });
+    if (it != g_leaning.end()) angle = it->second;
+    return it != g_leaning.end();
+}
+
 void install() {
     car::install();
     carpaint::install();
@@ -1019,6 +1030,7 @@ void install() {
 void update(bool in_world) {
     g_creating = false;
     delete_doomed();
+    g_leaning.clear();
     if (!in_world) {
         g_gliding.clear();
         g_others.clear();
