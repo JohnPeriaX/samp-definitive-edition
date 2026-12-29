@@ -344,8 +344,17 @@ void __fastcall hk_fov(float fov, bool cutscene) {
     at<float>(off::kNearPlane) = followcam::nearest_drawn(own, across, aspect);
 }
 
+// The vehicle that is no wall: the one the camera follows, or the one the player on foot is getting into.
+uintptr_t own_vehicle() {
+    if (const uintptr_t followed = at<uintptr_t>(off::kCamCollisionSkips)) return followed;
+    const uintptr_t me = ped::local();
+    if (!me) return 0;
+    const uintptr_t into = ped::task_vehicle(me, off::kTaskEnterAsDriver);
+    return into ? into : ped::task_vehicle(me, off::kTaskEnterAsPassenger);
+}
+
 // Beyond the edge of the map the game finds nothing that the camera could not go through. SA-MP looks among the server's
-// objects itself there (samp.dll 0.3.7-R1 0xa0c7e, 0xf930) and then among the vehicles (0x1b330).
+// objects itself there (samp.dll 0.3.7-R1 0xa0c7e, 0xf930) and then among the vehicles but the own one (0x1b330, 0x9b320).
 bool beyond_the_map(const Ball* from, const Ball* to) {
     constexpr float kObjectsWithin = 200, kVehiclesWithin = 300;
     const auto one = mem::fn<GathersOneFn>(off::kFnCamGathersEntity);
@@ -355,8 +364,9 @@ bool beyond_the_map(const Ball* from, const Ball* to) {
     bool found = false;
     for (const uintptr_t object : objects) found |= one(from, to, object);
     if (found || vehicles::pass_each_other()) return found;
+    const uintptr_t own = own_vehicle();
     for (const vehicles::Nearby& v : vehicles::around(at, kVehiclesWithin))
-        if (const uintptr_t vehicle = vehicles::find(v.id)) found |= one(from, to, vehicle);
+        if (const uintptr_t vehicle = vehicles::find(v.id); vehicle && vehicle != own) found |= one(from, to, vehicle);
     return found;
 }
 
