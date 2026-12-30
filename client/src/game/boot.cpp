@@ -32,6 +32,7 @@
 #include "game/gametime.h"
 #include "game/grass.h"
 #include "game/heads.h"
+#include "game/healthbar.h"
 #include "game/gunwalk.h"
 #include "game/limits.h"
 #include "game/links.h"
@@ -508,6 +509,7 @@ void install(HMODULE exe, HMODULE self) {
     goggles::install();
     realload::install();
     climbing::install();
+    healthbar::install();
     firstsight::install();
     sky::install();
     mapactors::install();

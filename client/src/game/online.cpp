@@ -38,6 +38,7 @@
 #include "game/gravity.h"
 #include "game/mapmark.h"
 #include "game/grass.h"
+#include "game/healthbar.h"
 #include "game/native.h"
 #include "game/materials.h"
 #include "game/memory.h"
@@ -1387,6 +1388,7 @@ void script_tick() {
         camera::run(spawning);
         sacamera::update();
         sakeys::update();
+        healthbar::update();
         if (g_session) cameratarget::update(*g_session);
     }
     {
