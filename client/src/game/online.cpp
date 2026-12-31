@@ -38,7 +38,6 @@
 #include "game/gravity.h"
 #include "game/mapmark.h"
 #include "game/grass.h"
-#include "game/healthbar.h"
 #include "game/native.h"
 #include "game/materials.h"
 #include "game/memory.h"
@@ -51,6 +50,7 @@
 #include "game/ped.h"
 #include "game/photos.h"
 #include "game/pickups.h"
+#include "game/playerinfo.h"
 #include "game/pool.h"
 #include "game/radar.h"
 #include "game/realload.h"
@@ -1388,7 +1388,7 @@ void script_tick() {
         camera::run(spawning);
         sacamera::update();
         sakeys::update();
-        healthbar::update();
+        playerinfo::update();
         if (g_session) cameratarget::update(*g_session);
     }
     {

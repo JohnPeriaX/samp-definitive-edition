@@ -1,14 +1,16 @@
-#include "game/healthbar.h"
+#include "game/playerinfo.h"
 
 #include <algorithm>
 #include <cmath>
 #include <utility>
 
+#include "debuglog.h"
 #include "game/memory.h"
 #include "game/offsets.h"
+#include "game/ue.h"
 #include "hooks.h"
 
-namespace sampde::healthbar {
+namespace sampde::playerinfo {
 namespace {
 
 using mem::at;
@@ -23,8 +25,22 @@ DrawFn o_draw = nullptr;
 
 float& statistic() { return at<float>(off::kStatMaxHealth); }
 
+// The frame is a picture of its own beside that of the weapon. None of the game's scripts ever touches it.
+void take_frame_off(uintptr_t widget) {
+    static ue::Ref done;
+    const uintptr_t item = ue::pointed_at(widget + off::kWidgetItem);
+    if (!item || ue::same(done, item)) return;
+    done = ue::ref_to(item);
+    const uint32_t where = ue::property(item, "BorderImage");
+    const uintptr_t frame = where ? field<uintptr_t>(item, where) : 0;
+    uint8_t hidden = 2;  // ESlateVisibility
+    const bool off = frame && ue::call(frame, "SetVisibility", &hidden, sizeof(hidden));
+    DLOG("playerinfo: the frame round the weapon %s", off ? "is taken off" : "was not found");
+}
+
 // The game takes the length from the statistic and what fills it from the player: both only for the picture.
 void __fastcall hk_draw(uintptr_t widget, uintptr_t ped, uintptr_t player) {
+    take_frame_off(widget);
     if (!ped || !player) return o_draw(widget, ped, player);
     const Bar bar = bar_of(field<float>(ped, off::kPedHealth));
     uint8_t& full = field<uint8_t>(player, off::kPlayerInfoMaxHealth);
@@ -44,10 +60,12 @@ Bar bar_of(float health) {
 }
 
 bool install() {
+    for (const off::CodePatch& p : off::kWeaponArrows)
+        hooks::patch("the arrows beside the weapon", &at<uint8_t>(p.rva), p.signature, p.bytes, p.size);
     return hooks::attach("CWidgetPlayerInfo: the bars", &at<uint8_t>(off::kFnDrawBars), off::kSigDrawBars, reinterpret_cast<void*>(&hk_draw),
                          reinterpret_cast<void**>(&o_draw));
 }
 
 void update() { statistic() = (kFull + 0.14f) / kPerPoint; }  // 0.14: the original's 569 points
 
-}  // namespace sampde::healthbar
+}  // namespace sampde::playerinfo

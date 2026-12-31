@@ -794,6 +794,7 @@ constexpr char kSigManagePopulation[] = "48 8B C4 53 56 57 41 57 48 81 EC 88 00 
 constexpr uintptr_t kFnShowWidget = 0xc30a80;
 constexpr char kSigShowWidget[] = "40 57 48 83 EC 40 48 8B 05 ?? ?? ?? ?? 48 8B F9 48 89 5C 24 50 48 89 74 24 58 33 F6 4C 89 74 24 60";
 constexpr uintptr_t kWidgetFlags = 0x6c;
+constexpr uintptr_t kWidgetItem = 0x15c;          // FWeakObjectPtr: what draws it, a UI_HUDItem_...
 constexpr uint32_t kWidgetNamesKey = 0x10000;
 
 // void(widget), every frame: the hints in the top left corner. The widget has a queue of them, each beginning with its
@@ -1041,6 +1042,11 @@ constexpr CodePatch kNoPauseAfterChange[] = {
 constexpr uintptr_t kFnWeaponOrder = 0x11f3410;      // TArray<int>* (TArray<int>* out): the slots of the weapon wheel, in turn
 constexpr char kSigWeaponOrder[] = "48 89 5C 24 18 48 89 7C 24 20 41 56 48 83 EC 20 0F B6 05 CF 88 03 04";
 constexpr uintptr_t kNextWeaponAsked = 0x1251462;    // where that returns to in CPlayerPed::ProcessWeaponSwitch
+// CWidgetPlayerInfo, the picture of the weapon: jbe over each of the arrows while it has no time left -> always.
+constexpr CodePatch kWeaponArrows[] = {
+    {0x11e8c1c, "0F 86 4F 01 00 00 41 0F B6 86 EB 00 00 00", {0x90, 0xE9}, 2},
+    {0x11e8df4, "0F 86 47 01 00 00 41 0F B6 86 EB 00 00 00", {0x90, 0xE9}, 2},
+};
 // Where the colours of a vehicle go to its paint: "and eax, 7Fh", with FF for 7F all eight bits pass.
 constexpr CodePatch kColourMasks[] = {
     {0x13dcb33, "41 83 E0 7F E8 F4 F7 7E FF", {0x41, 0x83, 0xE0, 0xFF}, 4},
