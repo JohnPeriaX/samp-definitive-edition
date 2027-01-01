@@ -50,6 +50,7 @@
 #include "game/ped.h"
 #include "game/photos.h"
 #include "game/pickups.h"
+#include "game/playerinfo.h"
 #include "game/pool.h"
 #include "game/radar.h"
 #include "game/realload.h"
@@ -1387,6 +1388,7 @@ void script_tick() {
         camera::run(spawning);
         sacamera::update();
         sakeys::update();
+        playerinfo::update();
         if (g_session) cameratarget::update(*g_session);
     }
     {

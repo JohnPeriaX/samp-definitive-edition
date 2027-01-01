@@ -380,7 +380,7 @@ is not done yet.
 <summary><b>Keys and client commands</b> (8 of 8)</summary>
 
 - [x] T and F6 (chat), Tab (score board), F5 (network), F7 (chat display), F8 (screenshot)
-- [x] SA's second keys: Enter, the arrows, right Ctrl, Num 0, Q, E, Caps Lock and the others
+- [x] Enter gets in and out of vehicles, beside the game's own key
 - [x] Lists of the server open at the row chosen last (a switch in F3)
 - [x] `/q`, `/quit`, `/save`, `/rs`, `/fpslimit`, `/pagesize`, `/fontsize`, `/timestamp`
 - [x] `/dl`, `/mem`, `/interior`, `/nametagstatus`, `/rcon`
@@ -417,7 +417,7 @@ is not done yet.
 | F7 | Chat: dimmer or hidden |
 | F8 | Screenshot to `Documents\GTA San Andreas User Files\SAMP\screens`; the camera's photographs go to `Gallery` beside `SAMP` |
 | F9 | Kill list |
-| Enter, arrows, right Ctrl, Num 0, Q, E, left Alt … | SA's second keys, beside the game's own: Enter gets in and out, the arrows walk, right Ctrl jumps, Num 0 fires, Q and E change the weapon. A key you have given to something else in the game's settings stays with that |
+| Enter | In and out of a vehicle, beside the game's own key. All the other keys are those of the game's key settings |
 | G | Get in as a passenger |
 | H as a passenger | Lean out of the window and shoot, H again to sit back |
 | ←, →, ↑, ↓ at the wheel | Steer, tip the car in the air and lean on a bike, as in SA |

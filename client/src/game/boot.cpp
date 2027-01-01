@@ -17,6 +17,7 @@
 #include "game/arrival.h"
 #include "game/bridge.h"
 #include "game/carriage.h"
+#include "game/climbing.h"
 #include "game/contact.h"
 #include "game/crowd.h"
 #include "game/driveby.h"
@@ -45,6 +46,7 @@
 #include "game/parachute.h"
 #include "game/photos.h"
 #include "game/pickups.h"
+#include "game/playerinfo.h"
 #include "game/pillion.h"
 #include "game/acting.h"
 #include "game/realload.h"
@@ -513,6 +515,8 @@ void install(HMODULE exe, HMODULE self) {
     heads::install();
     goggles::install();
     realload::install();
+    climbing::install();
+    playerinfo::install();
     firstsight::install();
     sky::install();
     mapactors::install();

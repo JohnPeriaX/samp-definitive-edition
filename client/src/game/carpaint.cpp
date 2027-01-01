@@ -1,6 +1,7 @@
 #include "game/carpaint.h"
 
 #include <cmath>
+#include <utility>
 
 #include "game/memory.h"
 #include "game/offsets.h"
@@ -76,6 +77,20 @@ void linear(int colour, float out[4]) {
         out[k] = std::pow(light, 1 / 1.1f);  // the 128 of San Andreas are that much lighter in this game
     }
     out[3] = 1;
+}
+
+int paintjob(uintptr_t car, int number) {
+    constexpr int kMost = 3;
+    const uintptr_t actor = mem::field<uintptr_t>(car, off::kEntityRwObject);
+    if (number < 0 || number > kMost || !actor || !g_paintjob) return kKeep;
+    int32_t& worn = mem::field<int32_t>(actor, off::kActorPaintjob);
+    const auto there = [&](int32_t one) {
+        const int32_t was = std::exchange(worn, one);
+        const bool is = g_paintjob(actor) != 0;
+        worn = was;
+        return is;
+    };
+    return there(number) ? number : there(0) ? kPlain : kKeep;
 }
 
 void install() {

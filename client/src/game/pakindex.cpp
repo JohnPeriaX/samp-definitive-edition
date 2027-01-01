@@ -213,6 +213,19 @@ std::string mesh_path(const std::string& model) {
     return {};
 }
 
+std::string moved(const std::string& object) {
+    constexpr size_t kGame = 6;  // "/Game/"
+    const size_t dot = object.find_last_of('.'), slash = object.find_last_of('/');
+    if (object.compare(0, kGame, "/Game/") != 0 || dot == std::string::npos || dot < slash) return {};
+    const std::string said = lower(object.substr(kGame, dot - kGame));
+    const std::string* best = nullptr;
+    for (const std::string& path : find(said.substr(slash + 1 - kGame))) {
+        if (lower(path) == said) return {};
+        if (rank(path) != kNever && (!best || rank(path) < rank(*best))) best = &path;
+    }
+    return best ? object_path(*best) : std::string{};
+}
+
 std::string our_material(const std::string& dictionary, const std::string& texture) {
     for (const std::string& path : find(lower("mi_" + package_name(texture + "_" + dictionary))))
         if (rank(path) == 0) return path;

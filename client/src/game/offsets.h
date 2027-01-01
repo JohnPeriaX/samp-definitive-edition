@@ -155,7 +155,10 @@ constexpr uint32_t kPlayerAimsFreely = 0x8;      //   by the camera, at nobody i
 constexpr uintptr_t kPlayerDataLookPitch = 0x68; // float: how far up it aims, radians
 constexpr uintptr_t kPlayerInfoDrunk = 0x60;     // uint8: drunkenness, script command 052C
 constexpr uintptr_t kPlayerInfoMoney = 0xe8;     // int32, script command 0109
-constexpr uintptr_t kPlayerInfoMaxHealth = 0x183;  // uint8
+constexpr uintptr_t kPlayerInfoMaxHealth = 0x183;  // uint8, every frame from the statistic
+constexpr uintptr_t kStatMaxHealth = 0x522c7a0;    // float: statistic 24, up to 1000
+constexpr uintptr_t kFnDrawBars = 0x11e8460;       // void(widget, CPlayerPed*, CPlayerInfo*): health, armour and breath
+constexpr char kSigDrawBars[] = "48 89 6C 24 18 56 57 41 56 48 83 EC 30 4C 8B F1 49 8B E8 48 81 C1 5C 01 00 00 48 8B F2";
 constexpr uintptr_t kPedPool = 0x572b5a0;        // CPool*: { objects, uint8 flags[], int32 size }
 constexpr uintptr_t kPedSize = 0xb10;
 constexpr uintptr_t kPads = 0x53e8810;           // CPad[2]
@@ -241,6 +244,11 @@ constexpr uintptr_t kCarDriveFlags = 0x70;       //   uint8: 8 not in its place 
 constexpr int kTaskDriveBy = 1022;               // CTaskSimpleGangDriveBy: a passenger leans out and shoots
 constexpr int kTaskHandsUp = 413;
 constexpr int kTaskJetpack = 1303;
+constexpr uintptr_t kFnClimb = 0x1354020;        // bool CTaskSimpleClimb::ProcessPed(this, CPed*) -> it is over
+constexpr char kSigClimb[] = "48 8B C4 48 89 58 18 55 56 57 41 56 41 57 48 8D 6C 24 90 48 81 EC 70 01 00 00 0F 29 70 C8 0F 29 78 B8";
+constexpr uintptr_t kClimbedEntity = 0x30;       //   CEntity*, what has the ledge
+constexpr uintptr_t kFnSpeedOfPoint = 0x115dc30;  // CVector* CPhysical::GetSpeed(this, CVector& out, const CVector& offset)
+constexpr char kSigSpeedOfPoint[] = "48 83 EC 48 F6 41 78 40 0F 57 E4 0F 29 74 24 30 0F 57 F6 0F 29 7C 24 20";
 constexpr int kTaskNamedAnimation = 401;         // CTaskSimpleRunNamedAnim, what the script commands 0605 and 0812 start:
 constexpr uintptr_t kNamedAnimationName = 0x20;  //   char[24]
 constexpr uintptr_t kNamedAnimationFile = 0x38;  //   char[16]
@@ -786,6 +794,7 @@ constexpr char kSigManagePopulation[] = "48 8B C4 53 56 57 41 57 48 81 EC 88 00 
 constexpr uintptr_t kFnShowWidget = 0xc30a80;
 constexpr char kSigShowWidget[] = "40 57 48 83 EC 40 48 8B 05 ?? ?? ?? ?? 48 8B F9 48 89 5C 24 50 48 89 74 24 58 33 F6 4C 89 74 24 60";
 constexpr uintptr_t kWidgetFlags = 0x6c;
+constexpr uintptr_t kWidgetItem = 0x15c;          // FWeakObjectPtr: what draws it, a UI_HUDItem_...
 constexpr uint32_t kWidgetNamesKey = 0x10000;
 
 // void(widget), every frame: the hints in the top left corner. The widget has a queue of them, each beginning with its
@@ -1033,6 +1042,11 @@ constexpr CodePatch kNoPauseAfterChange[] = {
 constexpr uintptr_t kFnWeaponOrder = 0x11f3410;      // TArray<int>* (TArray<int>* out): the slots of the weapon wheel, in turn
 constexpr char kSigWeaponOrder[] = "48 89 5C 24 18 48 89 7C 24 20 41 56 48 83 EC 20 0F B6 05 CF 88 03 04";
 constexpr uintptr_t kNextWeaponAsked = 0x1251462;    // where that returns to in CPlayerPed::ProcessWeaponSwitch
+// CWidgetPlayerInfo, the picture of the weapon: jbe over each of the arrows while it has no time left -> always.
+constexpr CodePatch kWeaponArrows[] = {
+    {0x11e8c1c, "0F 86 4F 01 00 00 41 0F B6 86 EB 00 00 00", {0x90, 0xE9}, 2},
+    {0x11e8df4, "0F 86 47 01 00 00 41 0F B6 86 EB 00 00 00", {0x90, 0xE9}, 2},
+};
 // Where the colours of a vehicle go to its paint: "and eax, 7Fh", with FF for 7F all eight bits pass.
 constexpr CodePatch kColourMasks[] = {
     {0x13dcb33, "41 83 E0 7F E8 F4 F7 7E FF", {0x41, 0x83, 0xE0, 0xFF}, 4},

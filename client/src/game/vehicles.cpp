@@ -435,7 +435,8 @@ void apply_changes(Vehicle& v, uintptr_t c) {
     if (changes & kAngle) set_angle(v);
     if (changes & kHealth) car::set_health(c, v.info.health);
     if (changes & kPaintjob && v.info.paintjob) {
-        native::Command(0x06ED).i(v.handle).i(v.info.paintjob - 1).run();  // give_vehicle_paintjob
+        const int paintjob = carpaint::paintjob(c, v.info.paintjob - 1);
+        if (paintjob != carpaint::kKeep) native::Command(0x06ED).i(v.handle).i(paintjob).run();  // give_vehicle_paintjob
     }
     if (changes & (kColour | kPaintjob)) paint(v);
     if (changes & kInterior) car::set_area(c, v.info.interior);

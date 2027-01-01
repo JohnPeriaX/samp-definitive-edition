@@ -35,6 +35,9 @@ std::string package_name(std::string name);
 bool has_mesh(const std::string& model);
 // The static mesh SM_<model> of San Andreas (not GTA III's or Vice City's), as a path under Content; empty: none.
 std::string mesh_path(const std::string& model);
+// Of "/Game/<path>.<name>" that no pak holds: the same with the folder where San Andreas has a package of that name.
+// Empty: it is there, or nowhere.
+std::string moved(const std::string& object);
 
 // "/Game/<path>.<name>": the object path Unreal loads a package's asset by.
 std::string object_path(const std::string& path);
